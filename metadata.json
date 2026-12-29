@@ -1,0 +1,6 @@
+{
+  "name": "Labyrinthe des Bulles de Chryst",
+  "description": "Jeu d'action et d'exploration en labyrinthe procédural avec 7 héros, bulles spéciales, ennemis guidés par A*, éclairage torche et mini-carte.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

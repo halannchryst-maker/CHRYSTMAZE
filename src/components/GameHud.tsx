@@ -1,0 +1,313 @@
+import { Heart, Pause, Play, RotateCcw, Volume2, VolumeX, Crosshair } from 'lucide-react';
+import { CHARACTER_BY_ID, DIFFICULTY_BY_ID } from '../game/config';
+import type { HudSnapshot } from '../game/types';
+
+interface GameHudProps {
+  hud: HudSnapshot;
+  onTogglePause: () => void;
+  onToggleMute: () => void;
+  onRestart: () => void;
+  onNextLevel: () => void;
+  onReturnToMenu: () => void;
+  onTouchDir: (dx: number, dy: number) => void;
+  onTouchShoot: () => void;
+}
+
+function formatTime(totalSeconds: number): string {
+  const s = Math.floor(totalSeconds);
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function GameHud({
+  hud,
+  onTogglePause,
+  onToggleMute,
+  onRestart,
+  onNextLevel,
+  onReturnToMenu,
+  onTouchDir,
+  onTouchShoot,
+}: GameHudProps) {
+  const profile = CHARACTER_BY_ID[hud.character];
+  const diff = DIFFICULTY_BY_ID[hud.difficulty];
+
+  return (
+    <>
+      {/* Unobtrusive single-row top HUD bar */}
+      <div className="pointer-events-none absolute top-0 left-0 right-0 z-10 flex items-center justify-between gap-4 px-4 sm:px-6 py-3 bg-gradient-to-b from-[#0b0e14]/92 via-[#0b0e14]/65 to-transparent">
+        <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <img
+              src={profile.image}
+              alt={profile.label}
+              referrerPolicy="no-referrer"
+              className="w-8 h-8 rounded-full object-cover object-top ring-2"
+              style={{ borderColor: profile.accent }}
+            />
+            <span className="hidden sm:inline text-sm font-semibold text-white whitespace-nowrap">
+              {profile.label}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1" aria-label={`Points de vie : ${hud.hp} sur ${hud.maxHp}`}>
+            {Array.from({ length: hud.maxHp }).map((_, i) => (
+              <Heart
+                key={i}
+                className={`w-4 h-4 ${
+                  i < hud.hp ? 'fill-rose-500 text-rose-500' : 'text-slate-600'
+                }`}
+              />
+            ))}
+            <span className="ml-1 text-xs font-medium text-slate-300 tabular-nums">
+              {hud.hp}/{hud.maxHp}
+            </span>
+          </div>
+
+          <div className="hidden md:flex items-center gap-3 text-xs sm:text-sm text-slate-300 tabular-nums whitespace-nowrap">
+            <span>Niveau {hud.level}</span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className={hud.portalUnlocked ? 'text-emerald-400 font-semibold' : 'text-sky-300 font-medium'}>
+              Bulles {hud.bubblesCollected}/{hud.bubblesQuota}
+              {hud.portalUnlocked ? ' · Sortie ouverte' : ''}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          <div className="text-right tabular-nums">
+            <div className="text-sm sm:text-base font-semibold text-white leading-tight">
+              {hud.score} pts
+            </div>
+            <div className="text-[11px] text-slate-400 leading-tight">
+              {formatTime(hud.elapsedSeconds)} · {diff.label}
+            </div>
+          </div>
+
+          <div className="pointer-events-auto flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={hud.muted ? 'Activer le son' : 'Couper le son'}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
+            >
+              {hud.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={onTogglePause}
+              aria-label={hud.screen === 'PAUSED' ? 'Reprendre' : 'Pause'}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
+            >
+              {hud.screen === 'PAUSED' ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Compact mobile objective line */}
+      <div className="pointer-events-none md:hidden absolute top-14 left-4 z-10 text-xs text-slate-300 tabular-nums">
+        <span>Niv. {hud.level}</span>
+        <span aria-hidden="true" className="mx-1.5 text-slate-600">·</span>
+        <span className={hud.portalUnlocked ? 'text-emerald-400 font-semibold' : 'text-sky-300'}>
+          Bulles {hud.bubblesCollected}/{hud.bubblesQuota}
+          {hud.portalUnlocked ? ' · Sortie ouverte' : ''}
+        </span>
+      </div>
+
+      {/* Active bubble effects bar */}
+      {hud.effects.length > 0 && hud.screen === 'PLAYING' && (
+        <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex flex-col gap-2 min-w-[160px]">
+          {hud.effects.map((eff) => (
+            <div key={eff.id} className="space-y-1">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-200 tabular-nums">
+                <span>{eff.label}</span>
+                <span>{eff.remaining.toFixed(1)}s</span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-slate-800/80 overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-[width] duration-75"
+                  style={{
+                    width: `${Math.max(0, Math.min(100, (eff.remaining / eff.duration) * 100))}%`,
+                    backgroundColor: eff.color,
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Touch controls shown on narrow screens */}
+      {hud.screen === 'PLAYING' && (
+        <div className="sm:hidden absolute bottom-5 left-4 right-4 z-10 flex items-end justify-between pointer-events-none">
+          <div className="pointer-events-auto grid grid-cols-3 gap-1.5">
+            <div />
+            <TouchBtn label="↑" onPress={() => onTouchDir(0, -1)} onRelease={() => onTouchDir(0, 0)} />
+            <div />
+            <TouchBtn label="←" onPress={() => onTouchDir(-1, 0)} onRelease={() => onTouchDir(0, 0)} />
+            <TouchBtn label="↓" onPress={() => onTouchDir(0, 1)} onRelease={() => onTouchDir(0, 0)} />
+            <TouchBtn label="→" onPress={() => onTouchDir(1, 0)} onRelease={() => onTouchDir(0, 0)} />
+          </div>
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              onTouchShoot();
+            }}
+            aria-label="Tirer"
+            className="pointer-events-auto inline-flex items-center justify-center w-14 h-14 rounded-full bg-amber-500/90 text-slate-950 font-semibold shadow-lg active:scale-95 transition-transform"
+          >
+            <Crosshair className="w-6 h-6" />
+          </button>
+        </div>
+      )}
+
+      {/* Pause modal */}
+      {hud.screen === 'PAUSED' && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0b0e14]/75 backdrop-blur-sm px-4">
+          <div className="w-full max-w-sm rounded-2xl bg-slate-900/95 ring-1 ring-slate-700/70 p-7 text-center space-y-6">
+            <h2 className="font-display text-3xl font-bold text-white">Pause</h2>
+            <div className="text-sm text-slate-300 tabular-nums space-y-1">
+              <p>Score : {hud.score} pts · Niveau {hud.level}</p>
+              <p>Ennemis restants : {hud.enemiesRemaining}</p>
+            </div>
+            <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={onTogglePause}
+                className="w-full py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
+              >
+                Reprendre
+              </button>
+              <button
+                type="button"
+                onClick={onRestart}
+                className="w-full py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
+              >
+                Recommencer
+              </button>
+              <button
+                type="button"
+                onClick={onReturnToMenu}
+                className="w-full py-2.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 font-medium text-sm transition-colors cursor-pointer"
+              >
+                Retour au menu
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Level complete modal */}
+      {hud.screen === 'LEVEL_COMPLETE' && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0b0e14]/78 backdrop-blur-sm px-4">
+          <div className="w-full max-w-md rounded-2xl bg-slate-900/95 ring-1 ring-emerald-500/40 p-8 text-center space-y-6">
+            <div className="space-y-1">
+              <h2 className="font-display text-3xl font-bold text-emerald-400">
+                Niveau {hud.level} terminé
+              </h2>
+              <p className="text-sm text-slate-300">
+                Le portail est franchi. Bonus de passage : +{hud.levelBonus} pts.
+              </p>
+            </div>
+            <div className="grid grid-cols-3 gap-3 text-center tabular-nums border-y border-slate-700/60 py-4">
+              <div>
+                <div className="text-xl font-bold text-white">{hud.score}</div>
+                <div className="text-xs text-slate-400">Score</div>
+              </div>
+              <div>
+                <div className="text-xl font-bold text-white">{hud.bubblesCollected}</div>
+                <div className="text-xs text-slate-400">Bulles</div>
+              </div>
+              <div>
+                <div className="text-xl font-bold text-white">{formatTime(hud.elapsedSeconds)}</div>
+                <div className="text-xs text-slate-400">Temps</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onNextLevel}
+              className="w-full py-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
+            >
+              Niveau suivant
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Game over modal */}
+      {hud.screen === 'GAME_OVER' && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#19090c]/82 backdrop-blur-sm px-4">
+          <div className="w-full max-w-md rounded-2xl bg-slate-900/95 ring-1 ring-rose-500/40 p-8 text-center space-y-6">
+            <div className="space-y-1">
+              <h2 className="font-display text-3xl font-bold text-rose-400">Partie terminée</h2>
+              <p className="text-sm text-slate-300">Appuie sur R ou clique ci-dessous pour recommencer.</p>
+            </div>
+            <div className="grid grid-cols-3 gap-3 text-center tabular-nums border-y border-slate-700/60 py-4">
+              <div>
+                <div className="text-xl font-bold text-white">{hud.score}</div>
+                <div className="text-xs text-slate-400">Score</div>
+              </div>
+              <div>
+                <div className="text-xl font-bold text-amber-400">{hud.bestScore}</div>
+                <div className="text-xs text-slate-400">Record</div>
+              </div>
+              <div>
+                <div className="text-xl font-bold text-white">{hud.enemiesDefeated}</div>
+                <div className="text-xs text-slate-400">Éliminés</div>
+              </div>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                onClick={onRestart}
+                className="flex-1 inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                Rejouer
+              </button>
+              <button
+                type="button"
+                onClick={onReturnToMenu}
+                className="flex-1 py-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
+              >
+                Menu principal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function TouchBtn({
+  label,
+  onPress,
+  onRelease,
+}: {
+  label: string;
+  onPress: () => void;
+  onRelease: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        onPress();
+      }}
+      onPointerUp={(e) => {
+        e.preventDefault();
+        onRelease();
+      }}
+      onPointerCancel={onRelease}
+      onPointerLeave={onRelease}
+      className="w-11 h-11 rounded-lg bg-slate-900/80 ring-1 ring-slate-600/70 text-slate-100 text-base font-semibold active:bg-slate-700/90"
+    >
+      {label}
+    </button>
+  );
+}
