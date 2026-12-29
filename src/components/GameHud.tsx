@@ -1,4 +1,4 @@
-import { Heart, Pause, Play, RotateCcw, Volume2, VolumeX, Crosshair } from 'lucide-react';
+import { Heart, Pause, Play, RotateCcw, Shield, Volume2, VolumeX, Crosshair, Disc } from 'lucide-react';
 import { CHARACTER_BY_ID, DIFFICULTY_BY_ID } from '../game/config';
 import type { HudSnapshot } from '../game/types';
 
@@ -6,11 +6,13 @@ interface GameHudProps {
   hud: HudSnapshot;
   onTogglePause: () => void;
   onToggleMute: () => void;
+  onVolumeChange: (v: number) => void;
   onRestart: () => void;
   onNextLevel: () => void;
   onReturnToMenu: () => void;
   onTouchDir: (dx: number, dy: number) => void;
   onTouchShoot: () => void;
+  onTouchTrap: () => void;
 }
 
 function formatTime(totalSeconds: number): string {
@@ -24,11 +26,13 @@ export function GameHud({
   hud,
   onTogglePause,
   onToggleMute,
+  onVolumeChange,
   onRestart,
   onNextLevel,
   onReturnToMenu,
   onTouchDir,
   onTouchShoot,
+  onTouchTrap,
 }: GameHudProps) {
   const profile = CHARACTER_BY_ID[hud.character];
   const diff = DIFFICULTY_BY_ID[hud.difficulty];
@@ -72,6 +76,15 @@ export function GameHud({
               Bulles {hud.bubblesCollected}/{hud.bubblesQuota}
               {hud.portalUnlocked ? ' · Sortie ouverte' : ''}
             </span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className="inline-flex items-center gap-1 text-sky-300">
+              <Shield className={`w-3.5 h-3.5 ${hud.shieldReady ? 'text-sky-300' : 'text-slate-500'}`} />
+              {hud.shieldReady ? 'Prêt' : `${Math.round(hud.shieldProgress * 100)}%`}
+            </span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className="text-fuchsia-300">
+              Pièges {hud.trapCharges}/{hud.maxTrapCharges}
+            </span>
           </div>
         </div>
 
@@ -114,7 +127,25 @@ export function GameHud({
           Bulles {hud.bubblesCollected}/{hud.bubblesQuota}
           {hud.portalUnlocked ? ' · Sortie ouverte' : ''}
         </span>
+        <span aria-hidden="true" className="mx-1.5 text-slate-600">·</span>
+        <span className="text-fuchsia-300">Pièges {hud.trapCharges}</span>
       </div>
+
+      {/* Portal Guardian boss health bar */}
+      {hud.bossAlive && hud.screen === 'PLAYING' && (
+        <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-10 w-56 sm:w-72 space-y-1">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-amber-300 tabular-nums">
+            <span>Gardien du portail</span>
+            <span>{hud.bossHp}/{hud.bossMaxHp}</span>
+          </div>
+          <div className="h-2 w-full rounded-full bg-slate-900/90 ring-1 ring-amber-500/40 overflow-hidden">
+            <div
+              className="h-full bg-amber-500 transition-[width] duration-150"
+              style={{ width: `${Math.max(0, Math.min(100, (hud.bossHp / hud.bossMaxHp) * 100))}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Active bubble effects bar */}
       {hud.effects.length > 0 && hud.screen === 'PLAYING' && (
@@ -150,17 +181,32 @@ export function GameHud({
             <TouchBtn label="↓" onPress={() => onTouchDir(0, 1)} onRelease={() => onTouchDir(0, 0)} />
             <TouchBtn label="→" onPress={() => onTouchDir(1, 0)} onRelease={() => onTouchDir(0, 0)} />
           </div>
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              onTouchShoot();
-            }}
-            aria-label="Tirer"
-            className="pointer-events-auto inline-flex items-center justify-center w-14 h-14 rounded-full bg-amber-500/90 text-slate-950 font-semibold shadow-lg active:scale-95 transition-transform"
-          >
-            <Crosshair className="w-6 h-6" />
-          </button>
+          <div className="pointer-events-auto flex items-center gap-2.5">
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onTouchTrap();
+              }}
+              aria-label="Poser une bulle-piège"
+              className={`inline-flex items-center justify-center w-12 h-12 rounded-full text-slate-950 font-semibold shadow-lg active:scale-95 transition-transform ${
+                hud.trapCharges > 0 ? 'bg-fuchsia-400/90' : 'bg-slate-600/70 text-slate-300'
+              }`}
+            >
+              <Disc className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onTouchShoot();
+              }}
+              aria-label="Tirer"
+              className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-amber-500/90 text-slate-950 font-semibold shadow-lg active:scale-95 transition-transform"
+            >
+              <Crosshair className="w-6 h-6" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -172,6 +218,20 @@ export function GameHud({
             <div className="text-sm text-slate-300 tabular-nums space-y-1">
               <p>Score : {hud.score} pts · Niveau {hud.level}</p>
               <p>Ennemis restants : {hud.enemiesRemaining}</p>
+            </div>
+            <div className="flex items-center gap-3 text-xs text-slate-300">
+              <span className="whitespace-nowrap">Volume</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={hud.muted ? 0 : hud.volume}
+                onChange={(e) => onVolumeChange(Number.parseFloat(e.target.value))}
+                aria-label="Volume sonore"
+                className="flex-1 accent-amber-400 cursor-pointer"
+              />
+              <span className="w-9 text-right tabular-nums">{hud.muted ? '0%' : `${Math.round(hud.volume * 100)}%`}</span>
             </div>
             <div className="flex flex-col gap-2.5">
               <button

@@ -9,12 +9,14 @@ interface MenuOverlayProps {
   difficulty: DifficultyId;
   bestScore: number;
   muted: boolean;
+  volume: number;
   onStart: () => void;
   onSelectCharacter: (id: CharacterId) => void;
   onSelectDifficulty: (id: DifficultyId) => void;
   onOpenCharacters: () => void;
   onBackToMenu: () => void;
   onToggleMute: () => void;
+  onVolumeChange: (v: number) => void;
 }
 
 const MENU_BG_URL = '/src/assets/images/labyrinth_menu_bg_1798554731871.jpg';
@@ -25,12 +27,14 @@ export function MenuOverlay({
   difficulty,
   bestScore,
   muted,
+  volume,
   onStart,
   onSelectCharacter,
   onSelectDifficulty,
   onOpenCharacters,
   onBackToMenu,
   onToggleMute,
+  onVolumeChange,
 }: MenuOverlayProps) {
   const [confirming, setConfirming] = useState<CharacterId | null>(null);
   const activeProfile = CHARACTER_BY_ID[character];
@@ -168,14 +172,26 @@ export function MenuOverlay({
         <div className="text-sm font-medium text-slate-300 tabular-nums">
           {bestScore > 0 ? `Meilleur score : ${bestScore}` : 'Nouvelle partie'}
         </div>
-        <button
-          type="button"
-          onClick={onToggleMute}
-          aria-label={muted ? 'Activer le son' : 'Couper le son'}
-          className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-slate-200 hover:bg-slate-800/70 transition-colors cursor-pointer"
-        >
-          {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
-        </button>
+        <div className="flex items-center gap-2.5">
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={muted ? 0 : volume}
+            onChange={(e) => onVolumeChange(Number.parseFloat(e.target.value))}
+            aria-label="Volume sonore"
+            className="hidden sm:block w-20 accent-amber-400 cursor-pointer"
+          />
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label={muted ? 'Activer le son' : 'Couper le son'}
+            className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-slate-200 hover:bg-slate-800/70 transition-colors cursor-pointer"
+          >
+            {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+          </button>
+        </div>
       </div>
 
       <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 text-center gap-7">
@@ -236,6 +252,8 @@ export function MenuOverlay({
         <span>Déplacement : Flèches / ZQSD / WASD</span>
         <span aria-hidden="true">·</span>
         <span>Tir : Espace ou Clic souris</span>
+        <span aria-hidden="true">·</span>
+        <span>Bulle-Piège : E</span>
         <span aria-hidden="true">·</span>
         <span>Pause : P ou Échap</span>
       </div>

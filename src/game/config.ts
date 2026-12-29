@@ -21,6 +21,7 @@ export const CHARACTERS: CharacterProfile[] = [
     projectileSpeed: 420,
     projectileColor: '#38bdf8',
     freezeHit: false,
+    shieldRecharge: 18,
   },
   {
     id: 'Archer',
@@ -37,6 +38,7 @@ export const CHARACTERS: CharacterProfile[] = [
     projectileSpeed: 540,
     projectileColor: '#34d399',
     freezeHit: false,
+    shieldRecharge: 18,
   },
   {
     id: 'Mercenaire',
@@ -53,6 +55,7 @@ export const CHARACTERS: CharacterProfile[] = [
     projectileSpeed: 450,
     projectileColor: '#fbbf24',
     freezeHit: false,
+    shieldRecharge: 17,
   },
   {
     id: 'Sorciere',
@@ -69,6 +72,7 @@ export const CHARACTERS: CharacterProfile[] = [
     projectileSpeed: 430,
     projectileColor: '#c084fc',
     freezeHit: true,
+    shieldRecharge: 18,
   },
   {
     id: 'Robot',
@@ -76,7 +80,7 @@ export const CHARACTERS: CharacterProfile[] = [
     image: '/assets/characters/perso5.jpg',
     accent: '#60a5fa',
     role: 'Blindé',
-    bonusLabel: '4 points de vie et visée stable',
+    bonusLabel: '4 PV et bouclier rechargé plus vite',
     speedMult: 0.96,
     maxHp: 4,
     fireCooldown: 0.38,
@@ -85,6 +89,7 @@ export const CHARACTERS: CharacterProfile[] = [
     projectileSpeed: 480,
     projectileColor: '#60a5fa',
     freezeHit: false,
+    shieldRecharge: 11,
   },
   {
     id: 'Chevalier',
@@ -101,6 +106,7 @@ export const CHARACTERS: CharacterProfile[] = [
     projectileSpeed: 410,
     projectileColor: '#fb7185',
     freezeHit: false,
+    shieldRecharge: 15,
   },
   {
     id: 'Magicienne',
@@ -117,6 +123,7 @@ export const CHARACTERS: CharacterProfile[] = [
     projectileSpeed: 440,
     projectileColor: '#2dd4bf',
     freezeHit: false,
+    shieldRecharge: 17,
   },
 ];
 
@@ -187,4 +194,5 @@ export const BUBBLE_META: Record<
   malus: { color: '#f87171', glow: 'rgba(248, 113, 113, 0.45)', label: 'Ralenti', points: 10 },
   lumiere: { color: '#fbbf24', glow: 'rgba(251, 191, 36, 0.5)', label: 'Lumière +', points: 20 },
   gel: { color: '#67e8f9', glow: 'rgba(103, 232, 249, 0.5)', label: 'Gel 4s', points: 30 },
+  piege: { color: '#e879f9', glow: 'rgba(232, 121, 249, 0.5)', label: 'Piège +1', points: 20 },
 };

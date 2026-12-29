@@ -17,7 +17,7 @@ export type CharacterId =
   | 'Chevalier'
   | 'Magicienne';
 
-export type BubbleType = 'point' | 'bonus' | 'malus' | 'lumiere' | 'gel';
+export type BubbleType = 'point' | 'bonus' | 'malus' | 'lumiere' | 'gel' | 'piege';
 
 export interface CharacterProfile {
   id: CharacterId;
@@ -34,6 +34,7 @@ export interface CharacterProfile {
   projectileSpeed: number;
   projectileColor: string;
   freezeHit: boolean;
+  shieldRecharge: number;
 }
 
 export interface DifficultyConfig {
@@ -86,6 +87,16 @@ export interface BubbleEntity {
   collected: boolean;
 }
 
+export interface TrapBubbleEntity {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  pulse: number;
+}
+
 export interface EnemyEntity {
   id: number;
   x: number;
@@ -102,9 +113,10 @@ export interface EnemyEntity {
   recalcTimer: number;
   shootTimer: number;
   frozenTimer: number;
+  trappedTimer: number;
   hitFlash: number;
   imageKey: CharacterId;
-  archetype: 'scout' | 'shooter';
+  archetype: 'scout' | 'shooter' | 'guardian';
 }
 
 export interface ProjectileEntity {
@@ -164,6 +176,14 @@ export interface HudSnapshot {
   difficulty: DifficultyId;
   effects: ActiveEffectView[];
   fireReadyRatio: number;
+  shieldReady: boolean;
+  shieldProgress: number;
+  trapCharges: number;
+  maxTrapCharges: number;
+  bossAlive: boolean;
+  bossHp: number;
+  bossMaxHp: number;
   muted: boolean;
+  volume: number;
   levelBonus: number;
 }

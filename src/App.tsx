@@ -21,7 +21,15 @@ const INITIAL_HUD: HudSnapshot = {
   difficulty: 'normale',
   effects: [],
   fireReadyRatio: 1,
+  shieldReady: true,
+  shieldProgress: 1,
+  trapCharges: 2,
+  maxTrapCharges: 4,
+  bossAlive: false,
+  bossHp: 0,
+  bossMaxHp: 0,
   muted: false,
+  volume: 0.5,
   levelBonus: 0,
 };
 
@@ -86,23 +94,27 @@ export default function App() {
           difficulty={hud.difficulty}
           bestScore={hud.bestScore}
           muted={hud.muted}
+          volume={hud.volume}
           onStart={() => engineRef.current?.startNewGame()}
           onSelectCharacter={(id) => engineRef.current?.setCharacter(id)}
           onSelectDifficulty={(id) => engineRef.current?.setDifficulty(id)}
           onOpenCharacters={() => engineRef.current?.setScreen('CHARACTER_SELECT')}
           onBackToMenu={() => engineRef.current?.setScreen('TITLE_MENU')}
           onToggleMute={() => engineRef.current?.toggleMute()}
+          onVolumeChange={(v) => engineRef.current?.setVolume(v)}
         />
       ) : (
         <GameHud
           hud={hud}
           onTogglePause={() => engineRef.current?.togglePause()}
           onToggleMute={() => engineRef.current?.toggleMute()}
+          onVolumeChange={(v) => engineRef.current?.setVolume(v)}
           onRestart={() => engineRef.current?.startNewGame()}
           onNextLevel={() => engineRef.current?.nextLevel()}
           onReturnToMenu={() => engineRef.current?.returnToMenu()}
           onTouchDir={(dx, dy) => engineRef.current?.setTouchMove(dx, dy)}
           onTouchShoot={() => engineRef.current?.triggerTouchShoot()}
+          onTouchTrap={() => engineRef.current?.triggerTouchTrap()}
         />
       )}
     </main>

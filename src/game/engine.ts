@@ -25,6 +25,7 @@ import type {
   Particle,
   ProjectileEntity,
   Rect,
+  TrapBubbleEntity,
 } from './types';
 
 interface BiomeTint {
@@ -82,11 +83,17 @@ export class LabyrintheEngine {
     slowTimer: 0,
     lightTimer: 0,
     freezeTimer: 0,
+    shieldActive: true,
+    shieldCooldown: 0,
+    trapCharges: 2,
+    maxTrapCharges: 4,
   };
   private camera = { x: 0, y: 0 };
   private screenShake = 0;
 
   private bubbles: BubbleEntity[] = [];
+  private traps: TrapBubbleEntity[] = [];
+  private nextTrapId = 1;
   private bubblesCollected = 0;
   private bubblesQuota = 1;
   private enemies: EnemyEntity[] = [];
@@ -186,6 +193,7 @@ export class LabyrintheEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.audio.stopMusic();
   }
 
   public resize(width: number, height: number) {
@@ -217,15 +225,35 @@ export class LabyrintheEngine {
 
   public setScreen(screen: GameScreenState) {
     this.screen = screen;
+    this.syncMusic();
     this.emitHud();
   }
 
   public toggleMute() {
+    this.audio.unlock();
     this.audio.toggleMute();
     this.emitHud();
   }
 
+  public setVolume(volume: number) {
+    this.audio.unlock();
+    this.audio.setVolume(volume);
+    this.emitHud();
+  }
+
+  private syncMusic() {
+    if (this.screen === 'TITLE_MENU' || this.screen === 'CHARACTER_SELECT' || this.screen === 'PAUSED') {
+      this.audio.setMusicMode('menu');
+    } else if (this.screen === 'PLAYING') {
+      const hasBoss = this.enemies.some((e) => e.archetype === 'guardian');
+      this.audio.setMusicMode(hasBoss ? 'boss' : 'play');
+    } else {
+      this.audio.setMusicMode('menu');
+    }
+  }
+
   public startNewGame() {
+    this.audio.unlock();
     this.level = 1;
     this.score = 0;
     this.elapsedSeconds = 0;
@@ -233,14 +261,17 @@ export class LabyrintheEngine {
     this.levelBonus = 0;
     this.loadLevel(1, true);
     this.screen = 'PLAYING';
+    this.syncMusic();
     this.audio.play('restart');
     this.emitHud();
   }
 
   public nextLevel() {
+    this.audio.unlock();
     this.level += 1;
     this.loadLevel(this.level, false);
     this.screen = 'PLAYING';
+    this.syncMusic();
     this.audio.play('level');
     this.emitHud();
   }
@@ -248,10 +279,12 @@ export class LabyrintheEngine {
   public togglePause() {
     if (this.screen === 'PLAYING') {
       this.screen = 'PAUSED';
+      this.syncMusic();
       this.audio.play('pause');
       this.emitHud();
     } else if (this.screen === 'PAUSED') {
       this.screen = 'PLAYING';
+      this.syncMusic();
       this.audio.play('nav');
       this.emitHud();
     }
@@ -261,14 +294,18 @@ export class LabyrintheEngine {
     this.keys.clear();
     this.touchMove = { x: 0, y: 0 };
     this.screen = 'TITLE_MENU';
+    this.syncMusic();
     this.audio.play('nav');
     this.emitHud();
   }
 
   public handleKeyDown(code: string) {
+    this.audio.unlock();
     this.keys.add(code);
     if (code === 'Space' && this.screen === 'PLAYING') {
       this.tryPlayerShoot();
+    } else if (code === 'KeyE' && this.screen === 'PLAYING') {
+      this.placeTrapBubble();
     } else if ((code === 'Escape' || code === 'KeyP') && (this.screen === 'PLAYING' || this.screen === 'PAUSED')) {
       this.togglePause();
     } else if (code === 'KeyR' && (this.screen === 'GAME_OVER' || this.screen === 'PAUSED')) {
@@ -301,9 +338,43 @@ export class LabyrintheEngine {
   }
 
   public triggerTouchShoot() {
+    this.audio.unlock();
     if (this.screen === 'PLAYING') {
       this.tryPlayerShoot(false);
     }
+  }
+
+  public triggerTouchTrap() {
+    this.audio.unlock();
+    if (this.screen === 'PLAYING') {
+      this.placeTrapBubble();
+    }
+  }
+
+  private placeTrapBubble() {
+    if (this.player.trapCharges <= 0) return;
+    const px = this.player.x + this.player.size / 2;
+    const py = this.player.y + this.player.size / 2;
+    this.player.trapCharges -= 1;
+    this.traps.push({
+      id: this.nextTrapId++,
+      x: px,
+      y: py,
+      radius: 20,
+      life: 16,
+      maxLife: 16,
+      pulse: 0,
+    });
+    this.audio.play('trap');
+    this.spawnParticles(px, py, '#e879f9', 8, 95);
+    this.floatingTexts.push({
+      x: px,
+      y: py - 18,
+      text: 'Piège posé',
+      color: '#e879f9',
+      life: 0.75,
+      maxLife: 0.75,
+    });
   }
 
   private loadLevel(level: number, resetHp: boolean) {
@@ -313,6 +384,7 @@ export class LabyrintheEngine {
 
     this.maze = generateMaze(level, diff.cols, diff.rows, seedOffset);
     this.bubbles = [];
+    this.traps = [];
     this.bubblesCollected = 0;
     this.enemies = [];
     this.projectiles = [];
@@ -332,6 +404,9 @@ export class LabyrintheEngine {
     this.player.slowTimer = 0;
     this.player.lightTimer = 0;
     this.player.freezeTimer = 0;
+    this.player.shieldActive = true;
+    this.player.shieldCooldown = 0;
+    this.player.trapCharges = resetHp ? 2 : Math.min(this.player.maxTrapCharges, this.player.trapCharges + 1);
     this.player.aimX = 1;
     this.player.aimY = 0;
 
@@ -348,7 +423,7 @@ export class LabyrintheEngine {
     const shuffled = [...floorCells].sort(() => Math.random() - 0.5);
     const usedKeys = new Set<string>();
 
-    const specialPool: BubbleType[] = ['bonus', 'bonus', 'lumiere', 'gel', 'malus'];
+    const specialPool: BubbleType[] = ['bonus', 'piege', 'lumiere', 'gel', 'bonus', 'malus'];
     for (let i = 0; i < totalBubbles && i < shuffled.length; i++) {
       const cell = shuffled[i];
       usedKeys.add(`${cell.row},${cell.col}`);
@@ -401,9 +476,41 @@ export class LabyrintheEngine {
         recalcTimer: Math.random() * 0.25,
         shootTimer: 0.9 + Math.random() * diff.enemyShootCooldown,
         frozenTimer: 0,
+        trappedTimer: 0,
         hitFlash: 0,
         imageKey: sprite.id,
         archetype,
+      });
+    }
+
+    // Spawn Portal Guardian boss near the exit from level 2 onward
+    if (level >= 2) {
+      const exitTile = this.maze.exitTiles[0];
+      const bossRow = exitTile.row;
+      const bossCol = Math.max(2, exitTile.col - 2);
+      const bossSize = 46;
+      const bossMaxHp = 6 + (level - 2) * 2;
+      const bossSprite = otherChars[level % otherChars.length];
+      this.enemies.push({
+        id: 900 + level,
+        x: bossCol * TILE_SIZE + (TILE_SIZE - bossSize) / 2,
+        y: bossRow * TILE_SIZE + (TILE_SIZE - bossSize) / 2,
+        size: bossSize,
+        speed: diff.enemySpeed * 0.88 + Math.min(30, level * 5),
+        hp: bossMaxHp,
+        maxHp: bossMaxHp,
+        vision: diff.enemyVision + 130,
+        state: 'patrol',
+        dirX: 0,
+        dirY: 1,
+        path: [],
+        recalcTimer: 0.2,
+        shootTimer: 1.4,
+        frozenTimer: 0,
+        trappedTimer: 0,
+        hitFlash: 0,
+        imageKey: bossSprite.id,
+        archetype: 'guardian',
       });
     }
 
@@ -552,6 +659,24 @@ export class LabyrintheEngine {
     if (this.player.slowTimer > 0) this.player.slowTimer = Math.max(0, this.player.slowTimer - dt);
     if (this.player.lightTimer > 0) this.player.lightTimer = Math.max(0, this.player.lightTimer - dt);
     if (this.player.freezeTimer > 0) this.player.freezeTimer = Math.max(0, this.player.freezeTimer - dt);
+    if (!this.player.shieldActive) {
+      this.player.shieldCooldown -= dt;
+      if (this.player.shieldCooldown <= 0) {
+        this.player.shieldActive = true;
+        this.player.shieldCooldown = 0;
+        const px = this.player.x + this.player.size / 2;
+        const py = this.player.y + this.player.size / 2;
+        this.spawnParticles(px, py, '#38bdf8', 10, 85);
+        this.floatingTexts.push({
+          x: px,
+          y: py - 20,
+          text: 'Bouclier prêt',
+          color: '#38bdf8',
+          life: 0.9,
+          maxLife: 0.9,
+        });
+      }
+    }
 
     // Player movement (Arrows + WASD + ZQSD + Touch)
     let ix = this.touchMove.x;
@@ -603,6 +728,41 @@ export class LabyrintheEngine {
       }
     }
 
+    // Placed trap bubbles: immobilize enemies that step inside
+    for (let i = this.traps.length - 1; i >= 0; i--) {
+      const tr = this.traps[i];
+      tr.life -= dt;
+      tr.pulse += dt * 4;
+      if (tr.life <= 0) {
+        this.traps.splice(i, 1);
+        continue;
+      }
+      let triggered = false;
+      for (const e of this.enemies) {
+        if (e.trappedTimer > 0) continue;
+        const eCx = e.x + e.size / 2;
+        const eCy = e.y + e.size / 2;
+        if (Math.hypot(eCx - tr.x, eCy - tr.y) <= tr.radius + e.size * 0.4) {
+          e.trappedTimer = e.archetype === 'guardian' ? 2.5 : 4.2;
+          e.hitFlash = 0.2;
+          this.addScore(25);
+          this.audio.play('bubble');
+          this.spawnParticles(eCx, eCy, '#e879f9', 14, 130);
+          this.floatingTexts.push({
+            x: eCx,
+            y: eCy - 18,
+            text: 'Piégé !',
+            color: '#e879f9',
+            life: 0.9,
+            maxLife: 0.9,
+          });
+          triggered = true;
+          break;
+        }
+      }
+      if (triggered) this.traps.splice(i, 1);
+    }
+
     // Enemies (A* chase + proper wall sliding + wall-aware LOS shooting)
     const diff = DIFFICULTY_BY_ID[this.difficultyId];
     const playerCell = {
@@ -612,6 +772,10 @@ export class LabyrintheEngine {
 
     for (const e of this.enemies) {
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+      if (e.trappedTimer > 0) {
+        e.trappedTimer = Math.max(0, e.trappedTimer - dt);
+        continue;
+      }
       if (e.frozenTimer > 0) {
         e.frozenTimer = Math.max(0, e.frozenTimer - dt);
         continue;
@@ -654,23 +818,28 @@ export class LabyrintheEngine {
             if (d <= 6) e.path.shift();
           }
 
-          // Enemy shooter fires only with clear line of sight and cooldown
-          if (e.archetype === 'shooter' && dist < e.vision * 1.05) {
+          // Enemy shooter fires single bolt; Guardian boss fires a 3-bolt fan spread
+          if ((e.archetype === 'shooter' || e.archetype === 'guardian') && dist < e.vision * 1.05) {
             e.shootTimer -= dt;
             if (e.shootTimer <= 0 && hasLineOfSight(this.maze, eCx, eCy, pCx, pCy)) {
-              const dirX = (pCx - eCx) / (dist || 1);
-              const dirY = (pCy - eCy) / (dist || 1);
-              this.projectiles.push({
-                x: eCx + dirX * 16,
-                y: eCy + dirY * 16,
-                vx: dirX * 265,
-                vy: dirY * 265,
-                radius: 5.5,
-                owner: 'enemy',
-                color: '#f43f5e',
-                life: 2.2,
-              });
-              e.shootTimer = diff.enemyShootCooldown;
+              const baseAngle = Math.atan2(pCy - eCy, pCx - eCx);
+              const angles = e.archetype === 'guardian' ? [baseAngle - 0.24, baseAngle, baseAngle + 0.24] : [baseAngle];
+              const projSpeed = e.archetype === 'guardian' ? 285 : 265;
+              for (const ang of angles) {
+                const dirX = Math.cos(ang);
+                const dirY = Math.sin(ang);
+                this.projectiles.push({
+                  x: eCx + dirX * 18,
+                  y: eCy + dirY * 18,
+                  vx: dirX * projSpeed,
+                  vy: dirY * projSpeed,
+                  radius: e.archetype === 'guardian' ? 6.5 : 5.5,
+                  owner: 'enemy',
+                  color: e.archetype === 'guardian' ? '#f59e0b' : '#f43f5e',
+                  life: 2.3,
+                });
+              }
+              e.shootTimer = e.archetype === 'guardian' ? Math.max(1.2, diff.enemyShootCooldown * 0.85) : diff.enemyShootCooldown;
             }
           }
         } else {
@@ -712,16 +881,23 @@ export class LabyrintheEngine {
             if (p.slowsEnemy) e.frozenTimer = Math.max(e.frozenTimer, 1.5);
             this.spawnParticles(p.x, p.y, e.hp <= 0 ? '#fbbf24' : p.color, e.hp <= 0 ? 14 : 6, 140);
             if (e.hp <= 0) {
+              const isBoss = e.archetype === 'guardian';
+              const reward = isBoss ? 180 : 50;
               this.enemies.splice(j, 1);
               this.totalEnemiesDefeated += 1;
-              this.addScore(50);
+              this.addScore(reward);
+              if (isBoss) {
+                this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+                this.syncMusic();
+                this.spawnParticles(eCx, eCy, '#f59e0b', 26, 185);
+              }
               this.floatingTexts.push({
                 x: eCx,
-                y: eCy - 10,
-                text: '+50',
-                color: '#fbbf24',
-                life: 0.9,
-                maxLife: 0.9,
+                y: eCy - 12,
+                text: isBoss ? '+180 · +1 PV' : '+50',
+                color: isBoss ? '#fbbf24' : '#fbbf24',
+                life: isBoss ? 1.3 : 0.9,
+                maxLife: isBoss ? 1.3 : 0.9,
               });
               this.audio.play('kill');
             }
@@ -794,11 +970,36 @@ export class LabyrintheEngine {
       this.player.lightTimer = 8.0;
     } else if (b.type === 'gel') {
       this.player.freezeTimer = 4.0;
+    } else if (b.type === 'piege') {
+      this.player.trapCharges = Math.min(this.player.maxTrapCharges, this.player.trapCharges + 1);
     }
   }
 
   private damagePlayer() {
     if (this.player.invulnTimer > 0) return;
+
+    // Rechargeable shield absorbs the hit before HP is lost
+    if (this.player.shieldActive) {
+      const profile = CHARACTER_BY_ID[this.characterId];
+      this.player.shieldActive = false;
+      this.player.shieldCooldown = profile.shieldRecharge;
+      this.player.invulnTimer = 1.0;
+      this.screenShake = 5;
+      const px = this.player.x + this.player.size / 2;
+      const py = this.player.y + this.player.size / 2;
+      this.spawnParticles(px, py, '#38bdf8', 16, 150);
+      this.floatingTexts.push({
+        x: px,
+        y: py - 18,
+        text: 'Bouclier !',
+        color: '#38bdf8',
+        life: 0.9,
+        maxLife: 0.9,
+      });
+      this.audio.play('shield');
+      return;
+    }
+
     this.player.hp -= 1;
     this.player.invulnTimer = 1.35;
     this.screenShake = 8;
@@ -807,6 +1008,7 @@ export class LabyrintheEngine {
 
     if (this.player.hp <= 0) {
       this.screen = 'GAME_OVER';
+      this.syncMusic();
       this.audio.play('gameover');
       this.emitHud();
     }
@@ -955,46 +1157,122 @@ export class LabyrintheEngine {
       if (b.type !== 'point') {
         ctx.fillStyle = '#0f172a';
         ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
-        const glyph = b.type === 'bonus' ? '»' : b.type === 'malus' ? '!' : b.type === 'lumiere' ? '☀' : '*';
+        const glyph =
+          b.type === 'bonus'
+            ? '»'
+            : b.type === 'malus'
+              ? '!'
+              : b.type === 'lumiere'
+                ? '☀'
+                : b.type === 'piege'
+                  ? '◎'
+                  : '*';
         ctx.fillText(glyph, b.x, b.y + 0.5);
       }
     }
 
-    // 5. Enemies
+    // 4b. Placed trap bubbles on the floor
+    for (const tr of this.traps) {
+      const r = tr.radius + Math.sin(tr.pulse) * 2.5;
+      ctx.save();
+      ctx.fillStyle = 'rgba(232, 121, 249, 0.22)';
+      ctx.beginPath();
+      ctx.arc(tr.x, tr.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(232, 121, 249, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(tr.x, tr.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#f5d0fe';
+      ctx.beginPath();
+      ctx.arc(tr.x, tr.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 5. Enemies & Portal Guardian boss
     for (const e of this.enemies) {
       const eCx = e.x + e.size / 2;
       const eCy = e.y + e.size / 2;
-      const ring = e.frozenTimer > 0 || this.player.freezeTimer > 0
-        ? '#67e8f9'
-        : e.hitFlash > 0
-          ? '#ffffff'
-          : e.archetype === 'shooter'
-            ? '#f43f5e'
-            : '#fb923c';
-      this.drawToken(e.imageKey, eCx, eCy, e.size / 2, ring, e.state === 'chase' ? 0.95 : 0.72);
+      const isBoss = e.archetype === 'guardian';
+      const ring =
+        e.trappedTimer > 0
+          ? '#e879f9'
+          : e.frozenTimer > 0 || this.player.freezeTimer > 0
+            ? '#67e8f9'
+            : e.hitFlash > 0
+              ? '#ffffff'
+              : isBoss
+                ? '#f59e0b'
+                : e.archetype === 'shooter'
+                  ? '#f43f5e'
+                  : '#fb923c';
 
-      // Small HP bar
-      if (e.hp < e.maxHp) {
-        const bw = 28;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-        ctx.fillRect(eCx - bw / 2, e.y - 9, bw, 4);
-        ctx.fillStyle = '#f43f5e';
-        ctx.fillRect(eCx - bw / 2, e.y - 9, bw * (e.hp / e.maxHp), 4);
+      if (isBoss) {
+        const aura = ctx.createRadialGradient(eCx, eCy, e.size * 0.2, eCx, eCy, e.size * 0.9);
+        aura.addColorStop(0, 'rgba(245, 158, 11, 0.38)');
+        aura.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(eCx, eCy, e.size * 0.9, 0, Math.PI * 2);
+        ctx.fill();
       }
 
-      if (e.state === 'chase' && e.frozenTimer <= 0 && this.player.freezeTimer <= 0) {
+      this.drawToken(e.imageKey, eCx, eCy, e.size / 2, ring, e.state === 'chase' || isBoss ? 0.98 : 0.76);
+
+      // Bubble cage when trapped
+      if (e.trappedTimer > 0) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(232, 121, 249, 0.28)';
+        ctx.strokeStyle = '#f0abfc';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(eCx, eCy, e.size * 0.66, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // HP bar (always visible for Guardian boss)
+      if (isBoss || e.hp < e.maxHp) {
+        const bw = isBoss ? 52 : 28;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.fillRect(eCx - bw / 2, e.y - (isBoss ? 12 : 9), bw, isBoss ? 5 : 4);
+        ctx.fillStyle = isBoss ? '#f59e0b' : '#f43f5e';
+        ctx.fillRect(eCx - bw / 2, e.y - (isBoss ? 12 : 9), bw * (e.hp / e.maxHp), isBoss ? 5 : 4);
+        if (isBoss) {
+          ctx.fillStyle = '#fde68a';
+          ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
+          ctx.fillText('Gardien', eCx, e.y - 20);
+        }
+      }
+
+      if (!isBoss && e.state === 'chase' && e.frozenTimer <= 0 && e.trappedTimer <= 0 && this.player.freezeTimer <= 0) {
         ctx.fillStyle = '#f43f5e';
         ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
         ctx.fillText('!', eCx, e.y - 14);
       }
     }
 
-    // 6. Player token (blinks during invulnerability)
+    // 6. Player token (blinks during invulnerability) + rechargeable shield halo
     const pCx = this.player.x + this.player.size / 2;
     const pCy = this.player.y + this.player.size / 2;
     const profile = CHARACTER_BY_ID[this.characterId];
     const blinking = this.player.invulnTimer > 0 && Math.floor(this.player.invulnTimer * 14) % 2 === 0;
     if (!blinking) {
+      if (this.player.shieldActive) {
+        const sPulse = 0.5 + 0.5 * Math.sin(this.runTime * 4);
+        ctx.save();
+        ctx.strokeStyle = `rgba(56, 189, 248, ${0.45 + sPulse * 0.3})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pCx, pCy, this.player.size / 2 + 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       this.drawToken(this.characterId, pCx, pCy, this.player.size / 2 + 1, profile.accent, 1);
 
       // Subtle directional aim chevron
@@ -1197,7 +1475,10 @@ export class LabyrintheEngine {
     for (const e of this.enemies) {
       const eCx = e.x + e.size / 2;
       const eCy = e.y + e.size / 2;
-      if (Math.hypot(eCx - pCx, eCy - pCy) <= lightR * 1.15) {
+      if (e.archetype === 'guardian') {
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(x0 + (eCx / TILE_SIZE) * cellPx - 2.5, y0 + (eCy / TILE_SIZE) * cellPx - 2.5, 5, 5);
+      } else if (Math.hypot(eCx - pCx, eCy - pCy) <= lightR * 1.15) {
         ctx.fillStyle = '#f43f5e';
         ctx.fillRect(x0 + (eCx / TILE_SIZE) * cellPx - 1.5, y0 + (eCy / TILE_SIZE) * cellPx - 1.5, 3, 3);
       }
@@ -1228,6 +1509,11 @@ export class LabyrintheEngine {
       effects.push({ id: 'freeze', label: 'Ennemis gelés', remaining: this.player.freezeTimer, duration: 4, color: '#67e8f9' });
     }
 
+    const boss = this.enemies.find((e) => e.archetype === 'guardian');
+    const shieldProgress = this.player.shieldActive
+      ? 1
+      : Math.max(0, Math.min(1, 1 - this.player.shieldCooldown / profile.shieldRecharge));
+
     this.onHudUpdate({
       screen: this.screen,
       score: this.score,
@@ -1245,7 +1531,15 @@ export class LabyrintheEngine {
       difficulty: this.difficultyId,
       effects,
       fireReadyRatio: Math.max(0, Math.min(1, 1 - this.player.fireCooldown / profile.fireCooldown)),
+      shieldReady: this.player.shieldActive,
+      shieldProgress,
+      trapCharges: this.player.trapCharges,
+      maxTrapCharges: this.player.maxTrapCharges,
+      bossAlive: Boolean(boss),
+      bossHp: boss ? boss.hp : 0,
+      bossMaxHp: boss ? boss.maxHp : 0,
       muted: this.audio.isMuted(),
+      volume: this.audio.getVolume(),
       levelBonus: this.levelBonus,
     });
   }
