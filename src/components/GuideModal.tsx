@@ -20,9 +20,10 @@ const TABS: { id: GuideTab; label: string; icon: typeof BookOpen }[] = [
 ];
 
 const BUBBLE_DESCRIPTIONS: { type: BubbleType; name: string; desc: string }[] = [
-  { type: 'point', name: 'Bulle Point', desc: 'Fait progresser le quota requis pour déverrouiller la grande porte.' },
+  { type: 'cle', name: 'Bulle-Clé (dorée)', desc: 'Contient un fragment de clé indispensable pour ouvrir la grande porte. Clignote plus vite quand tu approches !' },
+  { type: 'point', name: 'Bulle Point', desc: 'Augmente ton score pour battre ton record.' },
   { type: 'bonus', name: 'Vitesse +', desc: 'Accélère fortement ton héros pendant quelques secondes.' },
-  { type: 'malus', name: 'Ralenti', desc: 'Ralentit brièvement ton héros (utile parfois pour boucler le quota).' },
+  { type: 'malus', name: 'Ralenti', desc: 'Ralentit brièvement ton héros.' },
   { type: 'lumiere', name: 'Lumière +', desc: 'Agrandit nettement le halo de ta torche dans l’obscurité.' },
   { type: 'gel', name: 'Gel (4 s)', desc: 'Gèle tous les ennemis du labyrinthe pendant 4 secondes.' },
   { type: 'piege', name: 'Piège +1', desc: 'Ajoute 1 charge de bulle-piège (touche E, maximum 4).' },
@@ -99,27 +100,27 @@ export function GuideModal({ onClose, onStartTutorial }: GuideModalProps) {
               <div className="space-y-2">
                 <h3 className="text-base font-semibold text-white">Comment gagner un niveau</h3>
                 <p>
-                  Tu es plongé dans un labyrinthe généré à chaque partie. Explore les couloirs à la lueur de ta torche, ramasse le nombre de bulles demandé (<span className="text-sky-300 font-medium">Bulles X/Y</span>), puis franchis la <span className="text-emerald-400 font-medium">grande double porte</span> percée dans le mur extérieur droit.
+                  Explore les couloirs à la lueur de ta torche pour retrouver toutes les <span className="text-amber-300 font-medium">Bulles-Clés dorées</span>. Chaque fragment assemble la clé dans le bandeau du haut : une fois complète, la <span className="text-emerald-400 font-medium">grande double porte</span> s’ouvre ! Les bulles classiques servent au score et aux bonus.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="rounded-xl bg-slate-800/60 ring-1 ring-slate-700/60 p-4 space-y-1">
-                  <div className="font-semibold text-amber-300">1. Porte verrouillée</div>
+                  <div className="font-semibold text-amber-300">1. Fragments & bonus rapide</div>
                   <p className="text-xs text-slate-300">
-                    Tant que le quota de bulles n’est pas atteint, la double porte en chêne reste fermée physiquement avec un sceau doré.
+                    Ramasse 3 à 6 fragments selon la difficulté et le niveau. Enchaîner deux fragments en moins de 14 s donne <strong>+60 pts</strong> !
                   </p>
                 </div>
                 <div className="rounded-xl bg-slate-800/60 ring-1 ring-slate-700/60 p-4 space-y-1">
                   <div className="font-semibold text-emerald-300">2. Ouverture</div>
                   <p className="text-xs text-slate-300">
-                    Dès la dernière bulle collectée, les battants s’ouvrent en grand sur un passage émeraude lumineux : traverse-le !
+                    Dès la clé complète, les battants s’ouvrent en grand sur un passage émeraude lumineux : traverse-le !
                   </p>
                 </div>
                 <div className="rounded-xl bg-slate-800/60 ring-1 ring-slate-700/60 p-4 space-y-1">
-                  <div className="font-semibold text-sky-300">3. Mini-carte</div>
+                  <div className="font-semibold text-sky-300">3. Mini-clés sur la carte</div>
                   <p className="text-xs text-slate-300">
-                    Située en bas à gauche sur PC (en haut à droite sur mobile), elle s’efface si tu approches et se masque avec <kbd className="px-1.5 py-0.5 rounded bg-slate-950 text-amber-300 text-[11px]">M</kbd>.
+                    De petites clés dorées montrent la <strong>position</strong> des fragments sans révéler le chemin — et se mettent à <strong>clignoter vite</strong> quand tu approches !
                   </p>
                 </div>
               </div>
@@ -266,7 +267,7 @@ export function GuideModal({ onClose, onStartTutorial }: GuideModalProps) {
               <div className="rounded-xl bg-slate-800/60 ring-1 ring-slate-700/60 p-4 space-y-1">
                 <div className="font-semibold text-amber-300">Gardien du portail (dès le niveau 2)</div>
                 <p className="text-xs text-slate-300">
-                  Un boss plus robuste défend la salle ouverte juste devant la grande porte de sortie. Sa barre de vie apparaît en haut de l’écran. Pose une bulle-piège dans la chambre pour l’immobiliser et enchaîne tes tirs ou ton pouvoir actif !
+                  Un boss plus robuste défend la salle ouverte devant la grande porte et <strong>détient le dernier fragment de clé</strong>. Bats-le (ou piège-le avec <strong>E</strong>) pour faire tomber la Bulle-Clé dorée finale !
                 </p>
               </div>
               <div className="rounded-xl bg-slate-800/60 ring-1 ring-slate-700/60 p-4 space-y-1">

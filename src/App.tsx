@@ -26,6 +26,9 @@ const INITIAL_HUD: HudSnapshot = {
   maxHp: 3,
   bubblesCollected: 0,
   bubblesQuota: 8,
+  keysCollected: 0,
+  keysTotal: 3,
+  bossCarriesKey: false,
   portalUnlocked: false,
   enemiesRemaining: 0,
   enemiesDefeated: 0,
@@ -77,6 +80,19 @@ export default function App() {
   const [tutorialCompletedBanner, setTutorialCompletedBanner] = useState(false);
   const guideOpenRef = useRef(false);
   const tutorialActiveRef = useRef(false);
+
+  useEffect(() => {
+    document.title = 'ChrystMaze: Find the Way. Escape the Maze';
+    const iconUrl = '/assets/chrystmaze_icon.jpg?v=2';
+    document.head.querySelectorAll('link[rel*="icon"]').forEach((el) => el.remove());
+    for (const rel of ['icon', 'shortcut icon', 'apple-touch-icon']) {
+      const link = document.createElement('link');
+      link.rel = rel;
+      if (rel !== 'apple-touch-icon') link.type = 'image/jpeg';
+      link.href = iconUrl;
+      document.head.appendChild(link);
+    }
+  }, []);
 
   useEffect(() => {
     guideOpenRef.current = guideOpen;
@@ -139,12 +155,12 @@ export default function App() {
     writeTutorialDone();
   }, []);
 
-  // Mark bubble collection step automatically
+  // Mark key-fragment collection step automatically
   useEffect(() => {
-    if (tutorialActive && hud.bubblesCollected >= 1) {
+    if (tutorialActive && hud.keysCollected >= 1) {
       markStep('bubble');
     }
-  }, [tutorialActive, hud.bubblesCollected, markStep]);
+  }, [tutorialActive, hud.keysCollected, markStep]);
 
   // Complete tutorial cleanly once all 6 steps are checked off
   useEffect(() => {

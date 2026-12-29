@@ -243,4 +243,24 @@ export class SoundManager {
         break;
     }
   }
+
+  public playKeyFragment(collected: number, total: number) {
+    if (this.muted || this.volume <= 0) return;
+    const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const ratio = total > 1 ? (collected - 1) / (total - 1) : 0;
+    const idx = Math.min(pentatonic.length - 1, Math.round(ratio * (pentatonic.length - 1)));
+    const base = pentatonic[idx];
+    this.playTone(base, base * 1.12, 0.18, 'sine', 0.11);
+    window.setTimeout(() => this.playTone(base * 1.5, base * 1.52, 0.28, 'triangle', 0.085), 80);
+  }
+
+  public playKeyComplete() {
+    if (this.muted || this.volume <= 0) return;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((n, idx) => {
+      window.setTimeout(() => {
+        this.playTone(n, n * 1.03, idx === notes.length - 1 ? 0.46 : 0.18, 'sine', 0.11);
+      }, idx * 85);
+    });
+  }
 }

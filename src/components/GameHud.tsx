@@ -1,4 +1,4 @@
-import { BookOpen, Heart, HelpCircle, Map as MapIcon, Pause, Play, RotateCcw, Shield, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
+import { BookOpen, Heart, HelpCircle, KeyRound, Map as MapIcon, Pause, Play, RotateCcw, Shield, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
 import { CHARACTER_BY_ID, DIFFICULTY_BY_ID } from '../game/config';
 import type { HudSnapshot } from '../game/types';
 
@@ -80,9 +80,26 @@ export function GameHud({
           <div className="hidden md:flex items-center gap-3 text-xs sm:text-sm text-slate-300 tabular-nums whitespace-nowrap">
             <span>Niveau {hud.level}</span>
             <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className={hud.portalUnlocked ? 'text-emerald-400 font-semibold' : 'text-sky-300 font-medium'}>
-              Bulles {hud.bubblesCollected}/{hud.bubblesQuota}
-              {hud.portalUnlocked ? ' · Sortie' : ''}
+            <span
+              className={`inline-flex items-center gap-1 ${hud.portalUnlocked ? 'text-emerald-400 font-semibold' : 'text-amber-300 font-medium'}`}
+              aria-label={`Fragments de clé : ${hud.keysCollected} sur ${hud.keysTotal}`}
+            >
+              {Array.from({ length: hud.keysTotal }).map((_, i) => (
+                <KeyRound
+                  key={i}
+                  className={`w-3.5 h-3.5 transition-colors ${
+                    i < hud.keysCollected
+                      ? hud.portalUnlocked
+                        ? 'text-emerald-400'
+                        : 'text-amber-300'
+                      : 'text-slate-600'
+                  }`}
+                />
+              ))}
+              <span className="ml-0.5">
+                {hud.keysCollected}/{hud.keysTotal}
+                {hud.portalUnlocked ? ' · Sortie' : ''}
+              </span>
             </span>
             <div className="hidden lg:flex items-center gap-3">
               <span aria-hidden="true" className="text-slate-600">·</span>
@@ -161,8 +178,9 @@ export function GameHud({
       <div className="pointer-events-none lg:hidden absolute top-13 left-4 right-4 z-10 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs text-slate-300 tabular-nums">
         <span className="md:hidden">Niv. {hud.level}</span>
         <span aria-hidden="true" className="md:hidden text-slate-600">·</span>
-        <span className={`md:hidden ${hud.portalUnlocked ? 'text-emerald-400 font-semibold' : 'text-sky-300'}`}>
-          Bulles {hud.bubblesCollected}/{hud.bubblesQuota}
+        <span className={`md:hidden inline-flex items-center gap-1 ${hud.portalUnlocked ? 'text-emerald-400 font-semibold' : 'text-amber-300 font-medium'}`}>
+          <KeyRound className="w-3 h-3" />
+          {hud.keysCollected}/{hud.keysTotal}
           {hud.portalUnlocked ? ' · Sortie' : ''}
         </span>
         <span aria-hidden="true" className="md:hidden text-slate-600">·</span>
@@ -181,9 +199,12 @@ export function GameHud({
 
       {/* Portal Guardian boss health bar */}
       {hud.bossAlive && hud.screen === 'PLAYING' && (
-        <div className="pointer-events-none absolute top-21 lg:top-16 left-1/2 -translate-x-1/2 z-10 w-52 sm:w-72 space-y-1">
+        <div className="pointer-events-none absolute top-21 lg:top-16 left-1/2 -translate-x-1/2 z-10 w-56 sm:w-76 space-y-1">
           <div className="flex items-center justify-between text-[11px] font-semibold text-amber-300 tabular-nums">
-            <span>Gardien du portail</span>
+            <span className="inline-flex items-center gap-1">
+              <span>Gardien du portail</span>
+              {hud.bossCarriesKey && <KeyRound className="w-3 h-3 text-yellow-300" aria-label="Détient un fragment de clé" />}
+            </span>
             <span>{hud.bossHp}/{hud.bossMaxHp}</span>
           </div>
           <div className="h-2 w-full rounded-full bg-slate-900/90 ring-1 ring-amber-500/40 overflow-hidden">

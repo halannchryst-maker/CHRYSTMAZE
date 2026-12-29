@@ -20,10 +20,10 @@ Puis ouvre `http://localhost:3000` dans ton navigateur.
 ## Comment jouer
 
 1. **Choisis ton héros et la difficulté** depuis le menu principal (*Facile*, *Normale* ou *Difficile*).
-2. **Explore le labyrinthe à la lueur de ta torche** : la mini-carte (en bas à gauche sur ordinateur, en haut à droite sur mobile) se révèle au fur et à mesure.
-3. **Collecte le quota de bulles** indiqué dans le bandeau supérieur (ex. `Bulles 3/8`).
-4. **Ouvre la grande double porte en pierre** située dans le mur extérieur droit : tant que le quota n'est pas atteint, la porte reste verrouillée. Dès la dernière bulle ramassée, les deux battants s'ouvrent sur un passage émeraude lumineux !
-5. **Bats ou esquive les ennemis** et le **Gardien du portail** (présent dès le niveau 2), puis franchis la porte pour passer au niveau suivant.
+2. **Explore le labyrinthe à la lueur de ta torche** : la mini-carte (en bas à gauche sur ordinateur, en haut à droite sur mobile) affiche de **petites clés dorées** indiquant la position des fragments **sans montrer le chemin**. Dès que tu approches d'une clé, elle se met à **clignoter vite** !
+3. **Récupère tous les fragments de clé** (3 à 6 selon le niveau et la difficulté). Les bulles classiques servent au score et aux bonus/pouvoirs. Enchaîner deux fragments en moins de 14 s donne un bonus **Clé rapide (+60 pts)**.
+4. **Dès le niveau 2, le dernier fragment est détenu par le Gardien du portail** : bats-le ou piège-le (`E`) pour le faire tomber.
+5. **Une fois la clé complète**, les deux battants de la grande porte en pierre s'ouvrent sur un passage émeraude lumineux : traverse-le pour passer au niveau suivant !
 
 Un **tutoriel interactif** se lance automatiquement lors de ta première partie pour te faire tester chaque touche. Tu peux aussi le relancer ou ouvrir le **Guide** à tout moment depuis le menu principal, le menu Pause ou le bouton `?` en jeu.
 

@@ -236,7 +236,7 @@ export function MenuOverlay({
             Find the Way. Escape the Maze
           </p>
           <p className="text-sm sm:text-base text-slate-300 max-w-lg mx-auto leading-relaxed pt-1">
-            Collecte les bulles pour ouvrir le portail de sortie, active le pouvoir unique de ton héros et traverse les salles à la lueur de ta torche.
+            Récupère tous les fragments de clé dorés pour ouvrir la grande porte, active le pouvoir unique de ton héros et échappe au labyrinthe.
           </p>
         </div>
 
@@ -284,7 +284,7 @@ export function MenuOverlay({
         </div>
       </div>
 
-      <div className="relative z-10 px-6 sm:px-10 py-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-400">
+      <div className="relative z-10 px-6 sm:px-10 py-5 bg-gradient-to-t from-[#0b0e14]/80 via-[#0b0e14]/35 to-transparent flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-300">
         <span>Déplacement : Flèches / ZQSD / WASD</span>
         <span aria-hidden="true">·</span>
         <span>Tir : Espace / Clic</span>

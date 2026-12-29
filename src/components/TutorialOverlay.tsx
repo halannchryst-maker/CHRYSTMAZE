@@ -21,7 +21,7 @@ const STEP_LIST: { key: keyof TutorialSteps; label: string; keys: string }[] = [
   { key: 'trap', label: 'Pose un piège', keys: 'E' },
   { key: 'ability', label: 'Active ton pouvoir', keys: 'F / Shift' },
   { key: 'map', label: 'Bascule la carte', keys: 'M' },
-  { key: 'bubble', label: 'Collecte 1 bulle', keys: 'Marche dessus' },
+  { key: 'bubble', label: 'Trouve 1 fragment de clé', keys: 'Clé dorée sur la carte' },
 ];
 
 export function TutorialOverlay({ steps, completedBanner, onDismiss }: TutorialOverlayProps) {
@@ -36,7 +36,7 @@ export function TutorialOverlay({ steps, completedBanner, onDismiss }: TutorialO
           <span>Tutoriel terminé !</span>
         </div>
         <p className="text-xs text-emerald-100/90 mt-0.5">
-          Ramasse toutes les bulles pour ouvrir la grande double porte à droite.
+          Récupère tous les fragments de clé dorés pour ouvrir la grande porte à droite.
         </p>
       </div>
     );

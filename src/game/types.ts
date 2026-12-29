@@ -17,7 +17,7 @@ export type CharacterId =
   | 'Chevalier'
   | 'Magicienne';
 
-export type BubbleType = 'point' | 'bonus' | 'malus' | 'lumiere' | 'gel' | 'piege';
+export type BubbleType = 'point' | 'bonus' | 'malus' | 'lumiere' | 'gel' | 'piege' | 'cle';
 
 export interface CharacterProfile {
   id: CharacterId;
@@ -120,6 +120,7 @@ export interface EnemyEntity {
   hitFlash: number;
   imageKey: CharacterId;
   archetype: 'scout' | 'shooter' | 'guardian';
+  carriesKey?: boolean;
 }
 
 export interface ProjectileEntity {
@@ -184,6 +185,9 @@ export interface HudSnapshot {
   maxHp: number;
   bubblesCollected: number;
   bubblesQuota: number;
+  keysCollected: number;
+  keysTotal: number;
+  bossCarriesKey: boolean;
   portalUnlocked: boolean;
   enemiesRemaining: number;
   enemiesDefeated: number;

@@ -216,4 +216,5 @@ export const BUBBLE_META: Record<
   lumiere: { color: '#fbbf24', glow: 'rgba(251, 191, 36, 0.5)', label: 'Lumière +', points: 20 },
   gel: { color: '#67e8f9', glow: 'rgba(103, 232, 249, 0.5)', label: 'Gel 4s', points: 30 },
   piege: { color: '#e879f9', glow: 'rgba(232, 121, 249, 0.5)', label: 'Piège +1', points: 20 },
+  cle: { color: '#facc15', glow: 'rgba(250, 204, 21, 0.72)', label: 'Fragment de clé', points: 45 },
 };

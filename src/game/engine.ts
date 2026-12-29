@@ -100,6 +100,10 @@ export class LabyrintheEngine {
   private nextTrapId = 1;
   private bubblesCollected = 0;
   private bubblesQuota = 1;
+  private keysCollected = 0;
+  private keysTotal = 3;
+  private lastKeyTime = -99;
+  private keyPulseFlash = 0;
   private enemies: EnemyEntity[] = [];
   private projectiles: ProjectileEntity[] = [];
   private particles: Particle[] = [];
@@ -586,14 +590,37 @@ export class LabyrintheEngine {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
       this.syncMusic();
       this.spawnParticles(eCx, eCy, '#f59e0b', 26, 185);
+      // Drop the Guardian's golden key fragment onto a safe open tile
+      if (e.carriesKey) {
+        const dropTileCol = Math.max(1, Math.min(this.maze.cols - 2, Math.floor(eCx / TILE_SIZE)));
+        const dropTileRow = Math.max(1, Math.min(this.maze.rows - 2, Math.floor(eCy / TILE_SIZE)));
+        let dropX = dropTileCol * TILE_SIZE + TILE_SIZE / 2;
+        let dropY = dropTileRow * TILE_SIZE + TILE_SIZE / 2;
+        if (this.maze.grid[dropTileRow][dropTileCol] !== 0) {
+          const fallback = this.maze.exitTiles[0];
+          dropX = Math.max(1, fallback.col - 2) * TILE_SIZE + TILE_SIZE / 2;
+          dropY = fallback.row * TILE_SIZE + TILE_SIZE / 2;
+        }
+        this.bubbles.push({
+          id: 9000 + this.level,
+          x: dropX,
+          y: dropY,
+          baseY: dropY,
+          radius: 15,
+          type: 'cle',
+          phase: 0,
+          collected: false,
+        });
+        this.rings.push({ x: dropX, y: dropY, radius: 10, maxRadius: 72, color: '#facc15', life: 0.65, maxLife: 0.65 });
+      }
     }
     this.floatingTexts.push({
       x: eCx,
       y: eCy - 12,
-      text: isBoss ? '+180 · +1 PV' : '+50',
+      text: isBoss ? (e.carriesKey ? '+180 · +1 PV · Clé !' : '+180 · +1 PV') : '+50',
       color: '#fbbf24',
-      life: isBoss ? 1.3 : 0.9,
-      maxLife: isBoss ? 1.3 : 0.9,
+      life: isBoss ? 1.5 : 0.9,
+      maxLife: isBoss ? 1.5 : 0.9,
     });
     this.audio.play('kill');
   }
@@ -634,6 +661,9 @@ export class LabyrintheEngine {
     this.traps = [];
     this.rings = [];
     this.bubblesCollected = 0;
+    this.keysCollected = 0;
+    this.lastKeyTime = -99;
+    this.keyPulseFlash = 0;
     this.doorOpenProgress = 0;
     this.enemies = [];
     this.projectiles = [];
@@ -669,7 +699,7 @@ export class LabyrintheEngine {
       return distStart > 2;
     });
 
-    // Spawn bubbles centered inside floor tiles (fixes corner-offset bug!)
+    // Regular bubbles (score & bonus/malus effects)
     const totalBubbles = Math.min(floorCells.length - 10, 14 + level * 3);
     const shuffled = [...floorCells].sort(() => Math.random() - 0.5);
     const usedKeys = new Set<string>();
@@ -696,7 +726,59 @@ export class LabyrintheEngine {
       });
     }
 
-    this.bubblesQuota = Math.max(5, Math.ceil(this.bubbles.length * diff.bubbleQuotaRatio));
+    // Golden Key-Fragment Bubbles (spread far apart across reachable maze cells!)
+    // Progression: Facile 3->4, Normale 4->5, Difficile 5->6
+    this.keysTotal =
+      this.difficultyId === 'facile'
+        ? level >= 5 ? 4 : 3
+        : this.difficultyId === 'normale'
+          ? level >= 4 ? 5 : 4
+          : level >= 5 ? 6 : 5;
+    const bossCarriesLastKey = level >= 2;
+    const floorKeysCount = Math.max(1, bossCarriesLastKey ? this.keysTotal - 1 : this.keysTotal);
+    const keyCandidates = floorCells.filter((c) => {
+      if (usedKeys.has(`${c.row},${c.col}`)) return false;
+      const dStart = Math.hypot(c.col - this.maze.entrance.col, c.row - this.maze.entrance.row);
+      return dStart >= 4;
+    });
+    const fallbackPool = keyCandidates.length >= floorKeysCount ? keyCandidates : floorCells;
+    const chosenKeys: { row: number; col: number }[] = [];
+    const anchorPoints: { row: number; col: number }[] = [this.maze.entrance];
+    for (let k = 0; k < floorKeysCount; k++) {
+      let bestCell = fallbackPool[0];
+      let bestMinDist = -1;
+      for (const cand of fallbackPool) {
+        if (chosenKeys.some((ck) => ck.row === cand.row && ck.col === cand.col)) continue;
+        let minDist = Infinity;
+        for (const anchor of anchorPoints) {
+          const d = Math.hypot(cand.col - anchor.col, cand.row - anchor.row);
+          if (d < minDist) minDist = d;
+        }
+        if (minDist > bestMinDist) {
+          bestMinDist = minDist;
+          bestCell = cand;
+        }
+      }
+      if (bestCell) {
+        chosenKeys.push(bestCell);
+        anchorPoints.push(bestCell);
+        usedKeys.add(`${bestCell.row},${bestCell.col}`);
+        const kx = bestCell.col * TILE_SIZE + TILE_SIZE / 2;
+        const ky = bestCell.row * TILE_SIZE + TILE_SIZE / 2;
+        this.bubbles.push({
+          id: 5000 + k + 1,
+          x: kx,
+          y: ky,
+          baseY: ky,
+          radius: 15,
+          type: 'cle',
+          phase: k * 1.1,
+          collected: false,
+        });
+      }
+    }
+
+    this.bubblesQuota = Math.max(5, Math.ceil(totalBubbles * diff.bubbleQuotaRatio));
 
     // Spawn enemies strictly far from entrance so players are never ambush-spawned
     const otherChars = CHARACTERS.filter((c) => c.id !== this.characterId);
@@ -776,6 +858,7 @@ export class LabyrintheEngine {
         hitFlash: 0,
         imageKey: bossSprite.id,
         archetype: 'guardian',
+        carriesKey: bossCarriesLastKey,
       });
     }
 
@@ -859,7 +942,7 @@ export class LabyrintheEngine {
   }
 
   private clampPlayerToMazeAndDoor() {
-    const portalUnlockedNow = this.bubblesCollected >= this.bubblesQuota;
+    const portalUnlockedNow = this.keysCollected >= this.keysTotal;
     const exitDoor = this.maze.exitRect;
     const worldW = this.maze.cols * TILE_SIZE;
     const worldH = this.maze.rows * TILE_SIZE;
@@ -989,10 +1072,11 @@ export class LabyrintheEngine {
     this.moveWithWallSlide(this.player, ix * speed * dt, iy * speed * dt);
     this.clampPlayerToMazeAndDoor();
 
-    // Smoothly swing double doors open once all bubbles are collected
-    const portalUnlockedNow = this.bubblesCollected >= this.bubblesQuota;
+    // Smoothly swing double doors open once all key fragments are collected
+    const portalUnlockedNow = this.keysCollected >= this.keysTotal;
     const targetOpen = portalUnlockedNow ? 1 : 0;
     this.doorOpenProgress += (targetOpen - this.doorOpenProgress) * Math.min(1, dt * 5.2);
+    if (this.keyPulseFlash > 0) this.keyPulseFlash = Math.max(0, this.keyPulseFlash - dt * 1.8);
 
     this.revealFogOfWar();
     this.updateCamera(Math.min(1, dt * 7.5));
@@ -1239,10 +1323,10 @@ export class LabyrintheEngine {
       if (ft.life <= 0) this.floatingTexts.splice(i, 1);
     }
 
-    // Exit doorway check (slightly generous threshold so walking into the open arch feels crisp)
+    // Exit doorway check (unlocked only once ALL key fragments are collected)
     const ex: Rect = this.maze.exitRect;
     if (
-      this.bubblesCollected >= this.bubblesQuota &&
+      this.keysCollected >= this.keysTotal &&
       rectsOverlap(this.player.x, this.player.y, this.player.size, this.player.size, ex.x - 8, ex.y + 4, ex.w + 8, ex.h - 8)
     ) {
       this.clearInputs();
@@ -1256,6 +1340,49 @@ export class LabyrintheEngine {
 
   private collectBubble(b: BubbleEntity) {
     const meta = BUBBLE_META[b.type];
+
+    if (b.type === 'cle') {
+      this.keysCollected = Math.min(this.keysTotal, this.keysCollected + 1);
+      const isFastChain = this.runTime - this.lastKeyTime <= 14;
+      this.lastKeyTime = this.runTime;
+      const bonus = isFastChain ? 60 : 0;
+      this.addScore(meta.points + bonus);
+
+      const complete = this.keysCollected >= this.keysTotal;
+      if (complete) {
+        this.keyPulseFlash = 1;
+        this.screenShake = 5;
+        this.audio.playKeyComplete();
+        this.spawnParticles(b.x, b.y, '#10b981', 18, 165);
+        this.spawnParticles(b.x, b.y, '#facc15', 22, 190);
+        this.rings.push({ x: b.x, y: b.y, radius: 12, maxRadius: 110, color: '#facc15', life: 0.7, maxLife: 0.7 });
+        this.floatingTexts.push({
+          x: b.x,
+          y: b.y - 16,
+          text: isFastChain ? 'Clé complète · Porte ouverte ! (+60)' : 'Clé complète · Porte ouverte !',
+          color: '#fde047',
+          life: 1.8,
+          maxLife: 1.8,
+        });
+      } else {
+        this.audio.playKeyFragment(this.keysCollected, this.keysTotal);
+        this.spawnParticles(b.x, b.y, '#facc15', 16, 155);
+        this.rings.push({ x: b.x, y: b.y, radius: 10, maxRadius: 56, color: '#facc15', life: 0.48, maxLife: 0.48 });
+        this.floatingTexts.push({
+          x: b.x,
+          y: b.y - 14,
+          text: isFastChain
+            ? `Clé ${this.keysCollected}/${this.keysTotal} · Rapide +60 !`
+            : `Clé ${this.keysCollected}/${this.keysTotal}`,
+          color: '#fde047',
+          life: 1.15,
+          maxLife: 1.15,
+        });
+      }
+      this.emitHud();
+      return;
+    }
+
     this.bubblesCollected += 1;
     this.addScore(meta.points);
     this.audio.play('bubble');
@@ -1413,7 +1540,7 @@ export class LabyrintheEngine {
     }
 
     // 3. Carved outer-wall exit doorway with hinged double oak/iron doors & radiant open portal
-    const portalUnlocked = this.bubblesCollected >= this.bubblesQuota;
+    const portalUnlocked = this.keysCollected >= this.keysTotal;
     const ex = this.maze.exitRect;
     const openT = Math.max(0, Math.min(1, this.doorOpenProgress));
     const pulse = 0.5 + 0.5 * Math.sin(this.runTime * 4.5);
@@ -1606,8 +1733,8 @@ export class LabyrintheEngine {
     drawSconce(ex.y + 2);
     drawSconce(ex.y + ex.h - 2);
 
-    // Subtle crisp slate crest above the doorway (never covering the door itself)
-    const labelText = portalUnlocked ? 'SORTIE →' : `${this.bubblesCollected}/${this.bubblesQuota}`;
+    // Subtle crisp slate crest above the doorway showing key-fragment progress (never covering the door)
+    const labelText = portalUnlocked ? 'SORTIE →' : `🔑 ${this.keysCollected}/${this.keysTotal}`;
     ctx.font = '700 10.5px "Plus Jakarta Sans", sans-serif';
     const labelW = ctx.measureText(labelText).width + 12;
     const labelX = ex.x + ex.w / 2 - labelW / 2 - 4;
@@ -1617,18 +1744,66 @@ export class LabyrintheEngine {
     ctx.strokeStyle = stoneTrim;
     ctx.lineWidth = 1.2;
     ctx.strokeRect(labelX, labelY, labelW, 15);
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillStyle = portalUnlocked ? '#f8fafc' : '#fde047';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(labelText, labelX + labelW / 2, labelY + 7.5);
     ctx.restore();
 
-    // 4. Bubbles centered in tiles with glossy highlight
+    // 4. Bubbles centered in tiles with glossy highlight (Golden Key-Fragment bubbles blink warmly near hero!)
+    const pCxBubble = this.player.x + this.player.size / 2;
+    const pCyBubble = this.player.y + this.player.size / 2;
     for (const b of this.bubbles) {
-      if (b.x < camX - 40 || b.x > camX + this.viewW + 40 || b.y < camY - 40 || b.y > camY + this.viewH + 40) {
+      if (b.x < camX - 50 || b.x > camX + this.viewW + 50 || b.y < camY - 50 || b.y > camY + this.viewH + 50) {
         continue;
       }
       const meta = BUBBLE_META[b.type];
+      if (b.type === 'cle') {
+        const dist = Math.hypot(b.x - pCxBubble, b.y - pCyBubble);
+        const near = dist <= 264;
+        const blinkSpeed = near ? 12 : 4.2;
+        const blink = 0.5 + 0.5 * Math.sin(this.runTime * blinkSpeed + b.phase);
+        const haloR = b.radius + (near ? 14 + blink * 9 : 9 + blink * 3);
+        const g = ctx.createRadialGradient(b.x, b.y, b.radius * 0.15, b.x, b.y, haloR);
+        g.addColorStop(0, `rgba(254, 240, 138, ${near ? 0.65 + blink * 0.3 : 0.48 + blink * 0.2})`);
+        g.addColorStop(0.55, `rgba(250, 204, 21, ${near ? 0.35 + blink * 0.25 : 0.24})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, haloR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Sparkling ring when close
+        if (near) {
+          ctx.save();
+          ctx.strokeStyle = `rgba(254, 240, 138, ${0.35 + blink * 0.65})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.radius + 5 + blink * 5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Translucent golden crystal bubble shell
+        ctx.fillStyle = `rgba(250, 204, 21, ${0.34 + blink * 0.22})`;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = near && blink > 0.55 ? '#fef9c3' : '#fde047';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Glossy specular highlight
+        ctx.fillStyle = 'rgba(255,255,255,0.58)';
+        ctx.beginPath();
+        ctx.arc(b.x - b.radius * 0.32, b.y - b.radius * 0.34, b.radius * 0.24, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp mini golden key drawn right inside the bubble
+        this.drawKeyIcon(ctx, b.x, b.y, 1.05, near && blink > 0.55 ? '#fef9c3' : '#facc15', '#713f12');
+        continue;
+      }
+
       const haloR = b.radius + 7 + Math.sin(b.phase * 1.4) * 2;
       const g = ctx.createRadialGradient(b.x, b.y, b.radius * 0.2, b.x, b.y, haloR);
       g.addColorStop(0, meta.glow);
@@ -1746,7 +1921,7 @@ export class LabyrintheEngine {
         if (isBoss) {
           ctx.fillStyle = '#fde68a';
           ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
-          ctx.fillText('Gardien', eCx, e.y - 20);
+          ctx.fillText(e.carriesKey ? 'Gardien 🔑' : 'Gardien', eCx, e.y - 20);
         }
       }
 
@@ -1869,6 +2044,24 @@ export class LabyrintheEngine {
       lCtx.arc(pxScreen, pyScreen, rad, 0, Math.PI * 2);
       lCtx.fill();
 
+      // Key-fragment bubbles glint softly through the darkness fog (brighter when close!)
+      for (const b of this.bubbles) {
+        if (b.type !== 'cle') continue;
+        const bxScreen = (b.x - camX) * scaleX;
+        const byScreen = (b.y - camY) * scaleY;
+        const dist = Math.hypot(b.x - pCx, b.y - pCy);
+        const near = dist <= 264;
+        const pulse = 0.5 + 0.5 * Math.sin(this.runTime * (near ? 11 : 4) + b.phase);
+        const kRad = (near ? 56 + pulse * 26 : 38 + pulse * 10) * scaleX;
+        const kGrad = lCtx.createRadialGradient(bxScreen, byScreen, kRad * 0.1, bxScreen, byScreen, kRad);
+        kGrad.addColorStop(0, `rgba(0,0,0,${near ? 0.92 : 0.72})`);
+        kGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        lCtx.fillStyle = kGrad;
+        lCtx.beginPath();
+        lCtx.arc(bxScreen, byScreen, kRad, 0, Math.PI * 2);
+        lCtx.fill();
+      }
+
       // Exit portal glows through the fog too
       const exScreen = (ex.x + ex.w / 2 - camX) * scaleX;
       const eyScreen = (ex.y + ex.h / 2 - camY) * scaleY;
@@ -1883,27 +2076,71 @@ export class LabyrintheEngine {
 
       ctx.drawImage(this.lightCanvas, 0, 0, this.viewW, this.viewH);
 
-      // Subtle compass pointer toward exit when portal is unlocked
-      if (portalUnlocked && this.screen === 'PLAYING') {
-        const dx = ex.x + ex.w / 2 - pCx;
-        const dy = ex.y + ex.h / 2 - pCy;
-        const d = Math.hypot(dx, dy);
-        if (d > 140) {
-          const angle = Math.atan2(dy, dx);
-          const ax = pCx - camX + Math.cos(angle) * 56;
-          const ay = pCy - camY + Math.sin(angle) * 56;
-          ctx.save();
-          ctx.translate(ax, ay);
-          ctx.rotate(angle);
-          ctx.fillStyle = '#10b981';
-          ctx.beginPath();
-          ctx.moveTo(9, 0);
-          ctx.lineTo(-5, -6);
-          ctx.lineTo(-2, 0);
-          ctx.lineTo(-5, 6);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
+      // Brief golden radial flash when the full key is forged!
+      if (this.keyPulseFlash > 0) {
+        ctx.save();
+        ctx.fillStyle = `rgba(250, 204, 21, ${this.keyPulseFlash * 0.18})`;
+        ctx.fillRect(0, 0, this.viewW, this.viewH);
+        ctx.restore();
+      }
+
+      // Subtle compass pointer toward exit (green when unlocked) or nearest key fragment (gold when locked)
+      if (this.screen === 'PLAYING') {
+        let targetX: number | null = null;
+        let targetY: number | null = null;
+        let pointerColor = '#10b981';
+
+        if (portalUnlocked) {
+          targetX = ex.x + ex.w / 2;
+          targetY = ex.y + ex.h / 2;
+          pointerColor = '#10b981';
+        } else {
+          // Point gently toward nearest remaining key fragment (without drawing any path)
+          let bestDist = Infinity;
+          for (const b of this.bubbles) {
+            if (b.type !== 'cle') continue;
+            const d = Math.hypot(b.x - pCx, b.y - pCy);
+            if (d < bestDist) {
+              bestDist = d;
+              targetX = b.x;
+              targetY = b.y;
+            }
+          }
+          const bossKey = this.enemies.find((e) => e.carriesKey);
+          if (bossKey) {
+            const bx = bossKey.x + bossKey.size / 2;
+            const by = bossKey.y + bossKey.size / 2;
+            const d = Math.hypot(bx - pCx, by - pCy);
+            if (d < bestDist) {
+              targetX = bx;
+              targetY = by;
+            }
+          }
+          pointerColor = '#facc15';
+        }
+
+        if (targetX !== null && targetY !== null) {
+          const dx = targetX - pCx;
+          const dy = targetY - pCy;
+          const d = Math.hypot(dx, dy);
+          if (d > (portalUnlocked ? 140 : 170)) {
+            const angle = Math.atan2(dy, dx);
+            const ax = pCx - camX + Math.cos(angle) * 56;
+            const ay = pCy - camY + Math.sin(angle) * 56;
+            ctx.save();
+            ctx.translate(ax, ay);
+            ctx.rotate(angle);
+            ctx.globalAlpha = portalUnlocked ? 0.95 : 0.7;
+            ctx.fillStyle = pointerColor;
+            ctx.beginPath();
+            ctx.moveTo(9, 0);
+            ctx.lineTo(-5, -6);
+            ctx.lineTo(-2, 0);
+            ctx.lineTo(-5, 6);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
         }
       }
 
@@ -2021,12 +2258,97 @@ export class LabyrintheEngine {
       }
     }
 
+    // Little golden key icons on the mini-map (NO path shown; blinks fast when hero is close!)
+    const drawKeyMarker = (wx: number, wy: number, phaseOffset: number) => {
+      const mx = x0 + (wx / TILE_SIZE) * cellPx;
+      const my = y0 + (wy / TILE_SIZE) * cellPx;
+      const dist = Math.hypot(wx - pCx, wy - pCy);
+      const isClose = dist <= 264; // ~5.5 tiles
+      const isVeryClose = dist <= 130;
+      const blinkFreq = isVeryClose ? 16 : isClose ? 10.5 : 2.6;
+      const pulse = 0.5 + 0.5 * Math.sin(this.runTime * blinkFreq + phaseOffset);
+
+      if (isClose) {
+        // Blinking golden beacon ring when close to a key fragment
+        ctx.save();
+        ctx.strokeStyle = `rgba(254, 240, 138, ${0.3 + pulse * 0.7})`;
+        ctx.lineWidth = isVeryClose ? 1.8 : 1.2;
+        ctx.beginPath();
+        ctx.arc(mx, my, 4.5 + pulse * (isVeryClose ? 5.5 : 3.5), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.globalAlpha = isClose ? (pulse > 0.35 ? 1 : 0.25) : 0.78 + pulse * 0.22;
+      this.drawKeyIcon(ctx, mx, my, isMobile ? 0.52 : 0.62, isClose && pulse > 0.55 ? '#fef9c3' : '#facc15', '#422006');
+      ctx.restore();
+    };
+
+    for (const b of this.bubbles) {
+      if (b.type !== 'cle') continue;
+      drawKeyMarker(b.x, b.y, b.phase);
+    }
+    for (const e of this.enemies) {
+      if (!e.carriesKey) continue;
+      drawKeyMarker(e.x + e.size / 2, e.y + e.size / 2, 0.9);
+    }
+
     // Player dot
     ctx.fillStyle = CHARACTER_BY_ID[this.characterId].accent;
     ctx.beginPath();
     ctx.arc(x0 + (pCx / TILE_SIZE) * cellPx, y0 + (pCy / TILE_SIZE) * cellPx, 3, 0, Math.PI * 2);
     ctx.fill();
 
+    ctx.restore();
+  }
+
+  private drawKeyIcon(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    scale: number,
+    fill: string,
+    outline: string,
+  ) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+    ctx.rotate(-0.55);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // Key shaft & teeth
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(-1, 0);
+    ctx.lineTo(8, 0);
+    ctx.moveTo(5, 0);
+    ctx.lineTo(5, 3.6);
+    ctx.moveTo(7.8, 0);
+    ctx.lineTo(7.8, 3.1);
+    ctx.stroke();
+
+    // Key bow (ring)
+    ctx.beginPath();
+    ctx.arc(-4.2, 0, 3.8, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = fill;
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.moveTo(-1, 0);
+    ctx.lineTo(8, 0);
+    ctx.moveTo(5, 0);
+    ctx.lineTo(5, 3.4);
+    ctx.moveTo(7.8, 0);
+    ctx.lineTo(7.8, 2.9);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(-4.2, 0, 3.6, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -2060,7 +2382,10 @@ export class LabyrintheEngine {
       maxHp: this.player.maxHp,
       bubblesCollected: this.bubblesCollected,
       bubblesQuota: this.bubblesQuota,
-      portalUnlocked: this.bubblesCollected >= this.bubblesQuota,
+      keysCollected: this.keysCollected,
+      keysTotal: this.keysTotal,
+      bossCarriesKey: Boolean(boss?.carriesKey),
+      portalUnlocked: this.keysCollected >= this.keysTotal,
       enemiesRemaining: this.enemies.length,
       enemiesDefeated: this.totalEnemiesDefeated,
       elapsedSeconds: this.elapsedSeconds,
