@@ -86,7 +86,8 @@ export function generateMaze(
     }
   }
 
-  // Exit portal spanning 2 vertical tiles on the right border (fixed vs single-rect bug in labyrinthe.py)
+  // Exit doorway carved directly into the right outer wall (2 vertical tiles tall)
+  // so it reads as a true passage through the maze wall, not a panel stuck on brick.
   let exitRow = rows - 3;
   for (let r = rows - 3; r >= 2; r--) {
     if (grid[r][cols - 2] === 0 || grid[r][cols - 3] === 0) {
@@ -95,12 +96,12 @@ export function generateMaze(
     }
   }
   const exitTiles: GridCoord[] = [
-    { row: exitRow, col: cols - 2 },
-    { row: exitRow + 1, col: cols - 2 },
+    { row: exitRow, col: cols - 1 },
+    { row: exitRow + 1, col: cols - 1 },
   ];
   for (const tile of exitTiles) {
     grid[tile.row][tile.col] = 2;
-    // Guarantee an open 2-tile-deep chamber in front of the exit for fair Guardian boss combat
+    // Guarantee an open 3-tile-deep chamber in front of the doorway for fair Guardian boss combat
     for (let dc = 1; dc <= 3; dc++) {
       const cc = tile.col - dc;
       if (cc > 1 && cc < cols - 1) {
@@ -108,8 +109,9 @@ export function generateMaze(
       }
     }
   }
-  // Ensure vertical breathing room in front of the exit portal
+  // Ensure vertical breathing room inside the chamber leading to the doorway
   if (exitRow - 1 > 0) {
+    grid[exitRow - 1][cols - 2] = 0;
     grid[exitRow - 1][cols - 3] = 0;
     grid[exitRow - 1][cols - 4] = 0;
   }
@@ -129,7 +131,7 @@ export function generateMaze(
   }
 
   const exitRect: Rect = {
-    x: (cols - 2) * TILE_SIZE,
+    x: (cols - 1) * TILE_SIZE,
     y: exitRow * TILE_SIZE,
     w: TILE_SIZE,
     h: TILE_SIZE * 2,

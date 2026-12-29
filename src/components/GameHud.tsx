@@ -182,9 +182,13 @@ export function GameHud({
         </div>
       )}
 
-      {/* Active bubble effects bar (lifted above mobile D-pad on narrow screens) */}
+      {/* Active bubble effects bar (lifted above mobile D-pad and above desktop bottom-left mini-map) */}
       {hud.effects.length > 0 && hud.screen === 'PLAYING' && (
-        <div className="pointer-events-none absolute bottom-44 sm:bottom-4 left-4 z-10 flex flex-col gap-2 min-w-[160px]">
+        <div
+          className={`pointer-events-none absolute left-4 z-10 flex flex-col gap-2 min-w-[160px] ${
+            hud.minimapVisible ? 'bottom-44 sm:bottom-40' : 'bottom-44 sm:bottom-4'
+          }`}
+        >
           {hud.effects.map((eff) => (
             <div key={eff.id} className="space-y-1">
               <div className="flex items-center justify-between text-xs font-medium text-slate-200 tabular-nums">

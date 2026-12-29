@@ -109,6 +109,7 @@ export class LabyrintheEngine {
   private touchMove = { x: 0, y: 0 };
   private mouse = { x: 0, y: 0, active: false, lastMoveTime: -99 };
   private minimapVisible = true;
+  private doorOpenProgress = 0;
 
   private charImages = new Map<CharacterId, HTMLImageElement>();
   private wallImg: HTMLImageElement | null = null;
@@ -469,6 +470,7 @@ export class LabyrintheEngine {
         for (let s = 0; s < 8; s++) {
           this.spawnParticles(this.player.x + this.player.size / 2, this.player.y + this.player.size / 2, '#fbbf24', 2, 55);
           this.moveWithWallSlide(this.player, stepDx, stepDy);
+          this.clampPlayerToMazeAndDoor();
         }
         this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.45);
         break;
@@ -531,6 +533,7 @@ export class LabyrintheEngine {
         this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.55);
         for (let s = 0; s < 8; s++) {
           this.moveWithWallSlide(this.player, (dx / len) * 16, (dy / len) * 16);
+          this.clampPlayerToMazeAndDoor();
           const cx = this.player.x + this.player.size / 2;
           const cy = this.player.y + this.player.size / 2;
           this.spawnParticles(cx, cy, '#f87171', 2, 70);
@@ -631,6 +634,7 @@ export class LabyrintheEngine {
     this.traps = [];
     this.rings = [];
     this.bubblesCollected = 0;
+    this.doorOpenProgress = 0;
     this.enemies = [];
     this.projectiles = [];
     this.particles = [];
@@ -735,9 +739,9 @@ export class LabyrintheEngine {
       const exitTile = this.maze.exitTiles[0];
       const candidates = [
         { row: exitTile.row, col: exitTile.col - 2 },
-        { row: exitTile.row, col: exitTile.col - 1 },
         { row: exitTile.row + 1, col: exitTile.col - 2 },
         { row: exitTile.row, col: exitTile.col - 3 },
+        { row: exitTile.row, col: exitTile.col - 1 },
       ];
       const chosen =
         candidates.find(
@@ -854,6 +858,23 @@ export class LabyrintheEngine {
     return { hitX, hitY };
   }
 
+  private clampPlayerToMazeAndDoor() {
+    const portalUnlockedNow = this.bubblesCollected >= this.bubblesQuota;
+    const exitDoor = this.maze.exitRect;
+    const worldW = this.maze.cols * TILE_SIZE;
+    const worldH = this.maze.rows * TILE_SIZE;
+    this.player.x = Math.max(0, Math.min(worldW - this.player.size, this.player.x));
+    this.player.y = Math.max(0, Math.min(worldH - this.player.size, this.player.y));
+    if (
+      !portalUnlockedNow &&
+      this.player.y + this.player.size > exitDoor.y + 4 &&
+      this.player.y < exitDoor.y + exitDoor.h - 4 &&
+      this.player.x + this.player.size > exitDoor.x - 2
+    ) {
+      this.player.x = exitDoor.x - 2 - this.player.size;
+    }
+  }
+
   private tryPlayerShoot(useMouse = false) {
     if (this.player.fireCooldown > 0) return;
     const profile = CHARACTER_BY_ID[this.characterId];
@@ -966,6 +987,13 @@ export class LabyrintheEngine {
     if (this.player.slowTimer > 0) speed *= 0.65;
 
     this.moveWithWallSlide(this.player, ix * speed * dt, iy * speed * dt);
+    this.clampPlayerToMazeAndDoor();
+
+    // Smoothly swing double doors open once all bubbles are collected
+    const portalUnlockedNow = this.bubblesCollected >= this.bubblesQuota;
+    const targetOpen = portalUnlockedNow ? 1 : 0;
+    this.doorOpenProgress += (targetOpen - this.doorOpenProgress) * Math.min(1, dt * 5.2);
+
     this.revealFogOfWar();
     this.updateCamera(Math.min(1, dt * 7.5));
 
@@ -1128,6 +1156,13 @@ export class LabyrintheEngine {
         }
       }
 
+      // Keep enemies inside the maze defending the doorway
+      const maxEnemyX = this.maze.exitRect.x - e.size - 2;
+      if (e.x > maxEnemyX) {
+        e.x = maxEnemyX;
+        e.dirX = -Math.abs(e.dirX || 1);
+      }
+
       // Enemy-player contact damage
       if (this.player.invulnTimer <= 0 && rectsOverlap(e.x, e.y, e.size, e.size, this.player.x, this.player.y, this.player.size, this.player.size)) {
         this.damagePlayer();
@@ -1204,11 +1239,11 @@ export class LabyrintheEngine {
       if (ft.life <= 0) this.floatingTexts.splice(i, 1);
     }
 
-    // Exit portal check
+    // Exit doorway check (slightly generous threshold so walking into the open arch feels crisp)
     const ex: Rect = this.maze.exitRect;
     if (
       this.bubblesCollected >= this.bubblesQuota &&
-      rectsOverlap(this.player.x, this.player.y, this.player.size, this.player.size, ex.x, ex.y, ex.w, ex.h)
+      rectsOverlap(this.player.x, this.player.y, this.player.size, this.player.size, ex.x - 8, ex.y + 4, ex.w + 8, ex.h - 8)
     ) {
       this.clearInputs();
       this.levelBonus = 100 + this.level * 25;
@@ -1377,24 +1412,216 @@ export class LabyrintheEngine {
       }
     }
 
-    // 3. Exit portal (double-tile height)
+    // 3. Carved outer-wall exit doorway with hinged double oak/iron doors & radiant open portal
     const portalUnlocked = this.bubblesCollected >= this.bubblesQuota;
     const ex = this.maze.exitRect;
+    const openT = Math.max(0, Math.min(1, this.doorOpenProgress));
     const pulse = 0.5 + 0.5 * Math.sin(this.runTime * 4.5);
-    const portalColor = portalUnlocked ? '#10b981' : '#f59e0b';
-    const portalGlow = portalUnlocked ? `rgba(16, 185, 129, ${0.28 + pulse * 0.24})` : `rgba(245, 158, 11, ${0.18 + pulse * 0.1})`;
-    ctx.fillStyle = portalGlow;
-    ctx.fillRect(ex.x - 4, ex.y - 4, ex.w + 8, ex.h + 8);
-    ctx.fillStyle = portalUnlocked ? 'rgba(6, 78, 59, 0.85)' : 'rgba(69, 26, 3, 0.82)';
-    ctx.fillRect(ex.x + 2, ex.y + 2, ex.w - 4, ex.h - 4);
-    ctx.strokeStyle = portalColor;
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(ex.x + 3, ex.y + 3, ex.w - 6, ex.h - 6);
+    const doorMidY = ex.y + ex.h / 2;
+
+    // Stone threshold porch extending into the open chamber in front of the outer wall
+    ctx.save();
+    ctx.fillStyle = '#242934';
+    ctx.fillRect(ex.x - 16, ex.y - 4, 18, ex.h + 8);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(ex.x - 16, ex.y - 4, 3, ex.h + 8);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(ex.x - 16, doorMidY);
+    ctx.lineTo(ex.x + 2, doorMidY);
+    ctx.stroke();
+
+    // Volumetric light spill pouring out into the corridor when unlocked (warm amber glow peek when locked)
+    const spillGrad = ctx.createLinearGradient(ex.x + 4, doorMidY, ex.x - (portalUnlocked ? 110 : 42), doorMidY);
+    if (portalUnlocked) {
+      spillGrad.addColorStop(0, `rgba(16, 185, 129, ${0.42 + pulse * 0.16})`);
+      spillGrad.addColorStop(0.55, `rgba(52, 211, 153, ${0.14 + pulse * 0.08})`);
+      spillGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+    } else {
+      spillGrad.addColorStop(0, `rgba(245, 158, 11, ${0.18 + pulse * 0.06})`);
+      spillGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    }
+    ctx.fillStyle = spillGrad;
+    ctx.beginPath();
+    ctx.moveTo(ex.x + 4, ex.y + 4);
+    ctx.lineTo(ex.x - (portalUnlocked ? 105 : 40), ex.y - (portalUnlocked ? 24 : 6));
+    ctx.lineTo(ex.x - (portalUnlocked ? 105 : 40), ex.y + ex.h + (portalUnlocked ? 24 : 6));
+    ctx.lineTo(ex.x + 4, ex.y + ex.h - 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Deep recessed outer passage behind the doorway (replaces any wall look completely)
+    const recessGrad = ctx.createLinearGradient(ex.x, doorMidY, ex.x + ex.w, doorMidY);
+    if (portalUnlocked) {
+      recessGrad.addColorStop(0, '#042f2e');
+      recessGrad.addColorStop(0.42, '#059669');
+      recessGrad.addColorStop(0.78, '#6ee7b7');
+      recessGrad.addColorStop(1, '#fef3c7');
+    } else {
+      recessGrad.addColorStop(0, '#05070b');
+      recessGrad.addColorStop(0.6, '#0f172a');
+      recessGrad.addColorStop(1, '#020408');
+    }
+    ctx.fillStyle = recessGrad;
+    ctx.fillRect(ex.x, ex.y + 6, ex.w, ex.h - 12);
+
+    // Animated radiant portal energy rings & escaping light rays when unlocked
+    if (openT > 0.05) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ex.x + 2, ex.y + 8, ex.w - 2, ex.h - 16);
+      ctx.clip();
+      ctx.globalAlpha = openT;
+      for (let i = 0; i < 3; i++) {
+        const wave = (this.runTime * 1.4 + i * 0.33) % 1;
+        const rx = ex.x + ex.w * (0.95 - wave * 0.85);
+        ctx.strokeStyle = `rgba(236, 253, 245, ${(1 - wave) * 0.6})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(rx, doorMidY, 6 + wave * 8, 16 + wave * 24, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Subtle floating sparkles exiting the open door
+      for (let i = 0; i < 6; i++) {
+        const spT = (this.runTime * 0.9 + i * 0.17) % 1;
+        const sx = ex.x + ex.w * (0.9 - spT * 1.15);
+        const sy = doorMidY + Math.sin(this.runTime * 3 + i * 2.1) * (ex.h * 0.28);
+        ctx.fillStyle = `rgba(254, 243, 199, ${(1 - spT) * 0.85})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.8 + (1 - spT) * 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Hinged double oak-and-iron castle doors swinging cleanly into the top/bottom jambs
+    const leafSpan = (ex.h - 16) / 2;
+    const closedThickness = 11;
+    const drawLeaf = (isTop: boolean) => {
+      const hingeY = isTop ? ex.y + 8 : ex.y + ex.h - 8;
+      const dir = isTop ? 1 : -1;
+      const angle = dir * openT * -1.42; // swing cleanly open outward into recess
+      ctx.save();
+      ctx.translate(ex.x + 8, hingeY);
+      ctx.rotate(angle);
+      const yStart = isTop ? 0 : -leafSpan;
+      // Rich dark oak door slab
+      const woodGrad = ctx.createLinearGradient(0, yStart, closedThickness, yStart);
+      woodGrad.addColorStop(0, '#5b3416');
+      woodGrad.addColorStop(0.55, '#784421');
+      woodGrad.addColorStop(1, '#3f220d');
+      ctx.fillStyle = woodGrad;
+      ctx.fillRect(-3, yStart, closedThickness, leafSpan);
+
+      // Door plank bevel line
+      ctx.strokeStyle = 'rgba(20, 10, 4, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-3, yStart, closedThickness, leafSpan);
+
+      // Forged iron reinforcement straps & rivets
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-3, yStart + leafSpan * 0.22, closedThickness, 4);
+      ctx.fillRect(-3, yStart + leafSpan * 0.7, closedThickness, 4);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(0, yStart + leafSpan * 0.22 + 1, 2, 2);
+      ctx.fillRect(4, yStart + leafSpan * 0.7 + 1, 2, 2);
+
+      // Brass ring handle near center seam
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.6;
+      const handleY = isTop ? leafSpan - 7 : -leafSpan + 7;
+      ctx.beginPath();
+      ctx.arc(-1, handleY, 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    };
+    drawLeaf(true);
+    drawLeaf(false);
+
+    // Glowing arcane lock seal across the closed doors (fades away cleanly as they unlock)
+    if (openT < 0.85) {
+      const lockAlpha = Math.max(0, 1 - openT * 1.4);
+      ctx.save();
+      ctx.globalAlpha = lockAlpha;
+      // Glowing seam slit
+      ctx.fillStyle = `rgba(245, 158, 11, ${0.45 + pulse * 0.35})`;
+      ctx.fillRect(ex.x + 11, ex.y + 8, 2.5, ex.h - 16);
+      // Heavy iron padlock medallion at center
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(ex.x + 10, doorMidY, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Keyhole glyph
+      ctx.fillStyle = '#fcd34d';
+      ctx.beginPath();
+      ctx.arc(ex.x + 10, doorMidY - 1.5, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(ex.x + 8.6, doorMidY, 2.8, 4.5);
+      ctx.restore();
+    }
+
+    // Heavy carved stone pillar jambs & beveled arch framing the outer-wall opening
+    const stoneBase = '#475569';
+    const stoneDark = '#1e293b';
+    const stoneTrim = portalUnlocked ? '#34d399' : '#f59e0b';
+    // Top stone jamb block
+    ctx.fillStyle = stoneBase;
+    ctx.fillRect(ex.x - 4, ex.y - 4, ex.w + 4, 12);
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+    ctx.fillRect(ex.x - 4, ex.y - 4, ex.w + 4, 3);
+    ctx.fillStyle = stoneDark;
+    ctx.fillRect(ex.x - 4, ex.y + 5, ex.w + 4, 3);
+    // Bottom stone jamb block
+    ctx.fillStyle = stoneBase;
+    ctx.fillRect(ex.x - 4, ex.y + ex.h - 8, ex.w + 4, 12);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(ex.x - 4, ex.y + ex.h - 8, ex.w + 4, 3);
+    ctx.fillStyle = stoneDark;
+    ctx.fillRect(ex.x - 4, ex.y + ex.h + 1, ex.w + 4, 3);
+    // Vertical bevel trim pillars facing inside the maze
+    ctx.fillStyle = stoneTrim;
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(ex.x - 4, ex.y + 6, 3, ex.h - 12);
+    ctx.globalAlpha = 1;
+
+    // Keystone sconces (top & bottom torchlights framing the exit door!)
+    const drawSconce = (sy: number) => {
+      const sg = ctx.createRadialGradient(ex.x - 2, sy, 1, ex.x - 2, sy, 14 + pulse * 3);
+      sg.addColorStop(0, portalUnlocked ? 'rgba(110, 231, 183, 0.95)' : 'rgba(253, 224, 71, 0.95)');
+      sg.addColorStop(0.5, portalUnlocked ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)');
+      sg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(ex.x - 2, sy, 14 + pulse * 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.arc(ex.x - 2, sy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    drawSconce(ex.y + 2);
+    drawSconce(ex.y + ex.h - 2);
+
+    // Subtle crisp slate crest above the doorway (never covering the door itself)
+    const labelText = portalUnlocked ? 'SORTIE →' : `${this.bubblesCollected}/${this.bubblesQuota}`;
+    ctx.font = '700 10.5px "Plus Jakarta Sans", sans-serif';
+    const labelW = ctx.measureText(labelText).width + 12;
+    const labelX = ex.x + ex.w / 2 - labelW / 2 - 4;
+    const labelY = ex.y - 22;
+    ctx.fillStyle = portalUnlocked ? 'rgba(6, 78, 59, 0.92)' : 'rgba(15, 23, 42, 0.9)';
+    ctx.fillRect(labelX, labelY, labelW, 15);
+    ctx.strokeStyle = stoneTrim;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(labelX, labelY, labelW, 15);
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(portalUnlocked ? 'SORTIE' : `${this.bubblesCollected}/${this.bubblesQuota}`, ex.x + ex.w / 2, ex.y + ex.h / 2);
+    ctx.fillText(labelText, labelX + labelW / 2, labelY + 7.5);
+    ctx.restore();
 
     // 4. Bubbles centered in tiles with glossy highlight
     for (const b of this.bubbles) {
@@ -1732,22 +1959,31 @@ export class LabyrintheEngine {
     const mh = this.maze.rows * cellPx;
 
     // On mobile, tuck neatly top-right below the HUD so it never collides with bottom touch controls.
-    // On desktop, keep bottom-right and fade automatically if the player or an enemy enters that corner.
-    const x0 = Math.max(12, this.viewW - mw - 14);
+    // On desktop, place bottom-left (opposite the bottom-right exit doorway!) and fade automatically
+    // if the player, an enemy, or the exit doorway ever enters that corner.
+    const x0 = isMobile ? Math.max(12, this.viewW - mw - 14) : 14;
     const y0 = isMobile ? 84 : Math.max(84, this.viewH - mh - 14);
 
     const pCx = this.player.x + this.player.size / 2;
     const pCy = this.player.y + this.player.size / 2;
     const pScreenX = pCx - camX;
     const pScreenY = pCy - camY;
+    const exScreenX = this.maze.exitRect.x - camX;
+    const exScreenY = this.maze.exitRect.y - camY;
     const entityInCorner = (sx: number, sy: number) =>
       sx > x0 - 44 && sx < x0 + mw + 24 && sy > y0 - 44 && sy < y0 + mh + 24;
+    const exitOverlapsMap =
+      exScreenX < x0 + mw + 20 &&
+      exScreenX + this.maze.exitRect.w > x0 - 20 &&
+      exScreenY < y0 + mh + 20 &&
+      exScreenY + this.maze.exitRect.h > y0 - 20;
     const playerNearMap =
+      exitOverlapsMap ||
       entityInCorner(pScreenX, pScreenY) ||
       this.enemies.some((e) => entityInCorner(e.x + e.size / 2 - camX, e.y + e.size / 2 - camY));
 
     ctx.save();
-    ctx.globalAlpha = playerNearMap ? 0.3 : 0.92;
+    ctx.globalAlpha = playerNearMap ? 0.28 : 0.92;
     ctx.fillStyle = 'rgba(11, 14, 20, 0.82)';
     ctx.fillRect(x0 - 5, y0 - 5, mw + 10, mh + 10);
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
