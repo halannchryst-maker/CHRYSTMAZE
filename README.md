@@ -1,37 +1,8 @@
 # ChrystMaze: Find the Way. Escape the Maze
 
-Version web jouable dans le navigateur du projet Python/Pygame **Jeu du Labyrinthe à bulles**.
+Jeu d'action et d'exploration en labyrinthe procédural jouable directement dans le navigateur (version web évoluée du projet Python/Pygame **Jeu du Labyrinthe à bulles**).
 
-## Fonctionnalités
-
-- **Génération procédurale de labyrinthes vérifiés** (algorithme DFS reproductible + contrôle automatique BFS garantissant que la sortie et toutes les bulles sont accessibles à chaque niveau).
-- **7 personnages jouables** avec bonus passif **et pouvoir actif unique (`F` ou `Shift`)** :
-  - **Sorcier** : halo lumineux +45 px · *Flash solaire* (révèle une large zone)
-  - **Archer** : cadence rapide · *Flèche perforante* (traverse les murs, 2 dégâts)
-  - **Mercenaire** : vitesse +18 % · *Dash éclair* (bond rapide avec invincibilité)
-  - **Sorcière** : tirs givrants · *Onde de givre* (gèle et blesse autour d'elle)
-  - **Robot** : 4 PV & bouclier rapide · *Impulsion* (réactive le bouclier et détruit les tirs proches)
-  - **Chevalier** : 5 PV · *Charge vaillante* (fonce bouclier levé, 2 dégâts)
-  - **Magicienne** : aimant à bulles · *Vortex de bulles* (aspire les bulles lointaines + vitesse)
-- **6 types de bulles** : Point, Vitesse +, Ralenti, Lumière +, Gel et Piège (+1 charge).
-- **Bulle-Piège (`E`)** : immobilise un ennemi ou le Gardien du portail.
-- **Bouclier rechargeable** : absorbe 1 coup et se régénère automatiquement.
-- **IA ennemie avec pathfinding A\*** : patrouilleurs rapides, tireurs avec ligne de vue et **Gardien du portail** (à partir du niveau 2).
-- **Éclairage torche en dégradé radial**, **mini-carte à brouillard de guerre** et **3 difficultés** (Facile / Normale / Difficile).
-- **Musique d'ambiance générative libre de droits** (Web Audio API) avec contrôle du volume.
-
-## Contrôles
-
-| Action | Touche |
-| --- | --- |
-| Déplacement | Flèches / ZQSD / WASD |
-| Tir | `Espace` ou Clic souris |
-| Pouvoir actif du héros | `F` ou `Shift` |
-| Poser une bulle-piège | `E` |
-| Pause | `P` ou `Échap` |
-| Recommencer | `R` |
-
-## Lancer le projet en local
+## Démarrage rapide (en local / VS Code)
 
 Prérequis : **Node.js** (version LTS recommandée).
 
@@ -41,3 +12,81 @@ npm run dev
 ```
 
 Puis ouvre `http://localhost:3000` dans ton navigateur.
+
+> **Astuce si l'onglet du navigateur affiche encore un ancien nom (« Chrystorium »)** : vérifie que le fichier `index.html` de ton dossier local VS Code a bien `<title>ChrystMaze: Find the Way. Escape the Maze</title>` et vide le cache (`Ctrl + F5`).
+
+---
+
+## Comment jouer
+
+1. **Choisis ton héros et la difficulté** depuis le menu principal (*Facile*, *Normale* ou *Difficile*).
+2. **Explore le labyrinthe à la lueur de ta torche** : la mini-carte (en bas à gauche sur ordinateur, en haut à droite sur mobile) se révèle au fur et à mesure.
+3. **Collecte le quota de bulles** indiqué dans le bandeau supérieur (ex. `Bulles 3/8`).
+4. **Ouvre la grande double porte en pierre** située dans le mur extérieur droit : tant que le quota n'est pas atteint, la porte reste verrouillée. Dès la dernière bulle ramassée, les deux battants s'ouvrent sur un passage émeraude lumineux !
+5. **Bats ou esquive les ennemis** et le **Gardien du portail** (présent dès le niveau 2), puis franchis la porte pour passer au niveau suivant.
+
+Un **tutoriel interactif** se lance automatiquement lors de ta première partie pour te faire tester chaque touche. Tu peux aussi le relancer ou ouvrir le **Guide** à tout moment depuis le menu principal, le menu Pause ou le bouton `?` en jeu.
+
+---
+
+## Toutes les touches & contrôles
+
+| Action | Clavier | Souris / Tactile |
+| --- | --- | --- |
+| Déplacement | `Flèches`, `ZQSD` (AZERTY) ou `WASD` (QWERTY) | Pavé directionnel (mobile) |
+| Tirer une bulle | `Espace` | Clic gauche / Bouton viseur (mobile) |
+| Poser une bulle-piège | `E` | Bouton piège violet (mobile) |
+| Pouvoir actif du héros | `F` ou `Shift` | Bouton éclair (mobile) |
+| Afficher / masquer la carte | `M` | Bouton carte en haut à droite |
+| Pause / Reprendre | `P` ou `Échap` | Bouton pause en haut à droite |
+| Recommencer (en fin de partie) | `R` | Bouton Rejouer |
+| Démarrer (menu titre) | `Entrée` | Bouton Commencer |
+
+---
+
+## Les 7 héros et leurs pouvoirs actifs
+
+| Héros | Rôle | PV | Vitesse | Cadence | Bonus passif | Pouvoir actif (`F` / `Shift`) | Recharge |
+| --- | --- | :-: | :-: | :-: | --- | --- | :-: |
+| **Sorcier** | Éclaireur | 3 | 100 % | 2,1/s | Halo lumineux +45 px | **Flash solaire** — révèle largement le labyrinthe (4 s) | 9 s |
+| **Archer** | Tireur rapide | 3 | 105 % | 3,6/s | Cadence rapide & tir véloce | **Flèche perforante** — traverse murs et ennemis (2 dégâts) | 6 s |
+| **Mercenaire** | Agile | 3 | 118 % | 2,4/s | Vitesse +18 % | **Dash éclair** — bond rapide avec invincibilité brève | 5 s |
+| **Sorcière** | Givrante | 3 | 102 % | 2,2/s | Tirs ralentissants | **Onde de givre** — gèle et blesse autour d'elle | 10 s |
+| **Robot** | Blindé | 4 | 96 % | 2,6/s | 4 PV & bouclier rapide | **Impulsion** — réactive le bouclier et détruit les tirs proches | 11 s |
+| **Chevalier** | Résistant | 5 | 94 % | 2,0/s | 5 PV au départ | **Charge vaillante** — fonce bouclier levé (2 dégâts) | 8 s |
+| **Magicienne** | Collectrice | 3 | 104 % | 2,3/s | Aimant à bulles (96 px) | **Vortex de bulles** — attire les bulles lointaines + vitesse | 9 s |
+
+---
+
+## Les 6 types de bulles
+
+| Bulle | Couleur | Points | Effet |
+| --- | --- | :-: | --- |
+| **Point** | Bleu ciel | +15 | Fait progresser le quota de la porte |
+| **Vitesse +** | Émeraude | +25 | Accélère temporairement ton héros |
+| **Ralenti** | Rouge corail | +10 | Ralentit brièvement (malus à esquiver ou prendre pour le quota) |
+| **Lumière +** | Or / Ambre | +20 | Agrandit nettement le halo de ta torche |
+| **Gel** | Cyan glacé | +30 | Gèle tous les ennemis pendant 4 s |
+| **Piège +1** | Violet magenta | +20 | Ajoute 1 charge de bulle-piège (`E`, max 4) |
+
+---
+
+## Difficultés
+
+| Niveau | Taille du labyrinthe | Ennemis de base | Lumière de torche | Quota de bulles |
+| --- | :-: | :-: | :-: | :-: |
+| **Facile** | 27 × 19 | 3 | 235 px | 45 % |
+| **Normale** | 33 × 23 | 4 | 195 px | 55 % |
+| **Difficile** | 39 × 27 | 6 | 165 px | 65 % |
+
+À partir du **niveau 2**, un **Gardien du portail** protège la chambre devant la sortie. Utilise tes bulles-pièges (`E`), ton bouclier rechargeable et le pouvoir actif de ton héros pour le vaincre ou le contourner.
+
+---
+
+## Architecture technique
+
+- **React 19 + TypeScript + Vite** pour l'interface (menus, HUD, guide, tutoriel).
+- **Canvas 2D** à 60 FPS (`src/game/engine.ts`) pour le rendu des murs, de la double porte animée, de l'éclairage torche radial et de la mini-carte.
+- **Génération DFS + validation BFS** (`src/game/maze.ts`) garantissant des niveaux toujours jouables et accessibles.
+- **IA ennemie A\*** (`src/game/pathfinding.ts`) avec patrouille, ligne de vue et poursuite intelligente.
+- **Web Audio API** (`src/game/audio.ts`) pour la musique d'ambiance générative libre de droits et les effets sonores.

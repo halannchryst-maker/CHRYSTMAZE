@@ -1,8 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
+import { GuideModal } from './components/GuideModal';
 import { MenuOverlay } from './components/MenuOverlay';
+import { TutorialOverlay, type TutorialSteps } from './components/TutorialOverlay';
 import { LabyrintheEngine } from './game/engine';
 import type { HudSnapshot } from './game/types';
+
+const TUTORIAL_DONE_KEY = 'chrystmaze_tutorial_done';
+
+const INITIAL_STEPS: TutorialSteps = {
+  move: false,
+  shoot: false,
+  trap: false,
+  ability: false,
+  map: false,
+  bubble: false,
+};
 
 const INITIAL_HUD: HudSnapshot = {
   screen: 'TITLE_MENU',
@@ -38,10 +51,114 @@ const INITIAL_HUD: HudSnapshot = {
   minimapVisible: true,
 };
 
+function readTutorialDone(): boolean {
+  try {
+    return window.localStorage.getItem(TUTORIAL_DONE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeTutorialDone() {
+  try {
+    window.localStorage.setItem(TUTORIAL_DONE_KEY, '1');
+  } catch {
+    // Ignore storage restriction errors
+  }
+}
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<LabyrintheEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [tutorialActive, setTutorialActive] = useState(false);
+  const [tutorialSteps, setTutorialSteps] = useState<TutorialSteps>(INITIAL_STEPS);
+  const [tutorialCompletedBanner, setTutorialCompletedBanner] = useState(false);
+  const guideOpenRef = useRef(false);
+  const tutorialActiveRef = useRef(false);
+
+  useEffect(() => {
+    guideOpenRef.current = guideOpen;
+  }, [guideOpen]);
+
+  useEffect(() => {
+    tutorialActiveRef.current = tutorialActive;
+  }, [tutorialActive]);
+
+  const markStep = useCallback((step: keyof TutorialSteps) => {
+    if (!tutorialActiveRef.current) return;
+    setTutorialSteps((prev) => (prev[step] ? prev : { ...prev, [step]: true }));
+  }, []);
+
+  const launchTutorial = useCallback(() => {
+    setGuideOpen(false);
+    guideOpenRef.current = false;
+    setTutorialSteps(INITIAL_STEPS);
+    setTutorialCompletedBanner(false);
+    setTutorialActive(true);
+    tutorialActiveRef.current = true;
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (hud.screen === 'TITLE_MENU' || hud.screen === 'CHARACTER_SELECT' || hud.screen === 'GAME_OVER') {
+      engine.startNewGame();
+    } else if (hud.screen === 'PAUSED') {
+      engine.togglePause();
+    }
+  }, [hud.screen]);
+
+  const startGame = useCallback(() => {
+    setGuideOpen(false);
+    guideOpenRef.current = false;
+    if (!readTutorialDone()) {
+      setTutorialSteps(INITIAL_STEPS);
+      setTutorialCompletedBanner(false);
+      setTutorialActive(true);
+      tutorialActiveRef.current = true;
+    }
+    engineRef.current?.startNewGame();
+  }, []);
+
+  const openGuide = useCallback(() => {
+    if (hud.screen === 'PLAYING') {
+      engineRef.current?.togglePause();
+    }
+    setGuideOpen(true);
+    guideOpenRef.current = true;
+  }, [hud.screen]);
+
+  const closeGuide = useCallback(() => {
+    setGuideOpen(false);
+    guideOpenRef.current = false;
+  }, []);
+
+  const dismissTutorial = useCallback(() => {
+    setTutorialActive(false);
+    tutorialActiveRef.current = false;
+    setTutorialCompletedBanner(false);
+    writeTutorialDone();
+  }, []);
+
+  // Mark bubble collection step automatically
+  useEffect(() => {
+    if (tutorialActive && hud.bubblesCollected >= 1) {
+      markStep('bubble');
+    }
+  }, [tutorialActive, hud.bubblesCollected, markStep]);
+
+  // Complete tutorial cleanly once all 6 steps are checked off
+  useEffect(() => {
+    if (!tutorialActive) return;
+    const allDone = Object.values(tutorialSteps).every(Boolean);
+    if (!allDone) return;
+    writeTutorialDone();
+    setTutorialCompletedBanner(true);
+    const timer = window.setTimeout(() => {
+      setTutorialCompletedBanner(false);
+      setTutorialActive(false);
+    }, 3800);
+    return () => window.clearTimeout(timer);
+  }, [tutorialActive, tutorialSteps]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -58,8 +175,26 @@ export default function App() {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (guideOpenRef.current) {
+        if (e.key === 'Escape') {
+          setGuideOpen(false);
+        }
+        return;
+      }
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
         e.preventDefault();
+      }
+      const k = e.key.toLowerCase();
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'z', 'q', 's', 'd', 'w', 'a'].includes(k)) {
+        markStep('move');
+      } else if (k === ' ') {
+        markStep('shoot');
+      } else if (k === 'e') {
+        markStep('trap');
+      } else if (k === 'f' || k === 'shift') {
+        markStep('ability');
+      } else if (k === 'm') {
+        markStep('map');
       }
       engine.handleKeyDown(e.key);
     };
@@ -93,7 +228,7 @@ export default function App() {
       engine.destroy();
       engineRef.current = null;
     };
-  }, []);
+  }, [markStep]);
 
   const showMenu = hud.screen === 'TITLE_MENU' || hud.screen === 'CHARACTER_SELECT';
 
@@ -102,7 +237,11 @@ export default function App() {
       <canvas
         ref={canvasRef}
         onMouseMove={(e) => engineRef.current?.handleMouseMove(e.clientX, e.clientY)}
-        onClick={(e) => engineRef.current?.handleCanvasClick(e.clientX, e.clientY)}
+        onClick={(e) => {
+          if (guideOpen) return;
+          if (hud.screen === 'PLAYING') markStep('shoot');
+          engineRef.current?.handleCanvasClick(e.clientX, e.clientY);
+        }}
         className="block w-full h-full cursor-crosshair"
       />
 
@@ -114,7 +253,9 @@ export default function App() {
           bestScore={hud.bestScore}
           muted={hud.muted}
           volume={hud.volume}
-          onStart={() => engineRef.current?.startNewGame()}
+          onStart={startGame}
+          onOpenGuide={openGuide}
+          onStartTutorial={launchTutorial}
           onSelectCharacter={(id) => engineRef.current?.setCharacter(id)}
           onSelectDifficulty={(id) => engineRef.current?.setDifficulty(id)}
           onOpenCharacters={() => engineRef.current?.setScreen('CHARACTER_SELECT')}
@@ -127,16 +268,45 @@ export default function App() {
           hud={hud}
           onTogglePause={() => engineRef.current?.togglePause()}
           onToggleMute={() => engineRef.current?.toggleMute()}
-          onToggleMinimap={() => engineRef.current?.toggleMinimap()}
+          onToggleMinimap={() => {
+            markStep('map');
+            engineRef.current?.toggleMinimap();
+          }}
+          onOpenGuide={openGuide}
+          onStartTutorial={launchTutorial}
           onVolumeChange={(v) => engineRef.current?.setVolume(v)}
           onRestart={() => engineRef.current?.startNewGame()}
           onNextLevel={() => engineRef.current?.nextLevel()}
           onReturnToMenu={() => engineRef.current?.returnToMenu()}
-          onTouchDir={(dx, dy) => engineRef.current?.setTouchMove(dx, dy)}
-          onTouchShoot={() => engineRef.current?.triggerTouchShoot()}
-          onTouchTrap={() => engineRef.current?.triggerTouchTrap()}
-          onTouchAbility={() => engineRef.current?.triggerTouchAbility()}
+          onTouchDir={(dx, dy) => {
+            if (dx !== 0 || dy !== 0) markStep('move');
+            engineRef.current?.setTouchMove(dx, dy);
+          }}
+          onTouchShoot={() => {
+            markStep('shoot');
+            engineRef.current?.triggerTouchShoot();
+          }}
+          onTouchTrap={() => {
+            markStep('trap');
+            engineRef.current?.triggerTouchTrap();
+          }}
+          onTouchAbility={() => {
+            markStep('ability');
+            engineRef.current?.triggerTouchAbility();
+          }}
         />
+      )}
+
+      {tutorialActive && hud.screen === 'PLAYING' && !guideOpen && (
+        <TutorialOverlay
+          steps={tutorialSteps}
+          completedBanner={tutorialCompletedBanner}
+          onDismiss={dismissTutorial}
+        />
+      )}
+
+      {guideOpen && (
+        <GuideModal onClose={closeGuide} onStartTutorial={launchTutorial} />
       )}
     </main>
   );

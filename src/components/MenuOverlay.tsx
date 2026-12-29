@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Volume2, VolumeX, ArrowLeft, Check } from 'lucide-react';
+import { Volume2, VolumeX, ArrowLeft, Check, BookOpen, Play } from 'lucide-react';
 import { CHARACTER_BY_ID, CHARACTERS, DIFFICULTIES } from '../game/config';
 import type { CharacterId, DifficultyId, GameScreenState } from '../game/types';
 
@@ -11,6 +11,8 @@ interface MenuOverlayProps {
   muted: boolean;
   volume: number;
   onStart: () => void;
+  onOpenGuide: () => void;
+  onStartTutorial: () => void;
   onSelectCharacter: (id: CharacterId) => void;
   onSelectDifficulty: (id: DifficultyId) => void;
   onOpenCharacters: () => void;
@@ -19,7 +21,7 @@ interface MenuOverlayProps {
   onVolumeChange: (v: number) => void;
 }
 
-const MENU_BG_URL = '/src/assets/images/labyrinth_menu_bg_1798554731871.jpg';
+const MENU_BG_URL = '/assets/menu_bg.jpg';
 
 export function MenuOverlay({
   screen,
@@ -29,6 +31,8 @@ export function MenuOverlay({
   muted,
   volume,
   onStart,
+  onOpenGuide,
+  onStartTutorial,
   onSelectCharacter,
   onSelectDifficulty,
   onOpenCharacters,
@@ -169,13 +173,33 @@ export function MenuOverlay({
         referrerPolicy="no-referrer"
         className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#0b0e14]/95 via-[#0b0e14]/65 to-[#0b0e14]/75 pointer-events-none" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(11,14,20,0.72)_0%,rgba(11,14,20,0.34)_62%,rgba(11,14,20,0.58)_100%)] pointer-events-none" />
 
-      <div className="relative z-10 flex items-center justify-between px-6 sm:px-10 py-5">
-        <div className="text-sm font-medium text-slate-300 tabular-nums">
+      <div className="relative z-10 flex items-center justify-between gap-3 px-6 sm:px-10 py-5">
+        <div className="text-sm font-medium text-slate-300 tabular-nums whitespace-nowrap">
           {bestScore > 0 ? `Meilleur score : ${bestScore}` : 'Nouvelle partie'}
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            aria-label="Ouvrir le guide du joueur"
+            title="Guide du joueur"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-200 bg-slate-900/75 hover:bg-slate-800 ring-1 ring-slate-700/70 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <BookOpen className="w-4 h-4 text-amber-300" />
+            <span className="hidden sm:inline">Guide</span>
+          </button>
+          <button
+            type="button"
+            onClick={onStartTutorial}
+            aria-label="Lancer le tutoriel interactif"
+            title="Tutoriel interactif"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-200 bg-slate-900/75 hover:bg-slate-800 ring-1 ring-slate-700/70 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Play className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="hidden sm:inline">Tutoriel</span>
+          </button>
           <input
             type="range"
             min={0}
@@ -184,7 +208,7 @@ export function MenuOverlay({
             value={muted ? 0 : volume}
             onChange={(e) => onVolumeChange(Number.parseFloat(e.target.value))}
             aria-label="Volume sonore"
-            className="hidden sm:block w-20 accent-amber-400 cursor-pointer"
+            className="hidden sm:block w-20 accent-amber-400 cursor-pointer ml-1"
           />
           <button
             type="button"
@@ -197,9 +221,15 @@ export function MenuOverlay({
         </div>
       </div>
 
-      <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 text-center gap-7">
-        <div className="space-y-2.5 max-w-3xl">
-          <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-wide text-white text-balance animate-float-slow drop-shadow-[0_4px_24px_rgba(0,0,0,0.8)]">
+      <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 text-center gap-6">
+        <div className="flex flex-col items-center gap-2.5 max-w-3xl">
+          <img
+            src="/assets/chrystmaze_icon.jpg"
+            alt="Icône ChrystMaze"
+            referrerPolicy="no-referrer"
+            className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover ring-2 ring-amber-400/70 shadow-[0_10px_32px_rgba(0,0,0,0.65)] animate-float-slow"
+          />
+          <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-wide text-white text-balance drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)]">
             ChrystMaze
           </h1>
           <p className="font-display text-base sm:text-lg tracking-wider text-amber-300/95">

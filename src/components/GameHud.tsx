@@ -1,4 +1,4 @@
-import { Heart, Map as MapIcon, Pause, Play, RotateCcw, Shield, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
+import { BookOpen, Heart, HelpCircle, Map as MapIcon, Pause, Play, RotateCcw, Shield, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
 import { CHARACTER_BY_ID, DIFFICULTY_BY_ID } from '../game/config';
 import type { HudSnapshot } from '../game/types';
 
@@ -7,6 +7,8 @@ interface GameHudProps {
   onTogglePause: () => void;
   onToggleMute: () => void;
   onToggleMinimap: () => void;
+  onOpenGuide: () => void;
+  onStartTutorial: () => void;
   onVolumeChange: (v: number) => void;
   onRestart: () => void;
   onNextLevel: () => void;
@@ -29,6 +31,8 @@ export function GameHud({
   onTogglePause,
   onToggleMute,
   onToggleMinimap,
+  onOpenGuide,
+  onStartTutorial,
   onVolumeChange,
   onRestart,
   onNextLevel,
@@ -110,6 +114,15 @@ export function GameHud({
           </div>
 
           <div className="pointer-events-auto flex items-center gap-0.5 sm:gap-1">
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              aria-label="Ouvrir le guide et les commandes"
+              title="Guide et commandes"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-200 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={onToggleMinimap}
@@ -293,6 +306,24 @@ export function GameHud({
               >
                 Reprendre
               </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={onOpenGuide}
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-xs transition-colors cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+                  Guide
+                </button>
+                <button
+                  type="button"
+                  onClick={onStartTutorial}
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-xs transition-colors cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 text-emerald-400" />
+                  Tutoriel
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={onRestart}
