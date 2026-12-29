@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CHRYSTMAZE</string>
+    <string name="title_activity_main">CHRYSTMAZE</string>
+    <string name="package_name">com.chryst.maze</string>
+    <string name="custom_url_scheme">com.chryst.maze</string>
+</resources>
