@@ -1,24 +1,35 @@
 import { useState } from 'react';
-import { Volume2, VolumeX, ArrowLeft, Check, BookOpen, Play } from 'lucide-react';
-import { CHARACTER_BY_ID, CHARACTERS, DIFFICULTIES } from '../game/config';
-import type { CharacterId, DifficultyId, GameScreenState } from '../game/types';
+import { Volume2, VolumeX, ArrowLeft, Check, BookOpen, Play, ChevronLeft, ChevronRight, Repeat, Music, Palette } from 'lucide-react';
+import { CHARACTER_BY_ID, CHARACTERS, DECOR_THEMES, DIFFICULTIES } from '../game/config';
+import type { CharacterId, DecorThemeId, DifficultyId, GameModeId, GameScreenState } from '../game/types';
 
 interface MenuOverlayProps {
   screen: GameScreenState;
   character: CharacterId;
   difficulty: DifficultyId;
+  gameMode: GameModeId;
+  theme: DecorThemeId;
   bestScore: number;
   muted: boolean;
   volume: number;
+  trackIndex: number;
+  trackName: string;
+  trackCount: number;
+  playlistAuto: boolean;
   onStart: () => void;
   onOpenGuide: () => void;
   onStartTutorial: () => void;
   onSelectCharacter: (id: CharacterId) => void;
   onSelectDifficulty: (id: DifficultyId) => void;
+  onSelectGameMode: (mode: GameModeId) => void;
+  onSelectTheme: (theme: DecorThemeId) => void;
   onOpenCharacters: () => void;
   onBackToMenu: () => void;
   onToggleMute: () => void;
   onVolumeChange: (v: number) => void;
+  onPrevTrack: () => void;
+  onNextTrack: () => void;
+  onTogglePlaylistAuto: () => void;
 }
 
 const MENU_BG_URL = '/assets/menu_bg.jpg';
@@ -27,18 +38,29 @@ export function MenuOverlay({
   screen,
   character,
   difficulty,
+  gameMode,
+  theme,
   bestScore,
   muted,
   volume,
+  trackIndex,
+  trackName,
+  trackCount,
+  playlistAuto,
   onStart,
   onOpenGuide,
   onStartTutorial,
   onSelectCharacter,
   onSelectDifficulty,
+  onSelectGameMode,
+  onSelectTheme,
   onOpenCharacters,
   onBackToMenu,
   onToggleMute,
   onVolumeChange,
+  onPrevTrack,
+  onNextTrack,
+  onTogglePlaylistAuto,
 }: MenuOverlayProps) {
   const [confirming, setConfirming] = useState<CharacterId | null>(null);
   const activeProfile = CHARACTER_BY_ID[character];
@@ -173,7 +195,7 @@ export function MenuOverlay({
         referrerPolicy="no-referrer"
         className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
       />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(11,14,20,0.72)_0%,rgba(11,14,20,0.34)_62%,rgba(11,14,20,0.58)_100%)] pointer-events-none" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(11,14,20,0.62)_0%,rgba(14,8,18,0.34)_60%,rgba(8,5,12,0.58)_100%)] pointer-events-none" />
 
       <div className="relative z-10 flex items-center justify-between gap-3 px-6 sm:px-10 py-5">
         <div className="text-sm font-medium text-slate-300 tabular-nums whitespace-nowrap">
@@ -263,28 +285,138 @@ export function MenuOverlay({
           </button>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-900/80 ring-1 ring-slate-700/70">
-          {DIFFICULTIES.map((diff) => {
-            const active = diff.id === difficulty;
-            return (
-              <button
-                key={diff.id}
-                type="button"
-                onClick={() => onSelectDifficulty(diff.id)}
-                className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  active
-                    ? 'bg-slate-100 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                {diff.label}
-              </button>
-            );
-          })}
+        <div className="flex flex-col items-center gap-2.5">
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-900/80 ring-1 ring-slate-700/70">
+            {DIFFICULTIES.map((diff) => {
+              const active = diff.id === difficulty;
+              return (
+                <button
+                  key={diff.id}
+                  type="button"
+                  onClick={() => onSelectDifficulty(diff.id)}
+                  className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-slate-100 text-slate-950 shadow-sm'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {diff.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-lg bg-slate-900/80 ring-1 ring-slate-700/70">
+            <button
+              type="button"
+              onClick={() => onSelectGameMode('classic')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                gameMode === 'classic'
+                  ? 'bg-amber-400 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Classique
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectGameMode('echo')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                gameMode === 'echo'
+                  ? 'bg-cyan-400 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Écho · Nuit (+25%)
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectGameMode('timed')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                gameMode === 'timed'
+                  ? 'bg-purple-400 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Contre-la-montre (+30%)
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectGameMode('arena')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                gameMode === 'arena'
+                  ? 'bg-rose-400 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Arène · Survie
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-lg bg-slate-900/80 ring-1 ring-slate-700/70">
+            <span className="inline-flex items-center gap-1 px-2 text-[11px] font-medium text-slate-400">
+              <Palette className="w-3.5 h-3.5 text-amber-300" />
+              Décor :
+            </span>
+            {DECOR_THEMES.map((t) => {
+              const active = t.id === theme;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => onSelectTheme(t.id)}
+                  title={t.desc}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-slate-100 text-slate-950 shadow-sm'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                  }`}
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-black/30"
+                    style={{ backgroundColor: t.swatch }}
+                    aria-hidden="true"
+                  />
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/75 ring-1 ring-slate-700/60 text-xs text-slate-300">
+            <Music className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <button
+              type="button"
+              onClick={onPrevTrack}
+              aria-label="Piste précédente"
+              className="p-0.5 hover:text-white cursor-pointer"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <span className="min-w-[140px] sm:min-w-[165px] text-center truncate tabular-nums">
+              {trackIndex + 1}/{trackCount} · {trackName}
+            </span>
+            <button
+              type="button"
+              onClick={onNextTrack}
+              aria-label="Piste suivante"
+              className="p-0.5 hover:text-white cursor-pointer"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onTogglePlaylistAuto}
+              aria-label={playlistAuto ? 'Désactiver la playlist auto' : 'Activer la playlist auto'}
+              title={playlistAuto ? 'Enchaînement auto activé' : 'Enchaînement auto désactivé'}
+              className={`p-0.5 cursor-pointer transition-colors ${playlistAuto ? 'text-amber-300' : 'text-slate-500 hover:text-slate-300'}`}
+            >
+              <Repeat className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="relative z-10 px-6 sm:px-10 py-5 bg-gradient-to-t from-[#0b0e14]/80 via-[#0b0e14]/35 to-transparent flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-300">
+      <div className="relative z-10 px-6 sm:px-10 py-5 bg-gradient-to-t from-[#03050a]/92 via-[#050811]/55 to-transparent flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-300">
         <span>Déplacement : Flèches / ZQSD / WASD</span>
         <span aria-hidden="true">·</span>
         <span>Tir : Espace / Clic</span>
@@ -292,6 +424,8 @@ export function MenuOverlay({
         <span>Piège : E</span>
         <span aria-hidden="true">·</span>
         <span>Pouvoir : F / Shift</span>
+        <span aria-hidden="true">·</span>
+        <span>Sonar : V</span>
         <span aria-hidden="true">·</span>
         <span>Carte : M</span>
         <span aria-hidden="true">·</span>

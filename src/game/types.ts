@@ -8,6 +8,12 @@ export type GameScreenState =
 
 export type DifficultyId = 'facile' | 'normale' | 'difficile';
 
+export type GameModeId = 'classic' | 'echo' | 'timed' | 'arena';
+
+export type DecorThemeId = 'classic' | 'horror' | 'ice' | 'magma' | 'emerald';
+
+export type RandomEventId = 'golden_rain' | 'torch_dim' | 'guardian_frenzy';
+
 export type CharacterId =
   | 'Sorcier'
   | 'Archer'
@@ -88,6 +94,7 @@ export interface BubbleEntity {
   type: BubbleType;
   phase: number;
   collected: boolean;
+  goldRain?: boolean;
 }
 
 export interface TrapBubbleEntity {
@@ -194,6 +201,24 @@ export interface HudSnapshot {
   elapsedSeconds: number;
   character: CharacterId;
   difficulty: DifficultyId;
+  gameMode: GameModeId;
+  theme: DecorThemeId;
+  sonarReady: boolean;
+  sonarProgress: number;
+  sonarRemaining: number;
+  mistProgress: number;
+  mistTimeLeft: number;
+  inMist: boolean;
+  arenaWave: number;
+  arenaWaveBanner: string | null;
+  activeEvent: { id: RandomEventId; label: string; remaining: number; duration: number; color: string } | null;
+  companionActive: boolean;
+  companionCharges: number;
+  companionChargesNeeded: number;
+  trackIndex: number;
+  trackName: string;
+  trackCount: number;
+  playlistAuto: boolean;
   effects: ActiveEffectView[];
   fireReadyRatio: number;
   shieldReady: boolean;

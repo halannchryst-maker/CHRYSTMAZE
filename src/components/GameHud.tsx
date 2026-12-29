@@ -1,6 +1,6 @@
-import { BookOpen, Heart, HelpCircle, KeyRound, Map as MapIcon, Pause, Play, RotateCcw, Shield, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
-import { CHARACTER_BY_ID, DIFFICULTY_BY_ID } from '../game/config';
-import type { HudSnapshot } from '../game/types';
+import { BookOpen, ChevronLeft, ChevronRight, Heart, HelpCircle, KeyRound, Map as MapIcon, Music, Palette, Pause, Play, Radar, Repeat, RotateCcw, Shield, Sparkles, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
+import { CHARACTER_BY_ID, DECOR_THEMES, DIFFICULTY_BY_ID } from '../game/config';
+import type { DecorThemeId, HudSnapshot } from '../game/types';
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -10,6 +10,10 @@ interface GameHudProps {
   onOpenGuide: () => void;
   onStartTutorial: () => void;
   onVolumeChange: (v: number) => void;
+  onPrevTrack: () => void;
+  onNextTrack: () => void;
+  onTogglePlaylistAuto: () => void;
+  onSelectTheme: (theme: DecorThemeId) => void;
   onRestart: () => void;
   onNextLevel: () => void;
   onReturnToMenu: () => void;
@@ -17,6 +21,7 @@ interface GameHudProps {
   onTouchShoot: () => void;
   onTouchTrap: () => void;
   onTouchAbility: () => void;
+  onTouchSonar: () => void;
 }
 
 function formatTime(totalSeconds: number): string {
@@ -34,6 +39,10 @@ export function GameHud({
   onOpenGuide,
   onStartTutorial,
   onVolumeChange,
+  onPrevTrack,
+  onNextTrack,
+  onTogglePlaylistAuto,
+  onSelectTheme,
   onRestart,
   onNextLevel,
   onReturnToMenu,
@@ -41,6 +50,7 @@ export function GameHud({
   onTouchShoot,
   onTouchTrap,
   onTouchAbility,
+  onTouchSonar,
 }: GameHudProps) {
   const profile = CHARACTER_BY_ID[hud.character];
   const diff = DIFFICULTY_BY_ID[hud.difficulty];
@@ -78,29 +88,43 @@ export function GameHud({
           </div>
 
           <div className="hidden md:flex items-center gap-3 text-xs sm:text-sm text-slate-300 tabular-nums whitespace-nowrap">
-            <span>Niveau {hud.level}</span>
+            <span>{hud.gameMode === 'arena' ? `Vague ${hud.arenaWave}` : `Niveau ${hud.level}`}</span>
             <span aria-hidden="true" className="text-slate-600">·</span>
-            <span
-              className={`inline-flex items-center gap-1 ${hud.portalUnlocked ? 'text-emerald-400 font-semibold' : 'text-amber-300 font-medium'}`}
-              aria-label={`Fragments de clé : ${hud.keysCollected} sur ${hud.keysTotal}`}
-            >
-              {Array.from({ length: hud.keysTotal }).map((_, i) => (
-                <KeyRound
-                  key={i}
-                  className={`w-3.5 h-3.5 transition-colors ${
-                    i < hud.keysCollected
-                      ? hud.portalUnlocked
-                        ? 'text-emerald-400'
-                        : 'text-amber-300'
-                      : 'text-slate-600'
-                  }`}
-                />
-              ))}
-              <span className="ml-0.5">
-                {hud.keysCollected}/{hud.keysTotal}
-                {hud.portalUnlocked ? ' · Sortie' : ''}
+            {hud.gameMode === 'arena' ? (
+              <span className="text-rose-300 font-medium">
+                Ennemis {hud.enemiesRemaining}
               </span>
-            </span>
+            ) : (
+              <span
+                className={`inline-flex items-center gap-1 ${hud.portalUnlocked ? 'text-emerald-400 font-semibold' : 'text-amber-300 font-medium'}`}
+                aria-label={`Fragments de clé : ${hud.keysCollected} sur ${hud.keysTotal}`}
+              >
+                {Array.from({ length: hud.keysTotal }).map((_, i) => (
+                  <KeyRound
+                    key={i}
+                    className={`w-3.5 h-3.5 transition-colors ${
+                      i < hud.keysCollected
+                        ? hud.portalUnlocked
+                          ? 'text-emerald-400'
+                          : 'text-amber-300'
+                        : 'text-slate-600'
+                    }`}
+                  />
+                ))}
+                <span className="ml-0.5">
+                  {hud.keysCollected}/{hud.keysTotal}
+                  {hud.portalUnlocked ? ' · Sortie' : ''}
+                </span>
+              </span>
+            )}
+            {hud.gameMode === 'timed' && (
+              <>
+                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span className={`${hud.inMist ? 'text-purple-300 font-bold animate-pulse' : 'text-purple-300 font-medium'}`}>
+                  Brume {hud.mistTimeLeft}s
+                </span>
+              </>
+            )}
             <div className="hidden lg:flex items-center gap-3">
               <span aria-hidden="true" className="text-slate-600">·</span>
               <span className="inline-flex items-center gap-1 text-sky-300">
@@ -112,10 +136,24 @@ export function GameHud({
                 Pièges {hud.trapCharges}/{hud.maxTrapCharges}
               </span>
               <span aria-hidden="true" className="text-slate-600">·</span>
+              <span className={`inline-flex items-center gap-1 ${hud.companionActive ? 'text-cyan-300 font-semibold' : 'text-sky-400/90'}`}>
+                <Sparkles className="w-3.5 h-3.5" />
+                {hud.companionActive ? 'Bulle alliée' : `Fusion ${hud.companionCharges}/${hud.companionChargesNeeded}`}
+              </span>
+              <span aria-hidden="true" className="text-slate-600">·</span>
               <span className={`inline-flex items-center gap-1 ${hud.abilityReady ? 'text-amber-300 font-medium' : 'text-slate-400'}`}>
                 <Zap className="w-3.5 h-3.5" />
                 {hud.abilityReady ? `${hud.abilityName} (F)` : `${hud.abilityRemaining.toFixed(1)}s`}
               </span>
+              {hud.gameMode === 'echo' && (
+                <>
+                  <span aria-hidden="true" className="text-slate-600">·</span>
+                  <span className={`inline-flex items-center gap-1 ${hud.sonarReady ? 'text-cyan-300 font-medium' : 'text-slate-400'}`}>
+                    <Radar className="w-3.5 h-3.5" />
+                    {hud.sonarReady ? 'Sonar (V)' : `${hud.sonarRemaining.toFixed(1)}s`}
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -127,6 +165,13 @@ export function GameHud({
             </div>
             <div className="text-[11px] text-slate-400 leading-tight">
               {formatTime(hud.elapsedSeconds)} · {diff.label}
+              {hud.gameMode === 'echo'
+                ? ' · Écho'
+                : hud.gameMode === 'timed'
+                  ? ' · Chrono'
+                  : hud.gameMode === 'arena'
+                    ? ' · Arène'
+                    : ''}
             </div>
           </div>
 
@@ -176,13 +221,27 @@ export function GameHud({
 
       {/* Compact mobile & tablet secondary status line */}
       <div className="pointer-events-none lg:hidden absolute top-13 left-4 right-4 z-10 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs text-slate-300 tabular-nums">
-        <span className="md:hidden">Niv. {hud.level}</span>
-        <span aria-hidden="true" className="md:hidden text-slate-600">·</span>
-        <span className={`md:hidden inline-flex items-center gap-1 ${hud.portalUnlocked ? 'text-emerald-400 font-semibold' : 'text-amber-300 font-medium'}`}>
-          <KeyRound className="w-3 h-3" />
-          {hud.keysCollected}/{hud.keysTotal}
-          {hud.portalUnlocked ? ' · Sortie' : ''}
+        <span className="md:hidden">
+          {hud.gameMode === 'arena' ? `Vague ${hud.arenaWave}` : `Niv. ${hud.level}`}
         </span>
+        <span aria-hidden="true" className="md:hidden text-slate-600">·</span>
+        {hud.gameMode === 'arena' ? (
+          <span className="md:hidden text-rose-300 font-medium">Enn. {hud.enemiesRemaining}</span>
+        ) : (
+          <span className={`md:hidden inline-flex items-center gap-1 ${hud.portalUnlocked ? 'text-emerald-400 font-semibold' : 'text-amber-300 font-medium'}`}>
+            <KeyRound className="w-3 h-3" />
+            {hud.keysCollected}/{hud.keysTotal}
+            {hud.portalUnlocked ? ' · Sortie' : ''}
+          </span>
+        )}
+        {hud.gameMode === 'timed' && (
+          <>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className={hud.inMist ? 'text-purple-300 font-bold animate-pulse' : 'text-purple-300'}>
+              Brume {hud.mistTimeLeft}s
+            </span>
+          </>
+        )}
         <span aria-hidden="true" className="md:hidden text-slate-600">·</span>
         <span className="inline-flex items-center gap-1 text-sky-300">
           <Shield className={`w-3 h-3 ${hud.shieldReady ? 'text-sky-300' : 'text-slate-500'}`} />
@@ -191,15 +250,57 @@ export function GameHud({
         <span aria-hidden="true" className="text-slate-600">·</span>
         <span className="text-fuchsia-300">Pièges {hud.trapCharges}</span>
         <span aria-hidden="true" className="text-slate-600">·</span>
+        <span className={`inline-flex items-center gap-1 ${hud.companionActive ? 'text-cyan-300 font-semibold' : 'text-sky-400/90'}`}>
+          <Sparkles className="w-3 h-3" />
+          {hud.companionActive ? 'Bulle' : `${hud.companionCharges}/${hud.companionChargesNeeded}`}
+        </span>
+        <span aria-hidden="true" className="text-slate-600">·</span>
         <span className={`inline-flex items-center gap-1 ${hud.abilityReady ? 'text-amber-300 font-medium' : 'text-slate-400'}`}>
           <Zap className="w-3 h-3" />
           {hud.abilityReady ? 'Prêt' : `${hud.abilityRemaining.toFixed(1)}s`}
         </span>
+        {hud.gameMode === 'echo' && (
+          <>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className={`inline-flex items-center gap-1 ${hud.sonarReady ? 'text-cyan-300 font-medium' : 'text-slate-400'}`}>
+              <Radar className="w-3 h-3" />
+              {hud.sonarReady ? 'Sonar' : `${hud.sonarRemaining.toFixed(1)}s`}
+            </span>
+          </>
+        )}
       </div>
+
+      {/* Random mid-level event banner */}
+      {hud.activeEvent && hud.screen === 'PLAYING' && (
+        <div className="pointer-events-none absolute top-22 lg:top-16 left-1/2 -translate-x-1/2 z-10 w-60 sm:w-72 space-y-1">
+          <div className="flex items-center justify-between text-[11px] font-semibold tabular-nums" style={{ color: hud.activeEvent.color }}>
+            <span>{hud.activeEvent.label}</span>
+            <span>{hud.activeEvent.remaining.toFixed(1)}s</span>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-slate-900/85 overflow-hidden">
+            <div
+              className="h-full rounded-full transition-[width] duration-75"
+              style={{
+                width: `${Math.max(0, Math.min(100, (hud.activeEvent.remaining / hud.activeEvent.duration) * 100))}%`,
+                backgroundColor: hud.activeEvent.color,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Arena wave announcement banner */}
+      {hud.arenaWaveBanner && hud.screen === 'PLAYING' && (
+        <div className="pointer-events-none absolute top-32 left-1/2 -translate-x-1/2 z-10 text-center">
+          <div className="font-display text-2xl sm:text-3xl font-bold text-rose-300 drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)]">
+            {hud.arenaWaveBanner}
+          </div>
+        </div>
+      )}
 
       {/* Portal Guardian boss health bar */}
       {hud.bossAlive && hud.screen === 'PLAYING' && (
-        <div className="pointer-events-none absolute top-21 lg:top-16 left-1/2 -translate-x-1/2 z-10 w-56 sm:w-76 space-y-1">
+        <div className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-10 w-56 sm:w-76 space-y-1 ${hud.activeEvent ? 'top-32 lg:top-24' : 'top-21 lg:top-16'}`}>
           <div className="flex items-center justify-between text-[11px] font-semibold text-amber-300 tabular-nums">
             <span className="inline-flex items-center gap-1">
               <span>Gardien du portail</span>
@@ -255,6 +356,21 @@ export function GameHud({
             <TouchBtn label="→" onPress={() => onTouchDir(1, 0)} onRelease={() => onTouchDir(0, 0)} />
           </div>
           <div className="pointer-events-auto flex items-center gap-2">
+            {hud.gameMode === 'echo' && (
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onTouchSonar();
+                }}
+                aria-label="Onde sonar"
+                className={`inline-flex items-center justify-center w-11 h-11 rounded-full font-semibold shadow-lg active:scale-95 transition-transform ${
+                  hud.sonarReady ? 'bg-cyan-400/95 text-slate-950' : 'bg-slate-700/80 text-slate-300'
+                }`}
+              >
+                <Radar className="w-5 h-5" />
+              </button>
+            )}
             <button
               type="button"
               onPointerDown={(e) => {
@@ -298,26 +414,94 @@ export function GameHud({
 
       {/* Pause modal */}
       {hud.screen === 'PAUSED' && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0b0e14]/75 backdrop-blur-sm px-4">
-          <div className="w-full max-w-sm rounded-2xl bg-slate-900/95 ring-1 ring-slate-700/70 p-7 text-center space-y-6">
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0b0e14]/75 backdrop-blur-sm px-4 py-4">
+          <div className="w-full max-w-sm max-h-[92vh] overflow-y-auto rounded-2xl bg-slate-900/95 ring-1 ring-slate-700/70 p-6 text-center space-y-5">
             <h2 className="font-display text-3xl font-bold text-white">Pause</h2>
             <div className="text-sm text-slate-300 tabular-nums space-y-1">
               <p>Score : {hud.score} pts · Niveau {hud.level}</p>
               <p>Ennemis restants : {hud.enemiesRemaining}</p>
             </div>
-            <div className="flex items-center gap-3 text-xs text-slate-300">
-              <span className="whitespace-nowrap">Volume</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={hud.muted ? 0 : hud.volume}
-                onChange={(e) => onVolumeChange(Number.parseFloat(e.target.value))}
-                aria-label="Volume sonore"
-                className="flex-1 accent-amber-400 cursor-pointer"
-              />
-              <span className="w-9 text-right tabular-nums">{hud.muted ? '0%' : `${Math.round(hud.volume * 100)}%`}</span>
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-3 text-xs text-slate-300">
+                <span className="whitespace-nowrap">Volume</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={hud.muted ? 0 : hud.volume}
+                  onChange={(e) => onVolumeChange(Number.parseFloat(e.target.value))}
+                  aria-label="Volume sonore"
+                  className="flex-1 accent-amber-400 cursor-pointer"
+                />
+                <span className="w-9 text-right tabular-nums">{hud.muted ? '0%' : `${Math.round(hud.volume * 100)}%`}</span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-950/75 ring-1 ring-slate-700/60 text-xs text-slate-300">
+                <Music className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <button
+                  type="button"
+                  onClick={onPrevTrack}
+                  aria-label="Piste précédente"
+                  className="p-1 hover:text-white cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="flex-1 truncate text-center tabular-nums">
+                  {hud.trackIndex + 1}/{hud.trackCount} · {hud.trackName}
+                </span>
+                <button
+                  type="button"
+                  onClick={onNextTrack}
+                  aria-label="Piste suivante"
+                  className="p-1 hover:text-white cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onTogglePlaylistAuto}
+                  aria-label={hud.playlistAuto ? 'Désactiver enchaînement auto' : 'Activer enchaînement auto'}
+                  title={hud.playlistAuto ? 'Enchaînement auto activé' : 'Enchaînement auto désactivé'}
+                  className={`p-1 cursor-pointer ${hud.playlistAuto ? 'text-amber-300' : 'text-slate-500 hover:text-slate-300'}`}
+                >
+                  <Repeat className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="space-y-1.5 text-left">
+                <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                  <Palette className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Décor</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {DECOR_THEMES.map((t) => {
+                    const active = t.id === hud.theme;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => onSelectTheme(t.id)}
+                        title={t.desc}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                          t.id === 'classic' ? 'col-span-2 justify-center' : ''
+                        } ${
+                          active
+                            ? 'bg-slate-100 text-slate-950'
+                            : 'bg-slate-950/75 text-slate-300 hover:text-white ring-1 ring-slate-700/60'
+                        }`}
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: t.swatch }}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{t.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
             <div className="flex flex-col gap-2.5">
               <button

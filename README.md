@@ -37,6 +37,7 @@ Un **tutoriel interactif** se lance automatiquement lors de ta première partie 
 | Tirer une bulle | `Espace` | Clic gauche / Bouton viseur (mobile) |
 | Poser une bulle-piège | `E` | Bouton piège violet (mobile) |
 | Pouvoir actif du héros | `F` ou `Shift` | Bouton éclair (mobile) |
+| Onde sonar (mode Écho) | `V` | Bouton radar cyan (mobile) |
 | Afficher / masquer la carte | `M` | Bouton carte en haut à droite |
 | Pause / Reprendre | `P` ou `Échap` | Bouton pause en haut à droite |
 | Recommencer (en fin de partie) | `R` | Bouton Rejouer |
@@ -80,6 +81,26 @@ Un **tutoriel interactif** se lance automatiquement lors de ta première partie 
 | **Difficile** | 39 × 27 | 6 | 165 px | 65 % |
 
 À partir du **niveau 2**, un **Gardien du portail** protège la chambre devant la sortie. Utilise tes bulles-pièges (`E`), ton bouclier rechargeable et le pouvoir actif de ton héros pour le vaincre ou le contourner.
+
+### Bulle lumineuse alliée (fusion de 5 bulles bleues)
+
+Ramasse **5 bulles bleues** pour les fusionner et donner naissance à une bulle lumineuse expressive aux couleurs de ton héros. Elle se place **devant toi** pour éclairer les couloirs sombres, tire automatiquement sur les ennemis proches et peut se **sacrifier en urgence** pour absorber un coup (geler et repousser les ennemis proches) lorsque ton bouclier est épuisé ! Il faudra alors refusionner 5 bulles bleues pour la réveiller.
+
+### Playlist musicale sous tension (5 pistes)
+
+Une bande-son sombre et rythmée (nappes graves, battement de cœur sourd et arpèges en tension) accompagne l'aventure dans un décor nettement plus dark. Change de piste manuellement (`◄` / `►`) ou active l'enchaînement automatique depuis le menu principal ou le menu Pause : *Ombres du Labyrinthe*, *Traque Souterraine*, *Cœur d’Obsidienne*, *Brume Écarlate* et *Le Dernier Couloir*.
+
+### Modes de jeu spéciaux
+
+- **Écho / Nuit totale (+25 % pts)** : obscurité intense avec halo réduit. Envoie une **onde sonar (`V` ou bouton radar mobile)** toutes les 3,2 s pour révéler brièvement les murs, explorer la mini-carte et détecter les **ennemis (losanges rouges)** ainsi que les **fragments de clé (anneaux dorés)**. Tes tirs créent aussi de petites ondes acoustiques.
+- **Contre-la-montre (+30 % pts)** : une **brume violette sombre** progresse peu à peu depuis l'entrée (visible dans le niveau et sur la mini-carte). Récupère les clés et franchis la porte avant d'être englouti pour décrocher un bonus de temps !
+- **Arène / Survie** : labyrinthe ouvert avec piliers de couverture, vagues d'ennemis de plus en plus intenses (boss tous les 3 vagues) et bulles qui réapparaissent régulièrement.
+
+### Événements aléatoires en plein niveau (10 s)
+
+- **Pluie de bulles dorées** : des étincelles pleuvent et des bulles dorées (+40 pts) apparaissent autour de toi.
+- **Extinction partielle des torches** : le halo lumineux rétrécit brièvement.
+- **Frénésie des gardiens** : les ennemis accélèrent, mais chaque élimination rapporte **×2 points**.
 
 ---
 

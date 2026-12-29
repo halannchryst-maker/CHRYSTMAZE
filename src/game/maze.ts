@@ -16,6 +16,7 @@ export function generateMaze(
   requestedCols: number,
   requestedRows: number,
   seedOffset = 0,
+  arenaMode = false,
 ): MazeData {
   // Odd dimensions guarantee clean borders and DFS corridor spacing
   const cols = requestedCols % 2 === 0 ? requestedCols + 1 : requestedCols;
@@ -74,6 +75,20 @@ export function generateMaze(
     const vertOpen = grid[r - 1][c] === 0 && grid[r + 1][c] === 0;
     if ((horizOpen && !vertOpen) || (vertOpen && !horizOpen)) {
       grid[r][c] = 0;
+    }
+  }
+
+  // Arena / Survival mode: open wide combat lanes while keeping tactical cover pillars
+  if (arenaMode) {
+    for (let r = 2; r < rows - 2; r++) {
+      for (let c = 2; c < cols - 2; c++) {
+        if (grid[r][c] !== 1) continue;
+        // Preserve spaced stone cover pillars so players can kite projectiles
+        const isPillar = r % 4 === 0 && c % 4 === 0;
+        if (!isPillar && rand() < 0.72) {
+          grid[r][c] = 0;
+        }
+      }
     }
   }
 

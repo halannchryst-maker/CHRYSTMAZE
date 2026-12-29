@@ -1,9 +1,34 @@
-import type { BubbleType, CharacterId, CharacterProfile, DifficultyConfig, DifficultyId } from './types';
+import type { BubbleType, CharacterId, CharacterProfile, DecorThemeId, DifficultyConfig, DifficultyId } from './types';
 
 export const TILE_SIZE = 48;
 export const PLAYER_SIZE = 34;
 export const PLAYER_BASE_SPEED = 215; // px/s
 export const BEST_SCORE_KEY = 'labyrinthe_bulles_best_score';
+export const THEME_STORAGE_KEY = 'chrystmaze_decor_theme';
+
+export interface DecorThemeMeta {
+  id: DecorThemeId;
+  label: string;
+  accent: string;
+  swatch: string;
+  desc: string;
+}
+
+export const DECOR_THEMES: DecorThemeMeta[] = [
+  { id: 'classic', label: 'Classique', accent: '#f59e0b', swatch: '#64748b', desc: 'Briques & pierre d’origine' },
+  { id: 'horror', label: 'Crypte Maudite', accent: '#ef4444', swatch: '#7f1d1d', desc: 'Crânes, bougies & yeux rouges' },
+  { id: 'ice', label: 'Palais de Glace', accent: '#38bdf8', swatch: '#0284c7', desc: 'Givre, cristaux & flocons' },
+  { id: 'magma', label: 'Forge Volcanique', accent: '#f97316', swatch: '#9a3412', desc: 'Basalte, lave & braises' },
+  { id: 'emerald', label: 'Temple Englouti', accent: '#34d399', swatch: '#047857', desc: 'Mousse, lianes & lucioles' },
+];
+
+export const DECOR_THEME_BY_ID: Record<DecorThemeId, DecorThemeMeta> = DECOR_THEMES.reduce(
+  (acc, t) => {
+    acc[t.id] = t;
+    return acc;
+  },
+  {} as Record<DecorThemeId, DecorThemeMeta>,
+);
 
 export const CHARACTERS: CharacterProfile[] = [
   {
@@ -166,8 +191,8 @@ export const DIFFICULTIES: DifficultyConfig[] = [
     enemySpeed: 88,
     enemyVision: 220,
     enemyShootCooldown: 2.8,
-    lightRadius: 235,
-    darknessAlpha: 0.72,
+    lightRadius: 245,
+    darknessAlpha: 0.62,
     bubbleQuotaRatio: 0.45,
   },
   {
@@ -179,8 +204,8 @@ export const DIFFICULTIES: DifficultyConfig[] = [
     enemySpeed: 112,
     enemyVision: 270,
     enemyShootCooldown: 2.1,
-    lightRadius: 195,
-    darknessAlpha: 0.81,
+    lightRadius: 210,
+    darknessAlpha: 0.7,
     bubbleQuotaRatio: 0.55,
   },
   {
@@ -192,8 +217,8 @@ export const DIFFICULTIES: DifficultyConfig[] = [
     enemySpeed: 132,
     enemyVision: 320,
     enemyShootCooldown: 1.55,
-    lightRadius: 165,
-    darknessAlpha: 0.88,
+    lightRadius: 185,
+    darknessAlpha: 0.77,
     bubbleQuotaRatio: 0.65,
   },
 ];

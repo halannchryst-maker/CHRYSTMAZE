@@ -35,6 +35,24 @@ const INITIAL_HUD: HudSnapshot = {
   elapsedSeconds: 0,
   character: 'Mercenaire',
   difficulty: 'normale',
+  gameMode: 'classic',
+  theme: 'classic',
+  sonarReady: true,
+  sonarProgress: 1,
+  sonarRemaining: 0,
+  mistProgress: 0,
+  mistTimeLeft: 0,
+  inMist: false,
+  arenaWave: 1,
+  arenaWaveBanner: null,
+  activeEvent: null,
+  companionActive: false,
+  companionCharges: 0,
+  companionChargesNeeded: 5,
+  trackIndex: 0,
+  trackName: 'Ombres du Labyrinthe',
+  trackCount: 5,
+  playlistAuto: true,
   effects: [],
   fireReadyRatio: 1,
   shieldReady: true,
@@ -266,18 +284,29 @@ export default function App() {
           screen={hud.screen}
           character={hud.character}
           difficulty={hud.difficulty}
+          gameMode={hud.gameMode}
+          theme={hud.theme}
           bestScore={hud.bestScore}
           muted={hud.muted}
           volume={hud.volume}
+          trackIndex={hud.trackIndex}
+          trackName={hud.trackName}
+          trackCount={hud.trackCount}
+          playlistAuto={hud.playlistAuto}
           onStart={startGame}
           onOpenGuide={openGuide}
           onStartTutorial={launchTutorial}
           onSelectCharacter={(id) => engineRef.current?.setCharacter(id)}
           onSelectDifficulty={(id) => engineRef.current?.setDifficulty(id)}
+          onSelectGameMode={(mode) => engineRef.current?.setGameMode(mode)}
+          onSelectTheme={(theme) => engineRef.current?.setTheme(theme)}
           onOpenCharacters={() => engineRef.current?.setScreen('CHARACTER_SELECT')}
           onBackToMenu={() => engineRef.current?.setScreen('TITLE_MENU')}
           onToggleMute={() => engineRef.current?.toggleMute()}
           onVolumeChange={(v) => engineRef.current?.setVolume(v)}
+          onPrevTrack={() => engineRef.current?.prevTrack()}
+          onNextTrack={() => engineRef.current?.nextTrack()}
+          onTogglePlaylistAuto={() => engineRef.current?.togglePlaylistAuto()}
         />
       ) : (
         <GameHud
@@ -291,6 +320,10 @@ export default function App() {
           onOpenGuide={openGuide}
           onStartTutorial={launchTutorial}
           onVolumeChange={(v) => engineRef.current?.setVolume(v)}
+          onPrevTrack={() => engineRef.current?.prevTrack()}
+          onNextTrack={() => engineRef.current?.nextTrack()}
+          onTogglePlaylistAuto={() => engineRef.current?.togglePlaylistAuto()}
+          onSelectTheme={(theme) => engineRef.current?.setTheme(theme)}
           onRestart={() => engineRef.current?.startNewGame()}
           onNextLevel={() => engineRef.current?.nextLevel()}
           onReturnToMenu={() => engineRef.current?.returnToMenu()}
@@ -310,6 +343,7 @@ export default function App() {
             markStep('ability');
             engineRef.current?.triggerTouchAbility();
           }}
+          onTouchSonar={() => engineRef.current?.triggerTouchSonar()}
         />
       )}
 

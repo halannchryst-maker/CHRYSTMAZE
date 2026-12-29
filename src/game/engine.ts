@@ -4,9 +4,11 @@ import {
   BUBBLE_META,
   CHARACTER_BY_ID,
   CHARACTERS,
+  DECOR_THEME_BY_ID,
   DIFFICULTY_BY_ID,
   PLAYER_BASE_SPEED,
   PLAYER_SIZE,
+  THEME_STORAGE_KEY,
   TILE_SIZE,
 } from './config';
 import { generateMaze, getFloorCells, isWallAtWorld } from './maze';
@@ -16,14 +18,17 @@ import type {
   BubbleEntity,
   BubbleType,
   CharacterId,
+  DecorThemeId,
   DifficultyId,
   EnemyEntity,
   FloatingText,
+  GameModeId,
   GameScreenState,
   HudSnapshot,
   MazeData,
   Particle,
   ProjectileEntity,
+  RandomEventId,
   Rect,
   RingEffect,
   TrapBubbleEntity,
@@ -36,12 +41,41 @@ interface BiomeTint {
   fogColor: string;
 }
 
+interface SonarWave {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  isMini?: boolean;
+  detectedEnemies: Set<number>;
+  detectedKeys: Set<string>;
+}
+
+interface EchoPing {
+  x: number;
+  y: number;
+  color: string;
+  kind: 'enemy' | 'key';
+  life: number;
+  maxLife: number;
+}
+
 const BIOMES: BiomeTint[] = [
-  { floorOverlay: 'rgba(15, 23, 36, 0.42)', wallOverlay: 'rgba(18, 22, 32, 0.25)', wallCap: '#3b4252', fogColor: '10, 14, 22' },
-  { floorOverlay: 'rgba(14, 32, 48, 0.44)', wallOverlay: 'rgba(20, 44, 68, 0.3)', wallCap: '#3b5875', fogColor: '8, 18, 30' },
-  { floorOverlay: 'rgba(42, 24, 14, 0.4)', wallOverlay: 'rgba(56, 30, 16, 0.28)', wallCap: '#6b4932', fogColor: '18, 12, 8' },
-  { floorOverlay: 'rgba(14, 38, 32, 0.42)', wallOverlay: 'rgba(18, 46, 38, 0.28)', wallCap: '#36594f', fogColor: '8, 20, 17' },
+  { floorOverlay: 'rgba(11, 14, 20, 0.42)', wallOverlay: 'rgba(18, 22, 30, 0.28)', wallCap: '#475569', fogColor: '11, 14, 20' },
+  { floorOverlay: 'rgba(10, 28, 42, 0.46)', wallOverlay: 'rgba(14, 34, 52, 0.30)', wallCap: '#38bdf8', fogColor: '8, 18, 28' },
+  { floorOverlay: 'rgba(38, 18, 14, 0.44)', wallOverlay: 'rgba(42, 22, 18, 0.28)', wallCap: '#f59e0b', fogColor: '20, 10, 10' },
+  { floorOverlay: 'rgba(10, 32, 28, 0.46)', wallOverlay: 'rgba(12, 38, 32, 0.30)', wallCap: '#34d399', fogColor: '8, 20, 18' },
 ];
+
+const THEME_BIOMES: Record<Exclude<DecorThemeId, 'classic'>, BiomeTint> = {
+  horror: { floorOverlay: 'rgba(14, 16, 18, 0.22)', wallOverlay: 'rgba(18, 16, 20, 0.18)', wallCap: '#7f1d1d', fogColor: '8, 8, 12' },
+  ice: { floorOverlay: 'rgba(14, 62, 108, 0.34)', wallOverlay: 'rgba(56, 138, 198, 0.28)', wallCap: '#7dd3fc', fogColor: '8, 22, 40' },
+  magma: { floorOverlay: 'rgba(48, 14, 8, 0.30)', wallOverlay: 'rgba(36, 12, 10, 0.26)', wallCap: '#f97316', fogColor: '22, 8, 6' },
+  emerald: { floorOverlay: 'rgba(8, 52, 38, 0.34)', wallOverlay: 'rgba(14, 66, 48, 0.28)', wallCap: '#34d399', fogColor: '6, 22, 16' },
+};
 
 export class LabyrintheEngine {
   private canvas: HTMLCanvasElement;
@@ -60,6 +94,8 @@ export class LabyrintheEngine {
   private screen: GameScreenState = 'TITLE_MENU';
   private characterId: CharacterId = 'Mercenaire';
   private difficultyId: DifficultyId = 'normale';
+  private gameMode: GameModeId = 'classic';
+  private themeId: DecorThemeId = 'classic';
 
   private level = 1;
   private score = 0;
@@ -97,6 +133,38 @@ export class LabyrintheEngine {
   private bubbles: BubbleEntity[] = [];
   private traps: TrapBubbleEntity[] = [];
   private rings: RingEffect[] = [];
+  private sonarWaves: SonarWave[] = [];
+  private echoPings: EchoPing[] = [];
+  private sonarCooldown = 0;
+  private readonly sonarMaxCooldown = 3.2;
+  private keyEchoAccum = 0;
+  private companion = {
+    active: false,
+    charges: 0,
+    chargesNeeded: 5,
+    x: 0,
+    y: 0,
+    angle: 0,
+    fireCooldown: 0,
+    shootFlash: 0,
+    birthFlash: 0,
+    lookX: 1,
+    lookY: 0,
+  };
+  private mistFrontX = -20;
+  private mistGraceTimer = 5;
+  private mistDamageTimer = 0;
+  private arenaWave = 1;
+  private arenaWaveIntermission = 0;
+  private arenaWaveBanner: string | null = null;
+  private arenaWaveBannerTimer = 0;
+  private arenaBubbleAccum = 0;
+  private activeEvent: { id: RandomEventId; label: string; remaining: number; duration: number; color: string } | null = null;
+  private nextEventTimer = 16;
+  private lastEventId: RandomEventId | null = null;
+  private goldenRainSpawnAccum = 0;
+  private nextEnemyId = 1000;
+  private nextBubbleId = 10000;
   private nextTrapId = 1;
   private bubblesCollected = 0;
   private bubblesQuota = 1;
@@ -118,6 +186,8 @@ export class LabyrintheEngine {
   private charImages = new Map<CharacterId, HTMLImageElement>();
   private wallImg: HTMLImageElement | null = null;
   private floorImg: HTMLImageElement | null = null;
+  private horrorWallImg: HTMLImageElement | null = null;
+  private horrorFloorImg: HTMLImageElement | null = null;
 
   constructor(canvas: HTMLCanvasElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
     this.canvas = canvas;
@@ -136,6 +206,10 @@ export class LabyrintheEngine {
     try {
       const saved = window.localStorage.getItem(BEST_SCORE_KEY);
       if (saved) this.bestScore = Number.parseInt(saved, 10) || 0;
+      const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY) as DecorThemeId | null;
+      if (savedTheme && savedTheme in DECOR_THEME_BY_ID) {
+        this.themeId = savedTheme;
+      }
     } catch {
       this.bestScore = 0;
     }
@@ -162,6 +236,16 @@ export class LabyrintheEngine {
     floor.src = '/assets/floor_stone.jpg';
     floor.onload = () => {
       this.floorImg = floor;
+    };
+    const hWall = new Image();
+    hWall.src = '/assets/wall_horror.jpg';
+    hWall.onload = () => {
+      this.horrorWallImg = hWall;
+    };
+    const hFloor = new Image();
+    hFloor.src = '/assets/floor_horror.jpg';
+    hFloor.onload = () => {
+      this.horrorFloorImg = hFloor;
     };
   }
 
@@ -233,6 +317,24 @@ export class LabyrintheEngine {
     this.emitHud();
   }
 
+  public setGameMode(mode: GameModeId) {
+    this.gameMode = mode;
+    this.audio.play('nav');
+    this.emitHud();
+  }
+
+  public setTheme(theme: DecorThemeId) {
+    if (!(theme in DECOR_THEME_BY_ID)) return;
+    this.themeId = theme;
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage restrictions
+    }
+    this.audio.play('nav');
+    this.emitHud();
+  }
+
   public setScreen(screen: GameScreenState) {
     this.screen = screen;
     this.syncMusic();
@@ -242,6 +344,24 @@ export class LabyrintheEngine {
   public toggleMute() {
     this.audio.unlock();
     this.audio.toggleMute();
+    this.emitHud();
+  }
+
+  public nextTrack() {
+    this.audio.unlock();
+    this.audio.nextTrack();
+    this.emitHud();
+  }
+
+  public prevTrack() {
+    this.audio.unlock();
+    this.audio.prevTrack();
+    this.emitHud();
+  }
+
+  public togglePlaylistAuto() {
+    this.audio.unlock();
+    this.audio.togglePlaylistAuto();
     this.emitHud();
   }
 
@@ -349,6 +469,8 @@ export class LabyrintheEngine {
       this.placeTrapBubble();
     } else if ((key === 'f' || key === 'shift') && this.screen === 'PLAYING') {
       this.triggerActiveAbility();
+    } else if (key === 'v' && this.screen === 'PLAYING') {
+      this.triggerSonarPulse();
     } else if (key === 'm' && (this.screen === 'PLAYING' || this.screen === 'PAUSED')) {
       this.toggleMinimap();
     } else if ((key === 'escape' || key === 'p') && (this.screen === 'PLAYING' || this.screen === 'PAUSED')) {
@@ -405,6 +527,39 @@ export class LabyrintheEngine {
     if (this.screen === 'PLAYING') {
       this.triggerActiveAbility();
     }
+  }
+
+  public triggerTouchSonar() {
+    this.audio.unlock();
+    if (this.screen === 'PLAYING') {
+      this.triggerSonarPulse();
+    }
+  }
+
+  private emitSonarWave(x: number, y: number, maxRadius: number, maxLife: number, color: string, isMini = false) {
+    this.sonarWaves.push({
+      x,
+      y,
+      radius: 8,
+      maxRadius,
+      life: maxLife,
+      maxLife,
+      color,
+      isMini,
+      detectedEnemies: new Set(),
+      detectedKeys: new Set(),
+    });
+  }
+
+  private triggerSonarPulse() {
+    if (this.gameMode !== 'echo' || this.sonarCooldown > 0) return;
+    const px = this.player.x + this.player.size / 2;
+    const py = this.player.y + this.player.size / 2;
+    this.sonarCooldown = this.sonarMaxCooldown;
+    this.emitSonarWave(px, py, 420, 1.05, '#22d3ee', false);
+    this.audio.playSonar();
+    this.spawnParticles(px, py, '#67e8f9', 10, 110);
+    this.emitHud();
   }
 
   private triggerActiveAbility() {
@@ -582,7 +737,8 @@ export class LabyrintheEngine {
   private handleEnemyKilled(index: number, eCx: number, eCy: number) {
     const e = this.enemies[index];
     const isBoss = e.archetype === 'guardian';
-    const reward = isBoss ? 180 : 50;
+    const baseReward = isBoss ? 180 : 50;
+    const reward = this.activeEvent?.id === 'guardian_frenzy' ? baseReward * 2 : baseReward;
     this.enemies.splice(index, 1);
     this.totalEnemiesDefeated += 1;
     this.addScore(reward);
@@ -614,11 +770,14 @@ export class LabyrintheEngine {
         this.rings.push({ x: dropX, y: dropY, radius: 10, maxRadius: 72, color: '#facc15', life: 0.65, maxLife: 0.65 });
       }
     }
+    const frenzyTag = this.activeEvent?.id === 'guardian_frenzy' ? ' (×2)' : '';
     this.floatingTexts.push({
       x: eCx,
       y: eCy - 12,
-      text: isBoss ? (e.carriesKey ? '+180 · +1 PV · Clé !' : '+180 · +1 PV') : '+50',
-      color: '#fbbf24',
+      text: isBoss
+        ? (e.carriesKey ? `+${reward}${frenzyTag} · +1 PV · Clé !` : `+${reward}${frenzyTag} · +1 PV`)
+        : `+${reward}${frenzyTag}`,
+      color: this.activeEvent?.id === 'guardian_frenzy' ? '#fb7185' : '#fbbf24',
       life: isBoss ? 1.5 : 0.9,
       maxLife: isBoss ? 1.5 : 0.9,
     });
@@ -656,10 +815,25 @@ export class LabyrintheEngine {
     const profile = CHARACTER_BY_ID[this.characterId];
     const seedOffset = this.difficultyId === 'facile' ? 1 : this.difficultyId === 'normale' ? 2 : 3;
 
-    this.maze = generateMaze(level, diff.cols, diff.rows, seedOffset);
+    this.maze = generateMaze(level, diff.cols, diff.rows, seedOffset, this.gameMode === 'arena');
     this.bubbles = [];
     this.traps = [];
     this.rings = [];
+    this.sonarWaves = [];
+    this.echoPings = [];
+    this.sonarCooldown = 0;
+    this.keyEchoAccum = 0;
+    this.mistFrontX = -20;
+    this.mistGraceTimer = 5.0;
+    this.mistDamageTimer = 0;
+    this.arenaWave = 1;
+    this.arenaWaveIntermission = 0;
+    this.arenaWaveBanner = this.gameMode === 'arena' ? 'Vague 1 !' : null;
+    this.arenaWaveBannerTimer = this.gameMode === 'arena' ? 2.4 : 0;
+    this.arenaBubbleAccum = 0;
+    this.activeEvent = null;
+    this.nextEventTimer = 14 + Math.random() * 6;
+    this.goldenRainSpawnAccum = 0;
     this.bubblesCollected = 0;
     this.keysCollected = 0;
     this.lastKeyTime = -99;
@@ -690,6 +864,19 @@ export class LabyrintheEngine {
     this.player.vortexTimer = 0;
     this.player.aimX = 1;
     this.player.aimY = 0;
+    this.companion = {
+      active: false,
+      charges: 0,
+      chargesNeeded: 5,
+      x: startX + this.player.size / 2 + 28,
+      y: startY + this.player.size / 2 - 18,
+      angle: 0,
+      fireCooldown: 0.6,
+      shootFlash: 0,
+      birthFlash: 0,
+      lookX: 1,
+      lookY: 0,
+    };
 
     // Snap camera immediately on level start
     this.updateCamera(1);
@@ -727,15 +914,17 @@ export class LabyrintheEngine {
     }
 
     // Golden Key-Fragment Bubbles (spread far apart across reachable maze cells!)
-    // Progression: Facile 3->4, Normale 4->5, Difficile 5->6
-    this.keysTotal =
-      this.difficultyId === 'facile'
+    // Progression: Facile 3->4, Normale 4->5, Difficile 5->6 (Arena skips door keys for wave survival)
+    const isArena = this.gameMode === 'arena';
+    this.keysTotal = isArena
+      ? 0
+      : this.difficultyId === 'facile'
         ? level >= 5 ? 4 : 3
         : this.difficultyId === 'normale'
           ? level >= 4 ? 5 : 4
           : level >= 5 ? 6 : 5;
-    const bossCarriesLastKey = level >= 2;
-    const floorKeysCount = Math.max(1, bossCarriesLastKey ? this.keysTotal - 1 : this.keysTotal);
+    const bossCarriesLastKey = !isArena && level >= 2;
+    const floorKeysCount = isArena ? 0 : Math.max(1, bossCarriesLastKey ? this.keysTotal - 1 : this.keysTotal);
     const keyCandidates = floorCells.filter((c) => {
       if (usedKeys.has(`${c.row},${c.col}`)) return false;
       const dStart = Math.hypot(c.col - this.maze.entrance.col, c.row - this.maze.entrance.row);
@@ -869,7 +1058,154 @@ export class LabyrintheEngine {
     const diff = DIFFICULTY_BY_ID[this.difficultyId];
     const profile = CHARACTER_BY_ID[this.characterId];
     const bonus = this.player.lightTimer > 0 ? 115 : 0;
-    return diff.lightRadius + profile.lightBonus + bonus;
+    const companionLight = this.companion.active ? 54 : 0;
+    let base = diff.lightRadius + profile.lightBonus + companionLight;
+    if (this.gameMode === 'echo') {
+      base = Math.max(106, (diff.lightRadius + profile.lightBonus) * 0.56 + companionLight * 0.8);
+    } else if (this.gameMode === 'arena') {
+      base = diff.lightRadius + profile.lightBonus + 110;
+    }
+    if (this.activeEvent?.id === 'torch_dim') {
+      base = Math.max(96, base * 0.72);
+    }
+    return base + bonus;
+  }
+
+  private getMistSpeed(): number {
+    const worldW = this.maze.cols * TILE_SIZE;
+    const baseSeconds =
+      this.difficultyId === 'facile' ? 96 : this.difficultyId === 'normale' ? 84 : 74;
+    const targetSeconds = Math.max(54, baseSeconds - (this.level - 1) * 1.4);
+    return worldW / targetSeconds;
+  }
+
+  private spawnRandomBubble(goldRain = false) {
+    const pCx = this.player.x + this.player.size / 2;
+    const pCy = this.player.y + this.player.size / 2;
+    const cells = getFloorCells(this.maze).filter((c) => {
+      const wx = c.col * TILE_SIZE + TILE_SIZE / 2;
+      const wy = c.row * TILE_SIZE + TILE_SIZE / 2;
+      const d = Math.hypot(wx - pCx, wy - pCy);
+      return goldRain ? d >= 70 && d <= 420 : d >= 110;
+    });
+    if (cells.length === 0) return;
+    const cell = cells[Math.floor(Math.random() * cells.length)];
+    const x = cell.col * TILE_SIZE + TILE_SIZE / 2;
+    const y = cell.row * TILE_SIZE + TILE_SIZE / 2;
+    const pool: BubbleType[] = ['point', 'point', 'bonus', 'lumiere', 'gel', 'piege'];
+    const type: BubbleType = goldRain ? 'point' : pool[Math.floor(Math.random() * pool.length)];
+    this.bubbles.push({
+      id: this.nextBubbleId++,
+      x,
+      y,
+      baseY: y,
+      radius: goldRain ? 14 : 13,
+      type,
+      phase: Math.random() * Math.PI * 2,
+      collected: false,
+      goldRain,
+    });
+  }
+
+  private triggerRandomEvent() {
+    const all: RandomEventId[] = ['golden_rain', 'torch_dim', 'guardian_frenzy'];
+    const pool = all.filter((id) => id !== this.lastEventId);
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    this.lastEventId = chosen;
+    const duration = 10;
+
+    if (chosen === 'golden_rain') {
+      this.activeEvent = { id: chosen, label: 'Pluie de bulles dorées', remaining: duration, duration, color: '#facc15' };
+      for (let i = 0; i < 6; i++) this.spawnRandomBubble(true);
+    } else if (chosen === 'torch_dim') {
+      this.activeEvent = { id: chosen, label: 'Extinction des torches', remaining: duration, duration, color: '#a78bfa' };
+    } else {
+      this.activeEvent = { id: chosen, label: 'Frénésie des gardiens (×2 pts)', remaining: duration, duration, color: '#fb7185' };
+    }
+
+    this.audio.playEvent(chosen);
+    const px = this.player.x + this.player.size / 2;
+    const py = this.player.y + this.player.size / 2;
+    this.floatingTexts.push({
+      x: px,
+      y: py - 34,
+      text: this.activeEvent.label,
+      color: this.activeEvent.color,
+      life: 1.8,
+      maxLife: 1.8,
+    });
+    this.emitHud();
+  }
+
+  private spawnArenaWave(wave: number) {
+    const diff = DIFFICULTY_BY_ID[this.difficultyId];
+    const otherChars = CHARACTERS.filter((c) => c.id !== this.characterId);
+    const pCx = this.player.x + this.player.size / 2;
+    const pCy = this.player.y + this.player.size / 2;
+    const spawnCells = getFloorCells(this.maze).filter((c) => {
+      const wx = c.col * TILE_SIZE + TILE_SIZE / 2;
+      const wy = c.row * TILE_SIZE + TILE_SIZE / 2;
+      return Math.hypot(wx - pCx, wy - pCy) >= 240;
+    });
+    const shuffled = [...spawnCells].sort(() => Math.random() - 0.5);
+    const count = Math.min(shuffled.length, diff.baseEnemies + wave + 1);
+    for (let i = 0; i < count; i++) {
+      const cell = shuffled[i];
+      const sprite = otherChars[(wave + i) % otherChars.length];
+      const archetype: 'scout' | 'shooter' = i % 3 === 1 ? 'shooter' : 'scout';
+      const size = 34;
+      this.enemies.push({
+        id: this.nextEnemyId++,
+        x: cell.col * TILE_SIZE + (TILE_SIZE - size) / 2,
+        y: cell.row * TILE_SIZE + (TILE_SIZE - size) / 2,
+        size,
+        speed: diff.enemySpeed + wave * 6 + (archetype === 'scout' ? 10 : -6),
+        hp: archetype === 'shooter' ? 2 : 2 + Math.floor(wave / 3),
+        maxHp: archetype === 'shooter' ? 2 : 2 + Math.floor(wave / 3),
+        vision: diff.enemyVision + 190,
+        state: 'chase',
+        dirX: 1,
+        dirY: 0,
+        path: [],
+        recalcTimer: Math.random() * 0.25,
+        shootTimer: 0.9 + Math.random() * diff.enemyShootCooldown,
+        frozenTimer: 0,
+        trappedTimer: 0,
+        hitFlash: 0,
+        imageKey: sprite.id,
+        archetype,
+      });
+    }
+
+    if (wave % 3 === 0 && shuffled.length > count) {
+      const bossCell = shuffled[count];
+      const bossSize = 38;
+      const bossMaxHp = 6 + wave;
+      this.enemies.push({
+        id: this.nextEnemyId++,
+        x: bossCell.col * TILE_SIZE + (TILE_SIZE - bossSize) / 2,
+        y: bossCell.row * TILE_SIZE + (TILE_SIZE - bossSize) / 2,
+        size: bossSize,
+        speed: diff.enemySpeed * 0.9 + Math.min(34, wave * 4),
+        hp: bossMaxHp,
+        maxHp: bossMaxHp,
+        vision: diff.enemyVision + 260,
+        state: 'chase',
+        dirX: 0,
+        dirY: 1,
+        path: [],
+        recalcTimer: 0.2,
+        shootTimer: 1.3,
+        frozenTimer: 0,
+        trappedTimer: 0,
+        hitFlash: 0,
+        imageKey: otherChars[wave % otherChars.length].id,
+        archetype: 'guardian',
+      });
+    }
+
+    this.syncMusic();
+    this.audio.playWaveStart();
   }
 
   private revealFogOfWar(radiusOverride?: number) {
@@ -999,6 +1335,9 @@ export class LabyrintheEngine {
     this.player.fireCooldown = profile.fireCooldown;
     this.audio.play('shoot');
     this.spawnParticles(px + this.player.aimX * 18, py + this.player.aimY * 18, profile.projectileColor, 5, 90);
+    if (this.gameMode === 'echo') {
+      this.emitSonarWave(px + this.player.aimX * 14, py + this.player.aimY * 14, 155, 0.55, '#38bdf8', true);
+    }
   }
 
   private updateCamera(alpha: number) {
@@ -1027,6 +1366,7 @@ export class LabyrintheEngine {
     if (this.player.freezeTimer > 0) this.player.freezeTimer = Math.max(0, this.player.freezeTimer - dt);
     if (this.player.abilityCooldown > 0) this.player.abilityCooldown = Math.max(0, this.player.abilityCooldown - dt);
     if (this.player.vortexTimer > 0) this.player.vortexTimer = Math.max(0, this.player.vortexTimer - dt);
+    if (this.sonarCooldown > 0) this.sonarCooldown = Math.max(0, this.sonarCooldown - dt);
     if (!this.player.shieldActive) {
       this.player.shieldCooldown -= dt;
       if (this.player.shieldCooldown <= 0) {
@@ -1072,8 +1412,8 @@ export class LabyrintheEngine {
     this.moveWithWallSlide(this.player, ix * speed * dt, iy * speed * dt);
     this.clampPlayerToMazeAndDoor();
 
-    // Smoothly swing double doors open once all key fragments are collected
-    const portalUnlockedNow = this.keysCollected >= this.keysTotal;
+    // Smoothly swing double doors open once all key fragments are collected (locked in Arena mode)
+    const portalUnlockedNow = this.gameMode !== 'arena' && this.keysTotal > 0 && this.keysCollected >= this.keysTotal;
     const targetOpen = portalUnlockedNow ? 1 : 0;
     this.doorOpenProgress += (targetOpen - this.doorOpenProgress) * Math.min(1, dt * 5.2);
     if (this.keyPulseFlash > 0) this.keyPulseFlash = Math.max(0, this.keyPulseFlash - dt * 1.8);
@@ -1083,6 +1423,141 @@ export class LabyrintheEngine {
 
     const pCx = this.player.x + this.player.size / 2;
     const pCy = this.player.y + this.player.size / 2;
+
+    // Companion glowing bubble (awakened by fusing 5 blue bubbles): scouts ahead & defends
+    if (this.companion.active) {
+      this.companion.angle += dt * 2.4;
+      const aimLen = Math.hypot(this.player.aimX, this.player.aimY) || 1;
+      const dirX = this.player.aimX / aimLen;
+      const dirY = this.player.aimY / aimLen;
+      // Float smartly ahead of the hero to genuinely illuminate dark corridors ahead
+      const targetCompX = pCx + dirX * 48 + Math.cos(this.companion.angle) * 10;
+      const targetCompY = pCy + dirY * 42 + Math.sin(this.companion.angle * 1.4) * 12 - 10;
+      this.companion.x += (targetCompX - this.companion.x) * Math.min(1, dt * 5.2);
+      this.companion.y += (targetCompY - this.companion.y) * Math.min(1, dt * 5.2);
+      if (this.companion.fireCooldown > 0) this.companion.fireCooldown = Math.max(0, this.companion.fireCooldown - dt);
+      if (this.companion.shootFlash > 0) this.companion.shootFlash = Math.max(0, this.companion.shootFlash - dt * 4);
+      if (this.companion.birthFlash > 0) this.companion.birthFlash = Math.max(0, this.companion.birthFlash - dt * 1.6);
+
+      // Find nearest enemy (or key) for expressive gaze and auto-defense
+      let nearest: EnemyEntity | null = null;
+      let nearestDist = 235;
+      for (const e of this.enemies) {
+        const ex = e.x + e.size / 2;
+        const ey = e.y + e.size / 2;
+        const d = Math.hypot(ex - this.companion.x, ey - this.companion.y);
+        if (d < nearestDist && hasLineOfSight(this.maze, this.companion.x, this.companion.y, ex, ey)) {
+          nearestDist = d;
+          nearest = e;
+        }
+      }
+
+      if (nearest) {
+        const tx = nearest.x + nearest.size / 2;
+        const ty = nearest.y + nearest.size / 2;
+        const dx = tx - this.companion.x;
+        const dy = ty - this.companion.y;
+        const d = Math.hypot(dx, dy) || 1;
+        this.companion.lookX = dx / d;
+        this.companion.lookY = dy / d;
+
+        if (this.companion.fireCooldown <= 0) {
+          this.projectiles.push({
+            x: this.companion.x,
+            y: this.companion.y,
+            vx: (dx / d) * 410,
+            vy: (dy / d) * 410,
+            radius: 4.8,
+            owner: 'player',
+            color: profile.accent,
+            life: 0.95,
+            damage: 1,
+          });
+          this.companion.fireCooldown = 1.45;
+          this.companion.shootFlash = 1;
+          this.audio.playCompanionShot();
+          this.spawnParticles(this.companion.x, this.companion.y, profile.accent, 5, 72);
+        }
+      } else {
+        this.companion.lookX = dirX;
+        this.companion.lookY = dirY;
+      }
+    }
+
+    // Random mid-level events (Golden Rain / Torch Dim / Guardian Frenzy)
+    if (this.activeEvent) {
+      this.activeEvent.remaining -= dt;
+      if (this.activeEvent.id === 'golden_rain') {
+        this.goldenRainSpawnAccum += dt;
+        if (this.goldenRainSpawnAccum >= 1.7 && this.bubbles.length < 48) {
+          this.goldenRainSpawnAccum = 0;
+          this.spawnRandomBubble(true);
+        }
+      }
+      if (this.activeEvent.remaining <= 0) {
+        this.activeEvent = null;
+        this.nextEventTimer = 22 + Math.random() * 8;
+        this.emitHud();
+      }
+    } else {
+      this.nextEventTimer -= dt;
+      if (this.nextEventTimer <= 0) {
+        this.triggerRandomEvent();
+      }
+    }
+
+    // Timed mode creeping mist advancing from the left entrance
+    if (this.gameMode === 'timed') {
+      if (this.mistGraceTimer > 0) {
+        this.mistGraceTimer = Math.max(0, this.mistGraceTimer - dt);
+      } else {
+        this.mistFrontX = Math.min(this.maze.cols * TILE_SIZE, this.mistFrontX + this.getMistSpeed() * dt);
+      }
+      if (this.mistDamageTimer > 0) this.mistDamageTimer = Math.max(0, this.mistDamageTimer - dt);
+      if (pCx < this.mistFrontX && this.mistDamageTimer <= 0) {
+        this.mistDamageTimer = 1.25;
+        this.damagePlayer();
+        this.floatingTexts.push({
+          x: pCx,
+          y: pCy - 24,
+          text: 'Brume !',
+          color: '#c084fc',
+          life: 0.9,
+          maxLife: 0.9,
+        });
+      }
+    }
+
+    // Arena survival wave progression & respawning bubbles
+    if (this.gameMode === 'arena') {
+      if (this.arenaWaveBannerTimer > 0) {
+        this.arenaWaveBannerTimer = Math.max(0, this.arenaWaveBannerTimer - dt);
+        if (this.arenaWaveBannerTimer === 0) this.arenaWaveBanner = null;
+      }
+      this.arenaBubbleAccum += dt;
+      if (this.arenaBubbleAccum >= 4.2 && this.bubbles.length < 18) {
+        this.arenaBubbleAccum = 0;
+        this.spawnRandomBubble(Math.random() < 0.25);
+      }
+      if (this.enemies.length === 0) {
+        if (this.arenaWaveIntermission <= 0) {
+          this.arenaWaveIntermission = 2.4;
+          const waveBonus = 100 * this.arenaWave;
+          this.addScore(waveBonus);
+          this.arenaWave += 1;
+          if (this.arenaWave % 3 === 0) {
+            this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+          }
+          this.arenaWaveBanner = `Vague ${this.arenaWave} ! (+${waveBonus} pts)`;
+          this.arenaWaveBannerTimer = 2.6;
+        } else {
+          this.arenaWaveIntermission -= dt;
+          if (this.arenaWaveIntermission <= 0) {
+            this.spawnArenaWave(this.arenaWave);
+          }
+        }
+      }
+    }
 
     // Bubbles (magnet for Magicienne + bobbing + burst particles)
     for (let i = this.bubbles.length - 1; i >= 0; i--) {
@@ -1161,7 +1636,8 @@ export class LabyrintheEngine {
       const eCx = e.x + e.size / 2;
       const eCy = e.y + e.size / 2;
       const dist = Math.hypot(pCx - eCx, pCy - eCy);
-      const speedMult = this.player.freezeTimer > 0 ? 0 : 1;
+      const frenzyMult = this.activeEvent?.id === 'guardian_frenzy' ? 1.32 : 1;
+      const speedMult = this.player.freezeTimer > 0 ? 0 : frenzyMult;
 
       if (speedMult > 0) {
         if (dist <= e.vision) {
@@ -1189,7 +1665,7 @@ export class LabyrintheEngine {
             const dy = ty - eCy;
             const d = Math.hypot(dx, dy);
             if (d > 2) {
-              const step = Math.min(d, e.speed * dt);
+              const step = Math.min(d, e.speed * speedMult * dt);
               this.moveWithWallSlide(e, (dx / d) * step, (dy / d) * step);
             }
             if (d <= 6) e.path.shift();
@@ -1224,7 +1700,7 @@ export class LabyrintheEngine {
           const dLen = Math.hypot(e.dirX, e.dirY) || 1;
           const ndx = e.dirX / dLen;
           const ndy = e.dirY / dLen;
-          const { hitX, hitY } = this.moveWithWallSlide(e, ndx * e.speed * 0.65 * dt, ndy * e.speed * 0.65 * dt);
+          const { hitX, hitY } = this.moveWithWallSlide(e, ndx * e.speed * 0.65 * speedMult * dt, ndy * e.speed * 0.65 * speedMult * dt);
           if (hitX) e.dirX *= -1;
           if (hitY) e.dirY *= -1;
           if (hitX && hitY) {
@@ -1262,6 +1738,9 @@ export class LabyrintheEngine {
 
       if (p.life <= 0 || (!p.piercing && isWallAtWorld(this.maze, p.x, p.y))) {
         this.spawnParticles(p.x, p.y, p.color, 4, 80);
+        if (this.gameMode === 'echo' && p.life > 0) {
+          this.emitSonarWave(p.x, p.y, 145, 0.52, p.color, true);
+        }
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -1305,6 +1784,84 @@ export class LabyrintheEngine {
       if (rg.life <= 0) this.rings.splice(i, 1);
     }
 
+    // Echo mode sonar waves, mini-ripples & ambient key heartbeats
+    if (this.gameMode === 'echo') {
+      this.keyEchoAccum += dt;
+      if (this.keyEchoAccum >= 2.8) {
+        this.keyEchoAccum = 0;
+        for (const b of this.bubbles) {
+          if (b.type === 'cle') {
+            this.emitSonarWave(b.x, b.y, 120, 0.85, '#facc15', true);
+          }
+        }
+      }
+    }
+
+    for (let i = this.sonarWaves.length - 1; i >= 0; i--) {
+      const w = this.sonarWaves[i];
+      w.life -= dt;
+      if (w.life <= 0) {
+        this.sonarWaves.splice(i, 1);
+        continue;
+      }
+      const prog = 1 - w.life / w.maxLife;
+      w.radius = 8 + (w.maxRadius - 8) * prog;
+
+      // Full sonar pulses reveal maze tiles on the mini-map & detect enemies/keys
+      if (!w.isMini) {
+        const samples = 28;
+        for (let s = 0; s < samples; s++) {
+          const ang = (Math.PI * 2 * s) / samples;
+          const sx = w.x + Math.cos(ang) * w.radius;
+          const sy = w.y + Math.sin(ang) * w.radius;
+          const c = Math.floor(sx / TILE_SIZE);
+          const r = Math.floor(sy / TILE_SIZE);
+          if (r >= 0 && r < this.maze.rows && c >= 0 && c < this.maze.cols) {
+            this.maze.explored[r][c] = true;
+          }
+        }
+
+        for (const e of this.enemies) {
+          if (w.detectedEnemies.has(e.id)) continue;
+          const ex = e.x + e.size / 2;
+          const ey = e.y + e.size / 2;
+          if (Math.abs(Math.hypot(ex - w.x, ey - w.y) - w.radius) <= 30) {
+            w.detectedEnemies.add(e.id);
+            this.echoPings.push({
+              x: ex,
+              y: ey,
+              color: e.carriesKey ? '#facc15' : '#fb7185',
+              kind: e.carriesKey ? 'key' : 'enemy',
+              life: e.carriesKey ? 3.4 : 2.6,
+              maxLife: e.carriesKey ? 3.4 : 2.6,
+            });
+          }
+        }
+
+        for (const b of this.bubbles) {
+          if (b.type !== 'cle') continue;
+          const keyId = `${Math.round(b.x)}_${Math.round(b.y)}`;
+          if (w.detectedKeys.has(keyId)) continue;
+          if (Math.abs(Math.hypot(b.x - w.x, b.y - w.y) - w.radius) <= 30) {
+            w.detectedKeys.add(keyId);
+            this.echoPings.push({
+              x: b.x,
+              y: b.y,
+              color: '#facc15',
+              kind: 'key',
+              life: 3.4,
+              maxLife: 3.4,
+            });
+          }
+        }
+      }
+    }
+
+    for (let i = this.echoPings.length - 1; i >= 0; i--) {
+      this.echoPings[i].life -= dt;
+      if (this.echoPings[i].life <= 0) this.echoPings.splice(i, 1);
+    }
+
     // Particles & floating texts
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const pt = this.particles[i];
@@ -1323,14 +1880,19 @@ export class LabyrintheEngine {
       if (ft.life <= 0) this.floatingTexts.splice(i, 1);
     }
 
-    // Exit doorway check (unlocked only once ALL key fragments are collected)
+    // Exit doorway check (unlocked only once ALL key fragments are collected; disabled in Arena mode)
     const ex: Rect = this.maze.exitRect;
     if (
+      this.gameMode !== 'arena' &&
+      this.keysTotal > 0 &&
       this.keysCollected >= this.keysTotal &&
       rectsOverlap(this.player.x, this.player.y, this.player.size, this.player.size, ex.x - 8, ex.y + 4, ex.w + 8, ex.h - 8)
     ) {
       this.clearInputs();
-      this.levelBonus = 100 + this.level * 25;
+      const timedExtra = this.gameMode === 'timed'
+        ? Math.max(0, Math.round((this.maze.cols * TILE_SIZE - this.mistFrontX) / 14))
+        : 0;
+      this.levelBonus = 100 + this.level * 25 + timedExtra;
       this.addScore(this.levelBonus);
       this.screen = 'LEVEL_COMPLETE';
       this.audio.play('level');
@@ -1384,17 +1946,55 @@ export class LabyrintheEngine {
     }
 
     this.bubblesCollected += 1;
-    this.addScore(meta.points);
+    const pts = b.goldRain ? 40 : meta.points;
+    this.addScore(pts);
     this.audio.play('bubble');
-    this.spawnParticles(b.x, b.y, meta.color, 12, 130);
+    this.spawnParticles(b.x, b.y, b.goldRain ? '#facc15' : meta.color, 12, 130);
     this.floatingTexts.push({
       x: b.x,
       y: b.y - 12,
-      text: meta.label,
-      color: meta.color,
+      text: b.goldRain ? '+40 Or !' : meta.label,
+      color: b.goldRain ? '#fde047' : meta.color,
       life: 0.85,
       maxLife: 0.85,
     });
+
+    if (b.type === 'point' && !b.goldRain && !this.companion.active) {
+      this.companion.charges += 1;
+      const pCx = this.player.x + this.player.size / 2;
+      const pCy = this.player.y + this.player.size / 2;
+      if (this.companion.charges >= this.companion.chargesNeeded) {
+        this.companion.active = true;
+        this.companion.charges = this.companion.chargesNeeded;
+        this.companion.x = pCx + 34;
+        this.companion.y = pCy - 18;
+        this.companion.birthFlash = 1;
+        this.companion.fireCooldown = 0.4;
+        this.screenShake = 4;
+        this.audio.playCompanionBorn();
+        this.rings.push({ x: pCx, y: pCy, radius: 14, maxRadius: 96, color: '#38bdf8', life: 0.65, maxLife: 0.65 });
+        this.spawnParticles(pCx, pCy, '#38bdf8', 22, 165);
+        this.spawnParticles(pCx, pCy, '#fde047', 12, 130);
+        this.floatingTexts.push({
+          x: pCx,
+          y: pCy - 28,
+          text: 'Fusion ! Compagnon éveillé',
+          color: '#7dd3fc',
+          life: 1.8,
+          maxLife: 1.8,
+        });
+      } else {
+        this.floatingTexts.push({
+          x: b.x,
+          y: b.y - 26,
+          text: `Fusion ${this.companion.charges}/${this.companion.chargesNeeded}`,
+          color: '#7dd3fc',
+          life: 0.85,
+          maxLife: 0.85,
+        });
+      }
+      this.emitHud();
+    }
 
     if (b.type === 'bonus') {
       this.player.speedTimer = 6.0;
@@ -1434,6 +2034,37 @@ export class LabyrintheEngine {
       return;
     }
 
+    // Emergency sacrifice rescue (Option C): awakened companion absorbs the fatal hit!
+    if (this.companion.active) {
+      this.companion.active = false;
+      this.companion.charges = 0;
+      this.player.invulnTimer = 1.65;
+      this.screenShake = 7;
+      const px = this.player.x + this.player.size / 2;
+      const py = this.player.y + this.player.size / 2;
+      this.rings.push({ x: px, y: py, radius: 16, maxRadius: 190, color: '#7dd3fc', life: 0.55, maxLife: 0.55 });
+      this.spawnParticles(px, py, '#38bdf8', 24, 185);
+      this.spawnParticles(px, py, '#fde047', 16, 150);
+      for (const e of this.enemies) {
+        const ex = e.x + e.size / 2;
+        const ey = e.y + e.size / 2;
+        if (Math.hypot(ex - px, ey - py) <= 185) {
+          e.frozenTimer = Math.max(e.frozenTimer, 1.9);
+        }
+      }
+      this.floatingTexts.push({
+        x: px,
+        y: py - 24,
+        text: 'Sauvé par la bulle !',
+        color: '#7dd3fc',
+        life: 1.5,
+        maxLife: 1.5,
+      });
+      this.audio.playCompanionSave();
+      this.emitHud();
+      return;
+    }
+
     this.player.hp -= 1;
     this.player.invulnTimer = 1.35;
     this.screenShake = 8;
@@ -1450,7 +2081,9 @@ export class LabyrintheEngine {
   }
 
   private addScore(points: number) {
-    this.score += points;
+    const modeMult = this.gameMode === 'timed' ? 1.3 : this.gameMode === 'echo' ? 1.25 : 1;
+    const finalPoints = Math.round(points * modeMult);
+    this.score += finalPoints;
     if (this.score > this.bestScore) {
       this.bestScore = this.score;
       try {
@@ -1481,7 +2114,13 @@ export class LabyrintheEngine {
 
   private render() {
     const ctx = this.ctx;
-    const biome = BIOMES[(this.level - 1) % BIOMES.length];
+    const theme = this.themeId;
+    const biome = theme === 'classic'
+      ? BIOMES[(this.level - 1) % BIOMES.length]
+      : THEME_BIOMES[theme];
+    const useHorrorTex = theme === 'horror' || theme === 'magma';
+    const activeFloorImg = useHorrorTex ? (this.horrorFloorImg ?? this.floorImg) : this.floorImg;
+    const activeWallImg = useHorrorTex ? (this.horrorWallImg ?? this.wallImg) : this.wallImg;
 
     ctx.fillStyle = `rgb(${biome.fogColor})`;
     ctx.fillRect(0, 0, this.viewW, this.viewH);
@@ -1505,8 +2144,8 @@ export class LabyrintheEngine {
         if (this.maze.grid[r][c] === 1) continue;
         const x = c * TILE_SIZE;
         const y = r * TILE_SIZE;
-        if (this.floorImg) {
-          ctx.drawImage(this.floorImg, x, y, TILE_SIZE, TILE_SIZE);
+        if (activeFloorImg) {
+          ctx.drawImage(activeFloorImg, x, y, TILE_SIZE, TILE_SIZE);
           ctx.fillStyle = biome.floorOverlay;
           ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
         } else {
@@ -1522,8 +2161,8 @@ export class LabyrintheEngine {
         if (this.maze.grid[r][c] !== 1) continue;
         const x = c * TILE_SIZE;
         const y = r * TILE_SIZE;
-        if (this.wallImg) {
-          ctx.drawImage(this.wallImg, x, y, TILE_SIZE, TILE_SIZE);
+        if (activeWallImg) {
+          ctx.drawImage(activeWallImg, x, y, TILE_SIZE, TILE_SIZE);
           ctx.fillStyle = biome.wallOverlay;
           ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
         } else {
@@ -1534,8 +2173,88 @@ export class LabyrintheEngine {
         ctx.globalAlpha = 0.25;
         ctx.fillRect(x, y, TILE_SIZE, 4);
         ctx.globalAlpha = 1;
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
         ctx.fillRect(x, y + TILE_SIZE - 4, TILE_SIZE, 4);
+      }
+    }
+
+    // 2b. Theme-specific environmental decor (Classic stays completely clean as originally designed)
+    const lightPockets: Array<{ x: number; y: number; radius: number; seed: number }> = [];
+    const creepyEyeTiles: Array<{ x: number; y: number; seed: number }> = [];
+    if (theme !== 'classic') {
+      for (let r = startRow; r <= endRow; r++) {
+        for (let c = startCol; c <= endCol; c++) {
+          const seed = this.tileHash(r, c);
+          const mod = seed % 100;
+          const x = c * TILE_SIZE;
+          const y = r * TILE_SIZE;
+
+          if (this.maze.grid[r][c] === 0) {
+            const nearWallUp = r > 0 && this.maze.grid[r - 1][c] === 1;
+            const nearWallDown = r < this.maze.rows - 1 && this.maze.grid[r + 1][c] === 1;
+            const nearWallLeft = c > 0 && this.maze.grid[r][c - 1] === 1;
+            const nearWallRight = c < this.maze.cols - 1 && this.maze.grid[r][c + 1] === 1;
+
+            if (theme === 'horror') {
+              if (mod < 13) {
+                this.drawFloorStainAndCracks(ctx, x, y, seed);
+              } else if (mod < 24) {
+                this.drawClawMarks(ctx, x, y, seed);
+              }
+              if (nearWallUp && nearWallLeft && (seed % 7 < 4)) this.drawCobweb(ctx, x, y, 'tl');
+              if (nearWallUp && nearWallRight && ((seed >>> 3) % 7 < 4)) this.drawCobweb(ctx, x + TILE_SIZE, y, 'tr');
+              if (nearWallDown && nearWallLeft && ((seed >>> 5) % 7 < 4)) this.drawCobweb(ctx, x, y + TILE_SIZE, 'bl');
+              if (nearWallDown && nearWallRight && ((seed >>> 7) % 7 < 4)) this.drawCobweb(ctx, x + TILE_SIZE, y + TILE_SIZE, 'br');
+              if (mod >= 24 && mod < 32 && (r !== 1 || c !== 1)) this.drawSkullProp(ctx, x, y, seed);
+              if ((nearWallUp || nearWallLeft || nearWallRight) && mod >= 32 && mod < 38) {
+                const cx = nearWallLeft ? x + 10 : nearWallRight ? x + TILE_SIZE - 10 : x + 12 + (seed % (TILE_SIZE - 24));
+                const cy = nearWallUp ? y + 10 : y + 12 + ((seed >>> 4) % (TILE_SIZE - 24));
+                this.drawHorrorCandle(ctx, cx, cy, seed);
+                lightPockets.push({ x: cx, y: cy, radius: 56, seed });
+              }
+            } else if (theme === 'ice') {
+              if (mod < 16) this.drawIcePatch(ctx, x, y, seed);
+              if (nearWallUp && nearWallLeft && (seed % 5 < 3)) this.drawFrostCorner(ctx, x, y, 'tl');
+              if (nearWallUp && nearWallRight && ((seed >>> 3) % 5 < 3)) this.drawFrostCorner(ctx, x + TILE_SIZE, y, 'tr');
+              if (nearWallDown && nearWallLeft && ((seed >>> 5) % 5 < 3)) this.drawFrostCorner(ctx, x, y + TILE_SIZE, 'bl');
+              if (nearWallDown && nearWallRight && ((seed >>> 7) % 5 < 3)) this.drawFrostCorner(ctx, x + TILE_SIZE, y + TILE_SIZE, 'br');
+              if ((nearWallUp || nearWallLeft || nearWallRight) && mod >= 20 && mod < 28) {
+                const cx = nearWallLeft ? x + 9 : nearWallRight ? x + TILE_SIZE - 9 : x + 14 + (seed % (TILE_SIZE - 28));
+                const cy = nearWallUp ? y + 9 : y + 14 + ((seed >>> 4) % (TILE_SIZE - 28));
+                this.drawIceCrystal(ctx, cx, cy, seed);
+                lightPockets.push({ x: cx, y: cy, radius: 46, seed });
+              }
+            } else if (theme === 'magma') {
+              if (mod < 18) {
+                this.drawLavaCrack(ctx, x, y, seed);
+                if (mod < 7) lightPockets.push({ x: x + TILE_SIZE / 2, y: y + TILE_SIZE / 2, radius: 54, seed });
+              }
+            } else if (theme === 'emerald') {
+              if (mod < 16) this.drawMossPatch(ctx, x, y, seed);
+              if (nearWallUp && (seed % 4 === 0)) this.drawVineEdge(ctx, x, y, seed);
+              if (mod >= 22 && mod < 28) {
+                const gx = x + 14 + (seed % (TILE_SIZE - 28));
+                const gy = y + 14 + ((seed >>> 5) % (TILE_SIZE - 28));
+                this.drawEmeraldRune(ctx, gx, gy, seed);
+                lightPockets.push({ x: gx, y: gy, radius: 42, seed });
+              }
+            }
+          } else {
+            if (theme === 'horror') {
+              if (mod < 14) this.drawWallChains(ctx, x, y, seed);
+              const isBorder = r === 0 || c === 0 || r === this.maze.rows - 1 || c === this.maze.cols - 1;
+              if (!isBorder && mod >= 84 && mod < 91) {
+                creepyEyeTiles.push({ x: x + TILE_SIZE / 2, y: y + TILE_SIZE / 2, seed });
+              }
+            } else if (theme === 'ice' && mod < 16) {
+              this.drawIceWallGlint(ctx, x, y, seed);
+            } else if (theme === 'magma' && mod < 16) {
+              this.drawLavaWallVein(ctx, x, y, seed);
+            } else if (theme === 'emerald' && mod < 18) {
+              this.drawMossWallOverhang(ctx, x, y, seed);
+            }
+          }
+        }
       }
     }
 
@@ -1823,13 +2542,37 @@ export class LabyrintheEngine {
       ctx.arc(b.x - b.radius * 0.3, b.y - b.radius * 0.32, b.radius * 0.28, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      if (b.goldRain) {
+        const gPulse = 0.5 + 0.5 * Math.sin(this.runTime * 8 + b.phase);
+        const halo = ctx.createRadialGradient(b.x, b.y, 2, b.x, b.y, b.radius + 10 + gPulse * 5);
+        halo.addColorStop(0, 'rgba(250, 204, 21, 0.55)');
+        halo.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius + 10 + gPulse * 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath();
+        ctx.arc(b.x - b.radius * 0.3, b.y - b.radius * 0.32, b.radius * 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fef08a';
+      } else {
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      }
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
       ctx.stroke();
 
-      if (b.type !== 'point') {
+      if (b.goldRain) {
+        ctx.fillStyle = '#713f12';
+        ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('★', b.x, b.y + 0.5);
+      } else if (b.type !== 'point') {
         ctx.fillStyle = '#0f172a';
         ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
         const glyph =
@@ -1886,13 +2629,14 @@ export class LabyrintheEngine {
                   ? '#f43f5e'
                   : '#fb923c';
 
-      if (isBoss) {
-        const aura = ctx.createRadialGradient(eCx, eCy, e.size * 0.2, eCx, eCy, e.size * 0.9);
-        aura.addColorStop(0, 'rgba(245, 158, 11, 0.38)');
-        aura.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      if (isBoss || this.activeEvent?.id === 'guardian_frenzy') {
+        const frenzy = this.activeEvent?.id === 'guardian_frenzy';
+        const aura = ctx.createRadialGradient(eCx, eCy, e.size * 0.2, eCx, eCy, e.size * 0.95);
+        aura.addColorStop(0, frenzy ? 'rgba(244, 63, 94, 0.45)' : 'rgba(245, 158, 11, 0.38)');
+        aura.addColorStop(1, frenzy ? 'rgba(244, 63, 94, 0)' : 'rgba(245, 158, 11, 0)');
         ctx.fillStyle = aura;
         ctx.beginPath();
-        ctx.arc(eCx, eCy, e.size * 0.9, 0, Math.PI * 2);
+        ctx.arc(eCx, eCy, e.size * 0.95, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -1965,6 +2709,56 @@ export class LabyrintheEngine {
       ctx.restore();
     }
 
+    // 6b. Awakened expressive companion bubble (only visible after fusing 5 blue bubbles!)
+    if (this.companion.active) {
+      const cx = this.companion.x;
+      const cy = this.companion.y;
+      const cp = 0.5 + 0.5 * Math.sin(this.runTime * 6.5);
+      const glowR = 22 + cp * 6 + this.companion.shootFlash * 10 + this.companion.birthFlash * 18;
+      const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, glowR);
+      glow.addColorStop(0, 'rgba(224, 242, 254, 0.95)');
+      glow.addColorStop(0.45, `${profile.accent}66`);
+      glow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Core orb
+      const coreR = 9 + this.companion.shootFlash * 2 + this.companion.birthFlash * 4;
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Orbiting golden energy ring
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(this.runTime * 2.2);
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, coreR + 4 + cp * 1.4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Tiny expressive glowing eyes glancing toward nearest enemy or corridor ahead
+      const exOff = this.companion.lookX * 2.2;
+      const eyOff = this.companion.lookY * 1.8;
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(cx - 2.6 + exOff, cy - 0.5 + eyOff, 1.5, 0, Math.PI * 2);
+      ctx.arc(cx + 2.6 + exOff, cy - 0.5 + eyOff, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = profile.accent;
+      ctx.beginPath();
+      ctx.arc(cx - 2.4 + exOff, cy - 0.8 + eyOff, 0.7, 0, Math.PI * 2);
+      ctx.arc(cx + 2.8 + exOff, cy - 0.8 + eyOff, 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // 7. Projectiles (in world coordinates — fixed vs Python camera bug!)
     for (const p of this.projectiles) {
       ctx.fillStyle = p.color;
@@ -2013,6 +2807,30 @@ export class LabyrintheEngine {
     }
     ctx.globalAlpha = 1;
 
+    // 9b. Creeping dark mist wall in Timed mode
+    if (this.gameMode === 'timed' && this.mistFrontX > 0) {
+      const worldH = this.maze.rows * TILE_SIZE;
+      const mistW = Math.min(this.mistFrontX, this.maze.cols * TILE_SIZE);
+      const mGrad = ctx.createLinearGradient(mistW - 110, 0, mistW + 18, 0);
+      mGrad.addColorStop(0, 'rgba(20, 4, 38, 0.94)');
+      mGrad.addColorStop(0.75, 'rgba(67, 16, 110, 0.78)');
+      mGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+      ctx.fillStyle = mGrad;
+      ctx.fillRect(0, 0, mistW + 18, worldH);
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(216, 180, 254, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let y = 0; y <= worldH; y += 22) {
+        const waveX = mistW + Math.sin(y * 0.045 + this.runTime * 4.2) * 8;
+        if (y === 0) ctx.moveTo(waveX, y);
+        else ctx.lineTo(waveX, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.restore();
 
     // 10. Cached radial torchlight darkness overlay (smooth 60 FPS)
@@ -2026,7 +2844,8 @@ export class LabyrintheEngine {
 
       lCtx.globalCompositeOperation = 'source-over';
       lCtx.clearRect(0, 0, lw, lh);
-      lCtx.fillStyle = `rgba(${biome.fogColor}, ${diff.darknessAlpha})`;
+      const darknessAlpha = this.gameMode === 'echo' ? 0.968 : diff.darknessAlpha;
+      lCtx.fillStyle = `rgba(${biome.fogColor}, ${darknessAlpha})`;
       lCtx.fillRect(0, 0, lw, lh);
 
       const flicker = Math.sin(this.runTime * 7.2) * 3.5 + Math.cos(this.runTime * 11.5) * 2;
@@ -2043,6 +2862,37 @@ export class LabyrintheEngine {
       lCtx.beginPath();
       lCtx.arc(pxScreen, pyScreen, rad, 0, Math.PI * 2);
       lCtx.fill();
+
+      // Awakened companion bubble casts its own bright scouting halo ahead through darkness
+      if (this.companion.active) {
+        const compScreenX = (this.companion.x - camX) * scaleX;
+        const compScreenY = (this.companion.y - camY) * scaleY;
+        const compRad = (96 + this.companion.birthFlash * 42) * scaleX;
+        const cGrad = lCtx.createRadialGradient(compScreenX, compScreenY, compRad * 0.14, compScreenX, compScreenY, compRad);
+        cGrad.addColorStop(0, 'rgba(0,0,0,0.96)');
+        cGrad.addColorStop(0.6, 'rgba(0,0,0,0.55)');
+        cGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        lCtx.fillStyle = cGrad;
+        lCtx.beginPath();
+        lCtx.arc(compScreenX, compScreenY, compRad, 0, Math.PI * 2);
+        lCtx.fill();
+      }
+
+      // Carve expanding sonar wave bands through the darkness overlay
+      for (const w of this.sonarWaves) {
+        const wx = (w.x - camX) * scaleX;
+        const wy = (w.y - camY) * scaleY;
+        const wr = w.radius * scaleX;
+        const alpha = Math.max(0, w.life / w.maxLife);
+        const bandWidth = (w.isMini ? 22 : 44) * scaleX;
+        lCtx.save();
+        lCtx.strokeStyle = `rgba(0,0,0,${(w.isMini ? 0.65 : 0.92) * alpha})`;
+        lCtx.lineWidth = bandWidth;
+        lCtx.beginPath();
+        lCtx.arc(wx, wy, wr, 0, Math.PI * 2);
+        lCtx.stroke();
+        lCtx.restore();
+      }
 
       // Key-fragment bubbles glint softly through the darkness fog (brighter when close!)
       for (const b of this.bubbles) {
@@ -2062,10 +2912,29 @@ export class LabyrintheEngine {
         lCtx.fill();
       }
 
+      // Soft atmospheric light pockets for themed props (skipped in Echo mode so sonar remains essential)
+      if (this.gameMode !== 'echo' && lightPockets.length > 0) {
+        for (const pck of lightPockets) {
+          const cflicker = Math.sin(this.runTime * 7.8 + pck.seed) * 4;
+          const cxScreen = (pck.x - camX) * scaleX;
+          const cyScreen = (pck.y - camY) * scaleY;
+          const cRad = (pck.radius + cflicker) * scaleX;
+          const cGrad = lCtx.createRadialGradient(cxScreen, cyScreen, cRad * 0.1, cxScreen, cyScreen, cRad);
+          cGrad.addColorStop(0, 'rgba(0,0,0,0.82)');
+          cGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          lCtx.fillStyle = cGrad;
+          lCtx.beginPath();
+          lCtx.arc(cxScreen, cyScreen, cRad, 0, Math.PI * 2);
+          lCtx.fill();
+        }
+      }
+
       // Exit portal glows through the fog too
       const exScreen = (ex.x + ex.w / 2 - camX) * scaleX;
       const eyScreen = (ex.y + ex.h / 2 - camY) * scaleY;
-      const exitRad = (portalUnlocked ? 125 : 80) * scaleX;
+      const exitRad = (this.gameMode === 'echo'
+        ? (portalUnlocked ? 115 : 64)
+        : (portalUnlocked ? 125 : 80)) * scaleX;
       const eGrad = lCtx.createRadialGradient(exScreen, eyScreen, exitRad * 0.15, exScreen, eyScreen, exitRad);
       eGrad.addColorStop(0, 'rgba(0,0,0,0.95)');
       eGrad.addColorStop(1, 'rgba(0,0,0,0)');
@@ -2076,6 +2945,144 @@ export class LabyrintheEngine {
 
       ctx.drawImage(this.lightCanvas, 0, 0, this.viewW, this.viewH);
 
+      // Eerie blinking crimson eyes only in Crypte Maudite theme
+      if (theme === 'horror') {
+        for (const eye of creepyEyeTiles) {
+          this.drawCreepyEyes(ctx, eye.x - camX, eye.y - camY, eye.seed);
+        }
+      }
+
+      // Theme-matched ambient floating particles (Classic stays clean as originally built)
+      if (theme !== 'classic') {
+        ctx.save();
+        for (let i = 0; i < 24; i++) {
+          const s = (i * 2654435761) >>> 0;
+          if (theme === 'ice') {
+            const speedX = 10 + (s % 12);
+            const speedY = 18 + ((s >>> 4) % 16);
+            const px = ((s % this.viewW) + this.runTime * speedX + Math.sin(this.runTime * 1.2 + i) * 20) % this.viewW;
+            const py = (((s >>> 8) % this.viewH) + this.runTime * speedY) % this.viewH;
+            const a = 0.35 + 0.25 * Math.sin(this.runTime * 2.5 + i);
+            ctx.fillStyle = `rgba(224, 242, 254, ${a})`;
+            ctx.beginPath();
+            ctx.arc(px, py, 1.5 + (i % 2) * 0.7, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (theme === 'magma') {
+            const speedX = -6 + (s % 14);
+            const speedY = -22 - ((s >>> 4) % 18);
+            const px = ((s % this.viewW) + this.runTime * speedX + Math.sin(this.runTime * 1.6 + i) * 14 + this.viewW * 10) % this.viewW;
+            const py = (((s >>> 8) % this.viewH) + this.runTime * speedY + this.viewH * 100) % this.viewH;
+            const a = 0.42 + 0.3 * Math.sin(this.runTime * 4.2 + i);
+            ctx.fillStyle = i % 3 === 0 ? `rgba(253, 224, 71, ${a})` : `rgba(249, 115, 22, ${a})`;
+            ctx.beginPath();
+            ctx.arc(px, py, 1.4 + (i % 2) * 0.8, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (theme === 'emerald') {
+            const speedX = 8 + (s % 10);
+            const speedY = Math.sin(this.runTime * 0.8 + i * 2) * 12;
+            const px = ((s % this.viewW) + this.runTime * speedX) % this.viewW;
+            const py = (((s >>> 8) % this.viewH) + speedY + this.viewH * 10) % this.viewH;
+            const a = 0.28 + 0.38 * Math.max(0, Math.sin(this.runTime * 2.2 + i * 1.5));
+            ctx.fillStyle = i % 3 === 0 ? `rgba(254, 240, 138, ${a})` : `rgba(110, 231, 183, ${a})`;
+            ctx.beginPath();
+            ctx.arc(px, py, 2.0, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // horror: ash & embers
+            const speedX = 7 + (s % 12);
+            const speedY = -6 - ((s >>> 4) % 10);
+            const px = ((s % this.viewW) + this.runTime * speedX + Math.sin(this.runTime * 0.9 + i) * 18) % this.viewW;
+            const py = (((s >>> 8) % this.viewH) + this.runTime * speedY + this.viewH * 100) % this.viewH;
+            const isEmber = i % 6 === 0;
+            const a = 0.22 + 0.18 * Math.sin(this.runTime * 2.1 + i * 1.7);
+            ctx.fillStyle = isEmber ? `rgba(249, 115, 22, ${a + 0.14})` : `rgba(203, 213, 225, ${a})`;
+            ctx.beginPath();
+            ctx.arc(px, py, isEmber ? 1.8 : 1.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Subtle atmospheric edge framing matching selected theme
+      if (theme !== 'classic') {
+        const vig = ctx.createRadialGradient(
+          this.viewW / 2,
+          this.viewH / 2,
+          Math.min(this.viewW, this.viewH) * 0.34,
+          this.viewW / 2,
+          this.viewH / 2,
+          Math.max(this.viewW, this.viewH) * 0.78,
+        );
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(
+          1,
+          theme === 'horror'
+            ? 'rgba(18,6,14,0.24)'
+            : theme === 'ice'
+              ? 'rgba(8,36,68,0.2)'
+              : theme === 'magma'
+                ? 'rgba(42,10,4,0.22)'
+                : 'rgba(6,36,24,0.2)',
+        );
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, this.viewW, this.viewH);
+      }
+
+      // Luminous sonar wave rims & fading echo pings above the darkness layer
+      if (this.sonarWaves.length > 0 || this.echoPings.length > 0) {
+        ctx.save();
+        for (const w of this.sonarWaves) {
+          const sx = w.x - camX;
+          const sy = w.y - camY;
+          const a = Math.max(0, w.life / w.maxLife);
+          ctx.globalAlpha = (w.isMini ? 0.5 : 0.85) * a;
+          ctx.strokeStyle = w.color;
+          ctx.lineWidth = w.isMini ? 2 : 3.2;
+          ctx.beginPath();
+          ctx.arc(sx, sy, w.radius, 0, Math.PI * 2);
+          ctx.stroke();
+          if (!w.isMini && w.radius > 24) {
+            ctx.globalAlpha = 0.28 * a;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(sx, sy, w.radius - 16, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        for (const ping of this.echoPings) {
+          const sx = ping.x - camX;
+          const sy = ping.y - camY;
+          const a = Math.max(0, ping.life / ping.maxLife);
+          const pulse = 0.65 + 0.35 * Math.sin(this.runTime * 12);
+          ctx.globalAlpha = a * pulse;
+          ctx.strokeStyle = ping.color;
+          ctx.fillStyle = ping.color;
+          if (ping.kind === 'enemy') {
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy - 9);
+            ctx.lineTo(sx + 9, sy);
+            ctx.lineTo(sx, sy + 9);
+            ctx.lineTo(sx - 9, sy);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.globalAlpha = a * 0.45;
+            ctx.fill();
+          } else {
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 10 + (1 - a) * 14, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
       // Brief golden radial flash when the full key is forged!
       if (this.keyPulseFlash > 0) {
         ctx.save();
@@ -2084,8 +3091,22 @@ export class LabyrintheEngine {
         ctx.restore();
       }
 
+      // Golden rain sparkle particles across screen during Golden Rain event
+      if (this.activeEvent?.id === 'golden_rain') {
+        ctx.save();
+        for (let i = 0; i < 22; i++) {
+          const sx = ((i * 97 + this.runTime * 42) % (this.viewW + 40)) - 20;
+          const sy = ((i * 151 + this.runTime * (150 + (i % 5) * 28)) % (this.viewH + 30)) - 15;
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(250, 204, 21, 0.55)' : 'rgba(254, 249, 195, 0.45)';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2.2 + (i % 2), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       // Subtle compass pointer toward exit (green when unlocked) or nearest key fragment (gold when locked)
-      if (this.screen === 'PLAYING') {
+      if (this.screen === 'PLAYING' && this.gameMode !== 'arena') {
         let targetX: number | null = null;
         let targetY: number | null = null;
         let pointerColor = '#10b981';
@@ -2238,10 +3259,21 @@ export class LabyrintheEngine {
       }
     }
 
-    // Show exit beacon even before full exploration
-    for (const et of this.maze.exitTiles) {
-      ctx.fillStyle = portalUnlocked ? '#10b981' : '#f59e0b';
-      ctx.fillRect(x0 + et.col * cellPx - 1, y0 + et.row * cellPx - 1, cellPx + 2, cellPx + 2);
+    // Show rising mist wall on mini-map in Timed mode
+    if (this.gameMode === 'timed' && this.mistFrontX > 0) {
+      const mRatio = Math.max(0, Math.min(1, this.mistFrontX / (this.maze.cols * TILE_SIZE)));
+      ctx.fillStyle = 'rgba(147, 51, 234, 0.45)';
+      ctx.fillRect(x0, y0, mw * mRatio, mh);
+      ctx.fillStyle = '#d8b4fe';
+      ctx.fillRect(x0 + mw * mRatio - 1, y0, 2, mh);
+    }
+
+    // Show exit beacon even before full exploration (hidden in pure Arena mode)
+    if (this.gameMode !== 'arena') {
+      for (const et of this.maze.exitTiles) {
+        ctx.fillStyle = portalUnlocked ? '#10b981' : '#f59e0b';
+        ctx.fillRect(x0 + et.col * cellPx - 1, y0 + et.row * cellPx - 1, cellPx + 2, cellPx + 2);
+      }
     }
 
     // Enemies within vision
@@ -2391,6 +3423,28 @@ export class LabyrintheEngine {
       elapsedSeconds: this.elapsedSeconds,
       character: this.characterId,
       difficulty: this.difficultyId,
+      gameMode: this.gameMode,
+      theme: this.themeId,
+      sonarReady: this.sonarCooldown <= 0,
+      sonarProgress: Math.max(0, Math.min(1, 1 - this.sonarCooldown / this.sonarMaxCooldown)),
+      sonarRemaining: this.sonarCooldown,
+      mistProgress: this.gameMode === 'timed'
+        ? Math.max(0, Math.min(1, this.mistFrontX / (this.maze.cols * TILE_SIZE)))
+        : 0,
+      mistTimeLeft: this.gameMode === 'timed'
+        ? Math.max(0, Math.ceil((this.maze.cols * TILE_SIZE - this.mistFrontX) / this.getMistSpeed()))
+        : 0,
+      inMist: this.gameMode === 'timed' && this.player.x + this.player.size / 2 < this.mistFrontX,
+      arenaWave: this.arenaWave,
+      arenaWaveBanner: this.arenaWaveBanner,
+      activeEvent: this.activeEvent ? { ...this.activeEvent } : null,
+      companionActive: this.companion.active,
+      companionCharges: this.companion.charges,
+      companionChargesNeeded: this.companion.chargesNeeded,
+      trackIndex: this.audio.getTrackInfo().index,
+      trackName: this.audio.getTrackInfo().name,
+      trackCount: this.audio.getTrackInfo().count,
+      playlistAuto: this.audio.getTrackInfo().auto,
       effects,
       fireReadyRatio: Math.max(0, Math.min(1, 1 - this.player.fireCooldown / profile.fireCooldown)),
       shieldReady: this.player.shieldActive,
@@ -2409,6 +3463,401 @@ export class LabyrintheEngine {
       minimapVisible: this.minimapVisible,
       levelBonus: this.levelBonus,
     });
+  }
+
+  private tileHash(r: number, c: number): number {
+    let h = Math.imul(r ^ 0x9e3779b9, 73856093) ^ Math.imul(c ^ 0x85ebca6b, 19349663);
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    return (h ^ (h >>> 13)) >>> 0;
+  }
+
+  private drawFloorStainAndCracks(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+    const cx = x + 12 + (seed % (TILE_SIZE - 24));
+    const cy = y + 12 + ((seed >>> 5) % (TILE_SIZE - 24));
+    const rx = 7 + ((seed >>> 9) % 8);
+    const ry = 5 + ((seed >>> 12) % 6);
+    const isBlood = (seed & 1) === 0;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(((seed >>> 3) % 360) * (Math.PI / 180));
+    ctx.fillStyle = isBlood ? 'rgba(112, 18, 22, 0.44)' : 'rgba(22, 26, 30, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(rx * 0.72, -ry * 0.35, rx * 0.34, ry * 0.28, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    // Hairline stone crack
+    ctx.strokeStyle = 'rgba(10, 12, 16, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-rx * 1.1, -ry * 0.4);
+    ctx.lineTo(-2, 1);
+    ctx.lineTo(rx * 0.95, ry * 0.65);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawClawMarks(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+    const cx = x + TILE_SIZE * 0.5;
+    const cy = y + TILE_SIZE * 0.5;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((((seed >>> 2) % 140) - 70) * (Math.PI / 180));
+    for (let i = -1; i <= 1; i++) {
+      const oy = i * 4.5;
+      ctx.strokeStyle = 'rgba(15, 8, 10, 0.68)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-11, oy - 1);
+      ctx.quadraticCurveTo(0, oy + 2.2, 11, oy - 0.5);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(128, 30, 30, 0.32)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-10, oy);
+      ctx.quadraticCurveTo(0, oy + 2.9, 10, oy + 0.2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawCobweb(ctx: CanvasRenderingContext2D, x: number, y: number, corner: 'tl' | 'tr' | 'bl' | 'br') {
+    const sx = corner === 'tr' || corner === 'br' ? -1 : 1;
+    const sy = corner === 'bl' || corner === 'br' ? -1 : 1;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(sx, sy);
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.36)';
+    ctx.lineWidth = 0.9;
+    const r = 18;
+    // Radial strands
+    for (const ang of [0.12, 0.48, 0.84, 1.18, 1.46]) {
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+      ctx.stroke();
+    }
+    // Concentric sagging arcs
+    for (const rad of [6, 11, 16]) {
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, 0.08, 1.49);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawSkullProp(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+    const px = x + 13 + (seed % (TILE_SIZE - 26));
+    const py = y + 13 + ((seed >>> 6) % (TILE_SIZE - 26));
+    const rot = (((seed >>> 9) % 70) - 35) * (Math.PI / 180);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(rot);
+    // Tiny shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(1, 2.5, 6.2, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Crossed femur bone behind skull
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-7, 5);
+    ctx.lineTo(8, -2);
+    ctx.stroke();
+    // Cranium
+    ctx.fillStyle = '#d6d3d1';
+    ctx.beginPath();
+    ctx.arc(0, -1, 4.8, 0, Math.PI * 2);
+    ctx.fill();
+    // Jaw
+    ctx.fillStyle = '#b8b2aa';
+    ctx.fillRect(-2.6, 2.2, 5.2, 2.4);
+    // Hollow dark eye sockets & nose
+    ctx.fillStyle = '#18181b';
+    ctx.beginPath();
+    ctx.arc(-1.7, -0.6, 1.25, 0, Math.PI * 2);
+    ctx.arc(1.7, -0.6, 1.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 1.3, 0.65, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawHorrorCandle(ctx: CanvasRenderingContext2D, cx: number, cy: number, seed: number) {
+    const flick = Math.sin(this.runTime * 11.5 + seed) * 0.8 + Math.cos(this.runTime * 17 + seed * 0.7) * 0.45;
+    ctx.save();
+    // Soft warm glow on the floor
+    const glow = ctx.createRadialGradient(cx, cy - 2, 1, cx, cy - 2, 22 + flick * 2);
+    glow.addColorStop(0, 'rgba(251, 146, 60, 0.48)');
+    glow.addColorStop(0.55, 'rgba(234, 88, 12, 0.16)');
+    glow.addColorStop(1, 'rgba(234, 88, 12, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 2, 22 + flick * 2, 0, Math.PI * 2);
+    ctx.fill();
+    // Wax puddle
+    ctx.fillStyle = 'rgba(231, 229, 228, 0.6)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 3, 4.5, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Stub body
+    ctx.fillStyle = '#e7e5e4';
+    ctx.fillRect(cx - 2.3, cy - 2.5, 4.6, 5.5);
+    // Flame
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.ellipse(cx + flick * 0.3, cy - 5.5, 2.1, 3.6, flick * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(cx + flick * 0.2, cy - 4.7, 1.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawWallChains(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+    const lx = x + 10 + (seed % (TILE_SIZE - 20));
+    const len = 18 + ((seed >>> 4) % 18);
+    const sway = Math.sin(this.runTime * 1.4 + seed) * 1.5;
+    ctx.save();
+    // Dark vertical rust/blood drip streak behind chain
+    ctx.fillStyle = 'rgba(72, 18, 18, 0.45)';
+    ctx.fillRect(lx - 1.5, y, 3, len + 5);
+    // Rusted hanging chain links
+    ctx.strokeStyle = 'rgba(120, 113, 108, 0.72)';
+    ctx.lineWidth = 1.4;
+    for (let dy = 3; dy < len; dy += 5) {
+      const t = dy / len;
+      ctx.beginPath();
+      ctx.ellipse(lx + sway * t, y + dy, 1.9, 2.8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawCreepyEyes(ctx: CanvasRenderingContext2D, sx: number, sy: number, seed: number) {
+    if (sx < -20 || sx > this.viewW + 20 || sy < -20 || sy > this.viewH + 20) return;
+    // Slow ominous cycle: mostly dark, occasionally opens and blinks twice
+    const cycle = (this.runTime * 0.42 + (seed % 100) * 0.13) % 6.0;
+    if (cycle > 2.35) return;
+    let open = Math.sin((cycle / 2.35) * Math.PI);
+    // Quick unsettling blink near the middle
+    if (cycle > 1.05 && cycle < 1.24) open *= 0.15;
+    if (open < 0.08) return;
+
+    const jitterX = Math.sin(this.runTime * 1.8 + seed) * 1.2;
+    ctx.save();
+    ctx.globalAlpha = Math.min(0.88, open * 0.92);
+    // Faint crimson glare
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.25)';
+    ctx.beginPath();
+    ctx.arc(sx + jitterX, sy, 10, 0, Math.PI * 2);
+    ctx.fill();
+    // Slit eyes
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.ellipse(sx - 4.2 + jitterX, sy, 2.6, Math.max(0.6, 1.9 * open), 0.12, 0, Math.PI * 2);
+    ctx.ellipse(sx + 4.2 + jitterX, sy, 2.6, Math.max(0.6, 1.9 * open), -0.12, 0, Math.PI * 2);
+    ctx.fill();
+    // Glowing white-yellow pinpoint pupils
+    ctx.fillStyle = '#fecaca';
+    ctx.beginPath();
+    ctx.arc(sx - 4.2 + jitterX, sy, 0.75 * open, 0, Math.PI * 2);
+    ctx.arc(sx + 4.2 + jitterX, sy, 0.75 * open, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawIcePatch(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+    const cx = x + 14 + (seed % (TILE_SIZE - 28));
+    const cy = y + 14 + ((seed >>> 5) % (TILE_SIZE - 28));
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(((seed >>> 3) % 180) * (Math.PI / 180));
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 10, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-7, -2);
+    ctx.lineTo(1, 0);
+    ctx.lineTo(8, 3);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawFrostCorner(ctx: CanvasRenderingContext2D, x: number, y: number, corner: 'tl' | 'tr' | 'bl' | 'br') {
+    const sx = corner === 'tr' || corner === 'br' ? -1 : 1;
+    const sy = corner === 'bl' || corner === 'br' ? -1 : 1;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(sx, sy);
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.36)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(15, 0);
+    ctx.lineTo(7, 7);
+    ctx.lineTo(0, 15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawIceCrystal(ctx: CanvasRenderingContext2D, cx: number, cy: number, seed: number) {
+    const pulse = 0.5 + 0.5 * Math.sin(this.runTime * 3.2 + seed);
+    ctx.save();
+    ctx.translate(cx, cy);
+    const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 18);
+    g.addColorStop(0, `rgba(125, 211, 252, ${0.42 + pulse * 0.2})`);
+    g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#bae6fd';
+    ctx.beginPath();
+    ctx.moveTo(0, -7);
+    ctx.lineTo(4.2, -1);
+    ctx.lineTo(2.4, 5);
+    ctx.lineTo(-2.4, 5);
+    ctx.lineTo(-4.2, -1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#f0f9ff';
+    ctx.beginPath();
+    ctx.moveTo(0, -7);
+    ctx.lineTo(1.5, -1);
+    ctx.lineTo(0, 4);
+    ctx.lineTo(-1.8, -1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawIceWallGlint(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.45)';
+    ctx.lineWidth = 1.4;
+    const ox = x + 6 + (seed % 20);
+    const oy = y + 6 + ((seed >>> 4) % 16);
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(ox + 14, oy + 12);
+    ctx.moveTo(ox + 4, oy - 2);
+    ctx.lineTo(ox + 10, oy + 4);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawLavaCrack(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+    const pulse = 0.65 + 0.35 * Math.sin(this.runTime * 3.8 + seed);
+    const cx = x + TILE_SIZE * 0.5;
+    const cy = y + TILE_SIZE * 0.5;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(((seed >>> 3) % 180) * (Math.PI / 180));
+    const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 18);
+    g.addColorStop(0, `rgba(249, 115, 22, ${0.38 * pulse})`);
+    g.addColorStop(1, 'rgba(234, 88, 12, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(251, 146, 60, ${0.78 * pulse})`;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-13, -3);
+    ctx.lineTo(-4, 2);
+    ctx.lineTo(5, -2);
+    ctx.lineTo(13, 4);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(254, 240, 138, ${0.85 * pulse})`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawLavaWallVein(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+    const pulse = 0.6 + 0.4 * Math.sin(this.runTime * 3.2 + seed);
+    ctx.save();
+    ctx.strokeStyle = `rgba(249, 115, 22, ${0.55 * pulse})`;
+    ctx.lineWidth = 1.6;
+    const lx = x + 8 + (seed % 26);
+    ctx.beginPath();
+    ctx.moveTo(lx, y + 3);
+    ctx.lineTo(lx + 4, y + 18);
+    ctx.lineTo(lx - 3, y + 33);
+    ctx.lineTo(lx + 2, y + TILE_SIZE - 4);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawMossPatch(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+    const cx = x + 12 + (seed % (TILE_SIZE - 24));
+    const cy = y + 12 + ((seed >>> 5) % (TILE_SIZE - 24));
+    ctx.save();
+    ctx.fillStyle = 'rgba(22, 163, 74, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 9, 6, ((seed >>> 3) % 6) * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(74, 222, 128, 0.25)';
+    ctx.beginPath();
+    ctx.arc(cx - 3, cy - 1, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawVineEdge(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+    const ox = x + 6 + (seed % (TILE_SIZE - 14));
+    ctx.save();
+    ctx.strokeStyle = 'rgba(34, 197, 94, 0.62)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(ox, y);
+    ctx.quadraticCurveTo(ox + 5, y + 8, ox - 2, y + 14);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(74, 222, 128, 0.65)';
+    ctx.beginPath();
+    ctx.ellipse(ox + 3, y + 6, 2.5, 1.4, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawEmeraldRune(ctx: CanvasRenderingContext2D, cx: number, cy: number, seed: number) {
+    const pulse = 0.5 + 0.5 * Math.sin(this.runTime * 2.8 + seed);
+    ctx.save();
+    const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, 16);
+    g.addColorStop(0, `rgba(52, 211, 153, ${0.4 + pulse * 0.22})`);
+    g.addColorStop(1, 'rgba(16, 185, 129, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(110, 231, 183, ${0.55 + pulse * 0.35})`;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawMossWallOverhang(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(22, 163, 74, 0.48)';
+    for (let i = 0; i < 3; i++) {
+      const lx = x + 6 + i * 14 + ((seed >>> i) % 5);
+      const r = 5 + ((seed >>> (i * 3)) % 4);
+      ctx.beginPath();
+      ctx.ellipse(lx, y + 4, r, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 }
 

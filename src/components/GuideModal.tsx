@@ -34,6 +34,7 @@ const CONTROLS: { action: string; keyboard: string; other: string }[] = [
   { action: 'Tirer une bulle', keyboard: 'Espace', other: 'Clic gauche / Bouton viseur' },
   { action: 'Poser une bulle-piège', keyboard: 'E', other: 'Bouton piège violet' },
   { action: 'Pouvoir actif du héros', keyboard: 'F ou Shift', other: 'Bouton éclair' },
+  { action: 'Onde sonar (mode Écho)', keyboard: 'V', other: 'Bouton radar cyan (mobile)' },
   { action: 'Afficher / masquer la carte', keyboard: 'M', other: 'Icône carte (haut droite)' },
   { action: 'Pause / Reprendre', keyboard: 'P ou Échap', other: 'Icône pause (haut droite)' },
   { action: 'Recommencer (fin de partie)', keyboard: 'R', other: 'Bouton Rejouer' },
@@ -123,6 +124,28 @@ export function GuideModal({ onClose, onStartTutorial }: GuideModalProps) {
                     De petites clés dorées montrent la <strong>position</strong> des fragments sans révéler le chemin — et se mettent à <strong>clignoter vite</strong> quand tu approches !
                   </p>
                 </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-xl bg-cyan-950/35 ring-1 ring-cyan-500/35 p-4 space-y-1">
+                  <div className="font-semibold text-cyan-300">Bulle alliée (fusion de 5 bulles bleues)</div>
+                  <p className="text-xs text-slate-300">
+                    Ramasse <strong>5 bulles bleues</strong> pour les fusionner et éveiller ta bulle lumineuse ! Elle éclaire les couloirs <em>devant toi</em>, tire sur les ennemis proches et peut se <strong>sacrifier</strong> pour absorber un coup d’urgence quand ton bouclier est cassé.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-purple-950/35 ring-1 ring-purple-500/35 p-4 space-y-1">
+                  <div className="font-semibold text-purple-300">Contre-la-montre (+30 %) & Arène · Survie</div>
+                  <p className="text-xs text-slate-300">
+                    En <em>Contre-la-montre</em>, une <strong>brume sombre</strong> avance depuis l’entrée : atteins la sortie avant d’être englouti ! En <em>Arène / Survie</em>, le labyrinthe est plus ouvert avec des vagues croissantes et des bulles qui réapparaissent.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-amber-950/30 ring-1 ring-amber-500/30 p-4 space-y-1">
+                <div className="font-semibold text-amber-300">Événements aléatoires (10 s)</div>
+                <p className="text-xs text-slate-300">
+                  En plein niveau : <strong>Pluie de bulles dorées</strong> (+40 pts chacune), <strong>Extinction partielle des torches</strong> ou <strong>Frénésie des gardiens</strong> (ennemis plus rapides, points d’élimination <strong>×2</strong>) !
+                </p>
               </div>
 
               <div className="space-y-2">
