@@ -1,4 +1,4 @@
-import { Heart, Pause, Play, RotateCcw, Shield, Volume2, VolumeX, Crosshair, Disc } from 'lucide-react';
+import { Heart, Map as MapIcon, Pause, Play, RotateCcw, Shield, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
 import { CHARACTER_BY_ID, DIFFICULTY_BY_ID } from '../game/config';
 import type { HudSnapshot } from '../game/types';
 
@@ -6,6 +6,7 @@ interface GameHudProps {
   hud: HudSnapshot;
   onTogglePause: () => void;
   onToggleMute: () => void;
+  onToggleMinimap: () => void;
   onVolumeChange: (v: number) => void;
   onRestart: () => void;
   onNextLevel: () => void;
@@ -13,6 +14,7 @@ interface GameHudProps {
   onTouchDir: (dx: number, dy: number) => void;
   onTouchShoot: () => void;
   onTouchTrap: () => void;
+  onTouchAbility: () => void;
 }
 
 function formatTime(totalSeconds: number): string {
@@ -26,6 +28,7 @@ export function GameHud({
   hud,
   onTogglePause,
   onToggleMute,
+  onToggleMinimap,
   onVolumeChange,
   onRestart,
   onNextLevel,
@@ -33,6 +36,7 @@ export function GameHud({
   onTouchDir,
   onTouchShoot,
   onTouchTrap,
+  onTouchAbility,
 }: GameHudProps) {
   const profile = CHARACTER_BY_ID[hud.character];
   const diff = DIFFICULTY_BY_ID[hud.difficulty];
@@ -74,22 +78,29 @@ export function GameHud({
             <span aria-hidden="true" className="text-slate-600">·</span>
             <span className={hud.portalUnlocked ? 'text-emerald-400 font-semibold' : 'text-sky-300 font-medium'}>
               Bulles {hud.bubblesCollected}/{hud.bubblesQuota}
-              {hud.portalUnlocked ? ' · Sortie ouverte' : ''}
+              {hud.portalUnlocked ? ' · Sortie' : ''}
             </span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className="inline-flex items-center gap-1 text-sky-300">
-              <Shield className={`w-3.5 h-3.5 ${hud.shieldReady ? 'text-sky-300' : 'text-slate-500'}`} />
-              {hud.shieldReady ? 'Prêt' : `${Math.round(hud.shieldProgress * 100)}%`}
-            </span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className="text-fuchsia-300">
-              Pièges {hud.trapCharges}/{hud.maxTrapCharges}
-            </span>
+            <div className="hidden lg:flex items-center gap-3">
+              <span aria-hidden="true" className="text-slate-600">·</span>
+              <span className="inline-flex items-center gap-1 text-sky-300">
+                <Shield className={`w-3.5 h-3.5 ${hud.shieldReady ? 'text-sky-300' : 'text-slate-500'}`} />
+                {hud.shieldReady ? 'Prêt' : `${Math.round(hud.shieldProgress * 100)}%`}
+              </span>
+              <span aria-hidden="true" className="text-slate-600">·</span>
+              <span className="text-fuchsia-300">
+                Pièges {hud.trapCharges}/{hud.maxTrapCharges}
+              </span>
+              <span aria-hidden="true" className="text-slate-600">·</span>
+              <span className={`inline-flex items-center gap-1 ${hud.abilityReady ? 'text-amber-300 font-medium' : 'text-slate-400'}`}>
+                <Zap className="w-3.5 h-3.5" />
+                {hud.abilityReady ? `${hud.abilityName} (F)` : `${hud.abilityRemaining.toFixed(1)}s`}
+              </span>
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-          <div className="text-right tabular-nums">
+        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+          <div className="text-right tabular-nums whitespace-nowrap">
             <div className="text-sm sm:text-base font-semibold text-white leading-tight">
               {hud.score} pts
             </div>
@@ -98,7 +109,21 @@ export function GameHud({
             </div>
           </div>
 
-          <div className="pointer-events-auto flex items-center gap-1">
+          <div className="pointer-events-auto flex items-center gap-0.5 sm:gap-1">
+            <button
+              type="button"
+              onClick={onToggleMinimap}
+              aria-label={hud.minimapVisible ? 'Masquer la carte (M)' : 'Afficher la carte (M)'}
+              aria-pressed={hud.minimapVisible}
+              title={hud.minimapVisible ? 'Masquer la carte (M)' : 'Afficher la carte (M)'}
+              className={`inline-flex items-center justify-center w-9 h-9 rounded-lg transition-colors cursor-pointer ${
+                hud.minimapVisible
+                  ? 'text-amber-300 hover:bg-slate-800/80'
+                  : 'text-slate-500 hover:text-slate-200 hover:bg-slate-800/80'
+              }`}
+            >
+              <MapIcon className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={onToggleMute}
@@ -119,21 +144,31 @@ export function GameHud({
         </div>
       </div>
 
-      {/* Compact mobile objective line */}
-      <div className="pointer-events-none md:hidden absolute top-14 left-4 z-10 text-xs text-slate-300 tabular-nums">
-        <span>Niv. {hud.level}</span>
-        <span aria-hidden="true" className="mx-1.5 text-slate-600">·</span>
-        <span className={hud.portalUnlocked ? 'text-emerald-400 font-semibold' : 'text-sky-300'}>
+      {/* Compact mobile & tablet secondary status line */}
+      <div className="pointer-events-none lg:hidden absolute top-13 left-4 right-4 z-10 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs text-slate-300 tabular-nums">
+        <span className="md:hidden">Niv. {hud.level}</span>
+        <span aria-hidden="true" className="md:hidden text-slate-600">·</span>
+        <span className={`md:hidden ${hud.portalUnlocked ? 'text-emerald-400 font-semibold' : 'text-sky-300'}`}>
           Bulles {hud.bubblesCollected}/{hud.bubblesQuota}
-          {hud.portalUnlocked ? ' · Sortie ouverte' : ''}
+          {hud.portalUnlocked ? ' · Sortie' : ''}
         </span>
-        <span aria-hidden="true" className="mx-1.5 text-slate-600">·</span>
+        <span aria-hidden="true" className="md:hidden text-slate-600">·</span>
+        <span className="inline-flex items-center gap-1 text-sky-300">
+          <Shield className={`w-3 h-3 ${hud.shieldReady ? 'text-sky-300' : 'text-slate-500'}`} />
+          {hud.shieldReady ? 'Prêt' : `${Math.round(hud.shieldProgress * 100)}%`}
+        </span>
+        <span aria-hidden="true" className="text-slate-600">·</span>
         <span className="text-fuchsia-300">Pièges {hud.trapCharges}</span>
+        <span aria-hidden="true" className="text-slate-600">·</span>
+        <span className={`inline-flex items-center gap-1 ${hud.abilityReady ? 'text-amber-300 font-medium' : 'text-slate-400'}`}>
+          <Zap className="w-3 h-3" />
+          {hud.abilityReady ? 'Prêt' : `${hud.abilityRemaining.toFixed(1)}s`}
+        </span>
       </div>
 
       {/* Portal Guardian boss health bar */}
       {hud.bossAlive && hud.screen === 'PLAYING' && (
-        <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-10 w-56 sm:w-72 space-y-1">
+        <div className="pointer-events-none absolute top-21 lg:top-16 left-1/2 -translate-x-1/2 z-10 w-52 sm:w-72 space-y-1">
           <div className="flex items-center justify-between text-[11px] font-semibold text-amber-300 tabular-nums">
             <span>Gardien du portail</span>
             <span>{hud.bossHp}/{hud.bossMaxHp}</span>
@@ -147,9 +182,9 @@ export function GameHud({
         </div>
       )}
 
-      {/* Active bubble effects bar */}
+      {/* Active bubble effects bar (lifted above mobile D-pad on narrow screens) */}
       {hud.effects.length > 0 && hud.screen === 'PLAYING' && (
-        <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex flex-col gap-2 min-w-[160px]">
+        <div className="pointer-events-none absolute bottom-44 sm:bottom-4 left-4 z-10 flex flex-col gap-2 min-w-[160px]">
           {hud.effects.map((eff) => (
             <div key={eff.id} className="space-y-1">
               <div className="flex items-center justify-between text-xs font-medium text-slate-200 tabular-nums">
@@ -181,7 +216,20 @@ export function GameHud({
             <TouchBtn label="↓" onPress={() => onTouchDir(0, 1)} onRelease={() => onTouchDir(0, 0)} />
             <TouchBtn label="→" onPress={() => onTouchDir(1, 0)} onRelease={() => onTouchDir(0, 0)} />
           </div>
-          <div className="pointer-events-auto flex items-center gap-2.5">
+          <div className="pointer-events-auto flex items-center gap-2">
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                onTouchAbility();
+              }}
+              aria-label={`Pouvoir ${hud.abilityName}`}
+              className={`inline-flex items-center justify-center w-12 h-12 rounded-full font-semibold shadow-lg active:scale-95 transition-transform ${
+                hud.abilityReady ? 'bg-sky-400/95 text-slate-950' : 'bg-slate-700/80 text-slate-300'
+              }`}
+            >
+              <Zap className="w-5 h-5" />
+            </button>
             <button
               type="button"
               onPointerDown={(e) => {

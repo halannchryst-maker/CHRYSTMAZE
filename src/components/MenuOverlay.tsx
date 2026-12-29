@@ -136,6 +136,9 @@ export function MenuOverlay({
                 <span>{activeProfile.role}</span>
               </div>
               <p className="text-sm text-slate-300">{activeProfile.bonusLabel}</p>
+              <p className="text-xs text-amber-300">
+                Pouvoir actif (F / Shift) : {activeProfile.abilityName} — {activeProfile.abilityDesc} ({activeProfile.abilityCooldown}s)
+              </p>
               <div className="flex items-center justify-center sm:justify-start gap-4 pt-1 text-xs text-slate-400 tabular-nums">
                 <span>PV : {activeProfile.maxHp}</span>
                 <span aria-hidden="true">·</span>
@@ -195,12 +198,15 @@ export function MenuOverlay({
       </div>
 
       <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 text-center gap-7">
-        <div className="space-y-3 max-w-2xl">
+        <div className="space-y-2.5 max-w-3xl">
           <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-wide text-white text-balance animate-float-slow drop-shadow-[0_4px_24px_rgba(0,0,0,0.8)]">
-            Labyrinthe des Bulles de Chryst
+            ChrystMaze
           </h1>
-          <p className="text-sm sm:text-base text-slate-300 max-w-lg mx-auto leading-relaxed">
-            Collecte les bulles pour ouvrir le portail de sortie, repousse les gardiens avec tes tirs et traverse les salles à la lueur de ta torche.
+          <p className="font-display text-base sm:text-lg tracking-wider text-amber-300/95">
+            Find the Way. Escape the Maze
+          </p>
+          <p className="text-sm sm:text-base text-slate-300 max-w-lg mx-auto leading-relaxed pt-1">
+            Collecte les bulles pour ouvrir le portail de sortie, active le pouvoir unique de ton héros et traverse les salles à la lueur de ta torche.
           </p>
         </div>
 
@@ -251,11 +257,15 @@ export function MenuOverlay({
       <div className="relative z-10 px-6 sm:px-10 py-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-400">
         <span>Déplacement : Flèches / ZQSD / WASD</span>
         <span aria-hidden="true">·</span>
-        <span>Tir : Espace ou Clic souris</span>
+        <span>Tir : Espace / Clic</span>
         <span aria-hidden="true">·</span>
-        <span>Bulle-Piège : E</span>
+        <span>Piège : E</span>
         <span aria-hidden="true">·</span>
-        <span>Pause : P ou Échap</span>
+        <span>Pouvoir : F / Shift</span>
+        <span aria-hidden="true">·</span>
+        <span>Carte : M</span>
+        <span aria-hidden="true">·</span>
+        <span>Pause : P / Échap</span>
       </div>
     </div>
   );

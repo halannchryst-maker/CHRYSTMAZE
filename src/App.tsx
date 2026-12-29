@@ -28,9 +28,14 @@ const INITIAL_HUD: HudSnapshot = {
   bossAlive: false,
   bossHp: 0,
   bossMaxHp: 0,
+  abilityName: 'Dash éclair',
+  abilityReady: true,
+  abilityProgress: 1,
+  abilityRemaining: 0,
   muted: false,
   volume: 0.5,
   levelBonus: 0,
+  minimapVisible: true,
 };
 
 export default function App() {
@@ -53,24 +58,38 @@ export default function App() {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
         e.preventDefault();
       }
-      engine.handleKeyDown(e.code);
+      engine.handleKeyDown(e.key);
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      engine.handleKeyUp(e.code);
+      engine.handleKeyUp(e.key);
+    };
+
+    const handleBlur = () => {
+      engine.clearInputs();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        engine.clearInputs();
+      }
     };
 
     window.addEventListener('resize', handleResize);
     window.addEventListener('keydown', handleKeyDown, { passive: false });
     window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       engine.destroy();
       engineRef.current = null;
     };
@@ -108,6 +127,7 @@ export default function App() {
           hud={hud}
           onTogglePause={() => engineRef.current?.togglePause()}
           onToggleMute={() => engineRef.current?.toggleMute()}
+          onToggleMinimap={() => engineRef.current?.toggleMinimap()}
           onVolumeChange={(v) => engineRef.current?.setVolume(v)}
           onRestart={() => engineRef.current?.startNewGame()}
           onNextLevel={() => engineRef.current?.nextLevel()}
@@ -115,6 +135,7 @@ export default function App() {
           onTouchDir={(dx, dy) => engineRef.current?.setTouchMove(dx, dy)}
           onTouchShoot={() => engineRef.current?.triggerTouchShoot()}
           onTouchTrap={() => engineRef.current?.triggerTouchTrap()}
+          onTouchAbility={() => engineRef.current?.triggerTouchAbility()}
         />
       )}
     </main>

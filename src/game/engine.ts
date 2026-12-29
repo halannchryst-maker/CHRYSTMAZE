@@ -25,6 +25,7 @@ import type {
   Particle,
   ProjectileEntity,
   Rect,
+  RingEffect,
   TrapBubbleEntity,
 } from './types';
 
@@ -87,12 +88,15 @@ export class LabyrintheEngine {
     shieldCooldown: 0,
     trapCharges: 2,
     maxTrapCharges: 4,
+    abilityCooldown: 0,
+    vortexTimer: 0,
   };
   private camera = { x: 0, y: 0 };
   private screenShake = 0;
 
   private bubbles: BubbleEntity[] = [];
   private traps: TrapBubbleEntity[] = [];
+  private rings: RingEffect[] = [];
   private nextTrapId = 1;
   private bubblesCollected = 0;
   private bubblesQuota = 1;
@@ -103,7 +107,8 @@ export class LabyrintheEngine {
 
   private keys = new Set<string>();
   private touchMove = { x: 0, y: 0 };
-  private mouse = { x: 0, y: 0, active: false };
+  private mouse = { x: 0, y: 0, active: false, lastMoveTime: -99 };
+  private minimapVisible = true;
 
   private charImages = new Map<CharacterId, HTMLImageElement>();
   private wallImg: HTMLImageElement | null = null;
@@ -252,8 +257,21 @@ export class LabyrintheEngine {
     }
   }
 
+  public clearInputs() {
+    this.keys.clear();
+    this.touchMove = { x: 0, y: 0 };
+  }
+
+  public toggleMinimap() {
+    this.minimapVisible = !this.minimapVisible;
+    this.audio.play('nav');
+    this.emitHud();
+  }
+
   public startNewGame() {
     this.audio.unlock();
+    this.clearInputs();
+    this.mouse.active = false;
     this.level = 1;
     this.score = 0;
     this.elapsedSeconds = 0;
@@ -268,6 +286,7 @@ export class LabyrintheEngine {
 
   public nextLevel() {
     this.audio.unlock();
+    this.clearInputs();
     this.level += 1;
     this.loadLevel(this.level, false);
     this.screen = 'PLAYING';
@@ -278,6 +297,7 @@ export class LabyrintheEngine {
 
   public togglePause() {
     if (this.screen === 'PLAYING') {
+      this.clearInputs();
       this.screen = 'PAUSED';
       this.syncMusic();
       this.audio.play('pause');
@@ -291,39 +311,63 @@ export class LabyrintheEngine {
   }
 
   public returnToMenu() {
-    this.keys.clear();
-    this.touchMove = { x: 0, y: 0 };
+    this.clearInputs();
     this.screen = 'TITLE_MENU';
     this.syncMusic();
     this.audio.play('nav');
     this.emitHud();
   }
 
-  public handleKeyDown(code: string) {
+  public handleKeyDown(rawKey: string) {
     this.audio.unlock();
-    this.keys.add(code);
-    if (code === 'Space' && this.screen === 'PLAYING') {
+    const key = rawKey.toLowerCase();
+    this.keys.add(key);
+
+    if (
+      key === 'arrowleft' ||
+      key === 'arrowright' ||
+      key === 'arrowup' ||
+      key === 'arrowdown' ||
+      key === 'z' ||
+      key === 'q' ||
+      key === 's' ||
+      key === 'd' ||
+      key === 'w' ||
+      key === 'a'
+    ) {
+      this.mouse.active = false;
+    }
+
+    if (key === ' ' && this.screen === 'PLAYING') {
       this.tryPlayerShoot();
-    } else if (code === 'KeyE' && this.screen === 'PLAYING') {
+    } else if (key === 'e' && this.screen === 'PLAYING') {
       this.placeTrapBubble();
-    } else if ((code === 'Escape' || code === 'KeyP') && (this.screen === 'PLAYING' || this.screen === 'PAUSED')) {
+    } else if ((key === 'f' || key === 'shift') && this.screen === 'PLAYING') {
+      this.triggerActiveAbility();
+    } else if (key === 'm' && (this.screen === 'PLAYING' || this.screen === 'PAUSED')) {
+      this.toggleMinimap();
+    } else if ((key === 'escape' || key === 'p') && (this.screen === 'PLAYING' || this.screen === 'PAUSED')) {
       this.togglePause();
-    } else if (code === 'KeyR' && (this.screen === 'GAME_OVER' || this.screen === 'PAUSED')) {
+    } else if (key === 'r' && (this.screen === 'GAME_OVER' || this.screen === 'PAUSED')) {
       this.startNewGame();
-    } else if (code === 'Enter' && this.screen === 'LEVEL_COMPLETE') {
+    } else if (key === 'enter' && this.screen === 'LEVEL_COMPLETE') {
       this.nextLevel();
+    } else if (key === 'enter' && this.screen === 'TITLE_MENU') {
+      this.startNewGame();
     }
   }
 
-  public handleKeyUp(code: string) {
-    this.keys.delete(code);
+  public handleKeyUp(rawKey: string) {
+    this.keys.delete(rawKey.toLowerCase());
   }
 
   public handleMouseMove(clientX: number, clientY: number) {
+    if (this.screen !== 'PLAYING') return;
     const rect = this.canvas.getBoundingClientRect();
     this.mouse.x = clientX - rect.left;
     this.mouse.y = clientY - rect.top;
     this.mouse.active = true;
+    this.mouse.lastMoveTime = this.runTime;
   }
 
   public handleCanvasClick(clientX: number, clientY: number) {
@@ -349,6 +393,206 @@ export class LabyrintheEngine {
     if (this.screen === 'PLAYING') {
       this.placeTrapBubble();
     }
+  }
+
+  public triggerTouchAbility() {
+    this.audio.unlock();
+    if (this.screen === 'PLAYING') {
+      this.triggerActiveAbility();
+    }
+  }
+
+  private triggerActiveAbility() {
+    if (this.player.abilityCooldown > 0) return;
+    const profile = CHARACTER_BY_ID[this.characterId];
+    const px = this.player.x + this.player.size / 2;
+    const py = this.player.y + this.player.size / 2;
+
+    this.player.abilityCooldown = profile.abilityCooldown;
+    this.audio.play('trap');
+
+    switch (this.characterId) {
+      case 'Sorcier': {
+        // Solar Flash: expand light hugely and reveal fog of war around player
+        this.player.lightTimer = Math.max(this.player.lightTimer, 4.5);
+        this.revealFogOfWar(360);
+        this.rings.push({ x: px, y: py, radius: 16, maxRadius: 290, color: '#fbbf24', life: 0.65, maxLife: 0.65 });
+        this.spawnParticles(px, py, '#fbbf24', 18, 175);
+        break;
+      }
+      case 'Archer': {
+        // Piercing Arrow: passes through walls and pierces enemies for 2 damage
+        let dx = this.player.aimX;
+        let dy = this.player.aimY;
+        if (this.mouse.active) {
+          const mdx = this.mouse.x + this.camera.x - px;
+          const mdy = this.mouse.y + this.camera.y - py;
+          const mlen = Math.hypot(mdx, mdy);
+          if (mlen > 8) {
+            dx = mdx / mlen;
+            dy = mdy / mlen;
+          }
+        }
+        const len = Math.hypot(dx, dy) || 1;
+        this.projectiles.push({
+          x: px + (dx / len) * 18,
+          y: py + (dy / len) * 18,
+          vx: (dx / len) * 640,
+          vy: (dy / len) * 640,
+          radius: 8,
+          owner: 'player',
+          color: '#34d399',
+          life: 1.5,
+          piercing: true,
+          damage: 2,
+          hitEnemyIds: new Set<number>(),
+        });
+        this.audio.play('shoot');
+        this.spawnParticles(px + (dx / len) * 20, py + (dy / len) * 20, '#34d399', 12, 130);
+        break;
+      }
+      case 'Mercenaire': {
+        // Flash Dash: rapid safe substep dash with brief invulnerability
+        let dx = 0;
+        let dy = 0;
+        if (this.keys.has('arrowleft') || this.keys.has('a') || this.keys.has('q')) dx -= 1;
+        if (this.keys.has('arrowright') || this.keys.has('d')) dx += 1;
+        if (this.keys.has('arrowup') || this.keys.has('w') || this.keys.has('z')) dy -= 1;
+        if (this.keys.has('arrowdown') || this.keys.has('s')) dy += 1;
+        if (dx === 0 && dy === 0) {
+          dx = this.player.aimX;
+          dy = this.player.aimY;
+        }
+        const len = Math.hypot(dx, dy) || 1;
+        const stepDx = (dx / len) * 18;
+        const stepDy = (dy / len) * 18;
+        for (let s = 0; s < 8; s++) {
+          this.spawnParticles(this.player.x + this.player.size / 2, this.player.y + this.player.size / 2, '#fbbf24', 2, 55);
+          this.moveWithWallSlide(this.player, stepDx, stepDy);
+        }
+        this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.45);
+        break;
+      }
+      case 'Sorciere': {
+        // Frost Wave: freezes and damages enemies within 175px
+        this.rings.push({ x: px, y: py, radius: 14, maxRadius: 175, color: '#c084fc', life: 0.55, maxLife: 0.55 });
+        for (let j = this.enemies.length - 1; j >= 0; j--) {
+          const e = this.enemies[j];
+          const eCx = e.x + e.size / 2;
+          const eCy = e.y + e.size / 2;
+          if (Math.hypot(eCx - px, eCy - py) <= 175) {
+            e.frozenTimer = Math.max(e.frozenTimer, e.archetype === 'guardian' ? 2.4 : 3.8);
+            e.hp -= 1;
+            e.hitFlash = 0.2;
+            if (e.hp <= 0) {
+              this.handleEnemyKilled(j, eCx, eCy);
+            }
+          }
+        }
+        this.spawnParticles(px, py, '#c084fc', 16, 150);
+        break;
+      }
+      case 'Robot': {
+        // Defensive Pulse: reactivates shield and clears nearby enemy projectiles
+        this.player.shieldActive = true;
+        this.player.shieldCooldown = 0;
+        this.rings.push({ x: px, y: py, radius: 14, maxRadius: 195, color: '#60a5fa', life: 0.5, maxLife: 0.5 });
+        for (let i = this.projectiles.length - 1; i >= 0; i--) {
+          const pr = this.projectiles[i];
+          if (pr.owner === 'enemy' && Math.hypot(pr.x - px, pr.y - py) <= 210) {
+            this.spawnParticles(pr.x, pr.y, '#60a5fa', 5, 75);
+            this.projectiles.splice(i, 1);
+          }
+        }
+        for (const e of this.enemies) {
+          const eCx = e.x + e.size / 2;
+          const eCy = e.y + e.size / 2;
+          if (Math.hypot(eCx - px, eCy - py) <= 165) {
+            e.frozenTimer = Math.max(e.frozenTimer, 1.3);
+          }
+        }
+        this.audio.play('shield');
+        break;
+      }
+      case 'Chevalier': {
+        // Valiant Charge: armored dash dealing 2 damage to enemies struck
+        let dx = 0;
+        let dy = 0;
+        if (this.keys.has('arrowleft') || this.keys.has('a') || this.keys.has('q')) dx -= 1;
+        if (this.keys.has('arrowright') || this.keys.has('d')) dx += 1;
+        if (this.keys.has('arrowup') || this.keys.has('w') || this.keys.has('z')) dy -= 1;
+        if (this.keys.has('arrowdown') || this.keys.has('s')) dy += 1;
+        if (dx === 0 && dy === 0) {
+          dx = this.player.aimX;
+          dy = this.player.aimY;
+        }
+        const len = Math.hypot(dx, dy) || 1;
+        const struck = new Set<number>();
+        this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.55);
+        for (let s = 0; s < 8; s++) {
+          this.moveWithWallSlide(this.player, (dx / len) * 16, (dy / len) * 16);
+          const cx = this.player.x + this.player.size / 2;
+          const cy = this.player.y + this.player.size / 2;
+          this.spawnParticles(cx, cy, '#f87171', 2, 70);
+          for (let j = this.enemies.length - 1; j >= 0; j--) {
+            const e = this.enemies[j];
+            if (struck.has(e.id)) continue;
+            const eCx = e.x + e.size / 2;
+            const eCy = e.y + e.size / 2;
+            if (Math.hypot(eCx - cx, eCy - cy) <= this.player.size * 0.7 + e.size * 0.5) {
+              struck.add(e.id);
+              e.hp -= 2;
+              e.hitFlash = 0.25;
+              e.frozenTimer = Math.max(e.frozenTimer, 1.0);
+              if (e.hp <= 0) this.handleEnemyKilled(j, eCx, eCy);
+            }
+          }
+        }
+        this.screenShake = 5;
+        break;
+      }
+      case 'Magicienne': {
+        // Bubble Vortex: pulls distant bubbles inward and boosts speed
+        this.player.vortexTimer = 2.6;
+        this.player.speedTimer = Math.max(this.player.speedTimer, 2.5);
+        this.rings.push({ x: px, y: py, radius: 220, maxRadius: 24, color: '#2dd4bf', life: 0.55, maxLife: 0.55 });
+        this.spawnParticles(px, py, '#2dd4bf', 16, 150);
+        break;
+      }
+    }
+
+    this.floatingTexts.push({
+      x: px,
+      y: py - 24,
+      text: profile.abilityName,
+      color: profile.accent,
+      life: 0.9,
+      maxLife: 0.9,
+    });
+    this.emitHud();
+  }
+
+  private handleEnemyKilled(index: number, eCx: number, eCy: number) {
+    const e = this.enemies[index];
+    const isBoss = e.archetype === 'guardian';
+    const reward = isBoss ? 180 : 50;
+    this.enemies.splice(index, 1);
+    this.totalEnemiesDefeated += 1;
+    this.addScore(reward);
+    if (isBoss) {
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+      this.syncMusic();
+      this.spawnParticles(eCx, eCy, '#f59e0b', 26, 185);
+    }
+    this.floatingTexts.push({
+      x: eCx,
+      y: eCy - 12,
+      text: isBoss ? '+180 · +1 PV' : '+50',
+      color: '#fbbf24',
+      life: isBoss ? 1.3 : 0.9,
+      maxLife: isBoss ? 1.3 : 0.9,
+    });
+    this.audio.play('kill');
   }
 
   private placeTrapBubble() {
@@ -385,6 +629,7 @@ export class LabyrintheEngine {
     this.maze = generateMaze(level, diff.cols, diff.rows, seedOffset);
     this.bubbles = [];
     this.traps = [];
+    this.rings = [];
     this.bubblesCollected = 0;
     this.enemies = [];
     this.projectiles = [];
@@ -407,6 +652,8 @@ export class LabyrintheEngine {
     this.player.shieldActive = true;
     this.player.shieldCooldown = 0;
     this.player.trapCharges = resetHp ? 2 : Math.min(this.player.maxTrapCharges, this.player.trapCharges + 1);
+    this.player.abilityCooldown = 0;
+    this.player.vortexTimer = 0;
     this.player.aimX = 1;
     this.player.aimY = 0;
 
@@ -483,18 +730,32 @@ export class LabyrintheEngine {
       });
     }
 
-    // Spawn Portal Guardian boss near the exit from level 2 onward
+    // Spawn Portal Guardian boss strictly on a guaranteed open tile inside the exit chamber
     if (level >= 2) {
       const exitTile = this.maze.exitTiles[0];
-      const bossRow = exitTile.row;
-      const bossCol = Math.max(2, exitTile.col - 2);
-      const bossSize = 46;
+      const candidates = [
+        { row: exitTile.row, col: exitTile.col - 2 },
+        { row: exitTile.row, col: exitTile.col - 1 },
+        { row: exitTile.row + 1, col: exitTile.col - 2 },
+        { row: exitTile.row, col: exitTile.col - 3 },
+      ];
+      const chosen =
+        candidates.find(
+          (p) =>
+            p.row > 0 &&
+            p.row < this.maze.rows - 1 &&
+            p.col > 0 &&
+            p.col < this.maze.cols - 1 &&
+            this.maze.grid[p.row][p.col] === 0,
+        ) ?? { row: exitTile.row, col: Math.max(1, exitTile.col - 1) };
+
+      const bossSize = 38; // comfortable clearance inside 48px corridors
       const bossMaxHp = 6 + (level - 2) * 2;
       const bossSprite = otherChars[level % otherChars.length];
       this.enemies.push({
         id: 900 + level,
-        x: bossCol * TILE_SIZE + (TILE_SIZE - bossSize) / 2,
-        y: bossRow * TILE_SIZE + (TILE_SIZE - bossSize) / 2,
+        x: chosen.col * TILE_SIZE + (TILE_SIZE - bossSize) / 2,
+        y: chosen.row * TILE_SIZE + (TILE_SIZE - bossSize) / 2,
         size: bossSize,
         speed: diff.enemySpeed * 0.88 + Math.min(30, level * 5),
         hp: bossMaxHp,
@@ -524,10 +785,10 @@ export class LabyrintheEngine {
     return diff.lightRadius + profile.lightBonus + bonus;
   }
 
-  private revealFogOfWar() {
+  private revealFogOfWar(radiusOverride?: number) {
     const pCx = this.player.x + this.player.size / 2;
     const pCy = this.player.y + this.player.size / 2;
-    const radius = this.getCurrentLightRadius();
+    const radius = radiusOverride ?? this.getCurrentLightRadius();
     const minC = Math.max(0, Math.floor((pCx - radius) / TILE_SIZE));
     const maxC = Math.min(this.maze.cols - 1, Math.floor((pCx + radius) / TILE_SIZE));
     const minR = Math.max(0, Math.floor((pCy - radius) / TILE_SIZE));
@@ -602,7 +863,8 @@ export class LabyrintheEngine {
     let dirX = this.player.aimX;
     let dirY = this.player.aimY;
 
-    if (useMouse || this.mouse.active) {
+    const recentMouse = this.mouse.active && this.runTime - this.mouse.lastMoveTime < 2.5;
+    if (useMouse || recentMouse) {
       const targetWorldX = this.mouse.x + this.camera.x;
       const targetWorldY = this.mouse.y + this.camera.y;
       const dx = targetWorldX - px;
@@ -659,6 +921,8 @@ export class LabyrintheEngine {
     if (this.player.slowTimer > 0) this.player.slowTimer = Math.max(0, this.player.slowTimer - dt);
     if (this.player.lightTimer > 0) this.player.lightTimer = Math.max(0, this.player.lightTimer - dt);
     if (this.player.freezeTimer > 0) this.player.freezeTimer = Math.max(0, this.player.freezeTimer - dt);
+    if (this.player.abilityCooldown > 0) this.player.abilityCooldown = Math.max(0, this.player.abilityCooldown - dt);
+    if (this.player.vortexTimer > 0) this.player.vortexTimer = Math.max(0, this.player.vortexTimer - dt);
     if (!this.player.shieldActive) {
       this.player.shieldCooldown -= dt;
       if (this.player.shieldCooldown <= 0) {
@@ -681,16 +945,16 @@ export class LabyrintheEngine {
     // Player movement (Arrows + WASD + ZQSD + Touch)
     let ix = this.touchMove.x;
     let iy = this.touchMove.y;
-    if (this.keys.has('ArrowLeft') || this.keys.has('KeyA') || this.keys.has('KeyQ')) ix -= 1;
-    if (this.keys.has('ArrowRight') || this.keys.has('KeyD')) ix += 1;
-    if (this.keys.has('ArrowUp') || this.keys.has('KeyW') || this.keys.has('KeyZ')) iy -= 1;
-    if (this.keys.has('ArrowDown') || this.keys.has('KeyS')) iy += 1;
+    if (this.keys.has('arrowleft') || this.keys.has('a') || this.keys.has('q')) ix -= 1;
+    if (this.keys.has('arrowright') || this.keys.has('d')) ix += 1;
+    if (this.keys.has('arrowup') || this.keys.has('w') || this.keys.has('z')) iy -= 1;
+    if (this.keys.has('arrowdown') || this.keys.has('s')) iy += 1;
 
     const ilen = Math.hypot(ix, iy);
     if (ilen > 0) {
       ix /= ilen;
       iy /= ilen;
-      if (!this.mouse.active) {
+      if (!this.mouse.active || this.runTime - this.mouse.lastMoveTime >= 2.5) {
         this.player.aimX = ix;
         this.player.aimY = iy;
       }
@@ -715,8 +979,9 @@ export class LabyrintheEngine {
       b.y = b.baseY + Math.sin(b.phase) * 3.5;
 
       const dist = Math.hypot(b.x - pCx, b.y - pCy);
-      if (profile.magnetRadius > 0 && dist < profile.magnetRadius && dist > 1) {
-        const pull = 220 * dt;
+      const effectiveMagnet = this.player.vortexTimer > 0 ? 340 : profile.magnetRadius;
+      if (effectiveMagnet > 0 && dist < effectiveMagnet && dist > 1) {
+        const pull = this.player.vortexTimer > 0 ? 420 * dt : 220 * dt;
         b.x += ((pCx - b.x) / dist) * pull;
         b.baseY += ((pCy - b.baseY) / dist) * pull;
         b.y = b.baseY;
@@ -843,10 +1108,23 @@ export class LabyrintheEngine {
             }
           }
         } else {
-          // Patrol with proper wall collision bouncing
-          const { hitX, hitY } = this.moveWithWallSlide(e, e.dirX * e.speed * 0.65 * dt, e.dirY * e.speed * 0.65 * dt);
+          // Normalized patrol with smooth corridor direction changes
+          const dLen = Math.hypot(e.dirX, e.dirY) || 1;
+          const ndx = e.dirX / dLen;
+          const ndy = e.dirY / dLen;
+          const { hitX, hitY } = this.moveWithWallSlide(e, ndx * e.speed * 0.65 * dt, ndy * e.speed * 0.65 * dt);
           if (hitX) e.dirX *= -1;
           if (hitY) e.dirY *= -1;
+          if (hitX && hitY) {
+            const pick = [
+              [1, 0],
+              [-1, 0],
+              [0, 1],
+              [0, -1],
+            ][Math.floor(Math.random() * 4)];
+            e.dirX = pick[0];
+            e.dirY = pick[1];
+          }
         }
       }
 
@@ -863,49 +1141,35 @@ export class LabyrintheEngine {
       p.y += p.vy * dt;
       p.life -= dt;
 
-      if (p.life <= 0 || isWallAtWorld(this.maze, p.x, p.y)) {
+      if (p.life <= 0 || (!p.piercing && isWallAtWorld(this.maze, p.x, p.y))) {
         this.spawnParticles(p.x, p.y, p.color, 4, 80);
         this.projectiles.splice(i, 1);
         continue;
       }
 
       if (p.owner === 'player') {
-        let hit = false;
+        let removeProj = false;
         for (let j = this.enemies.length - 1; j >= 0; j--) {
           const e = this.enemies[j];
+          if (p.hitEnemyIds && p.hitEnemyIds.has(e.id)) continue;
           const eCx = e.x + e.size / 2;
           const eCy = e.y + e.size / 2;
           if (Math.hypot(p.x - eCx, p.y - eCy) <= p.radius + e.size * 0.48) {
-            e.hp -= 1;
+            e.hp -= p.damage ?? 1;
             e.hitFlash = 0.16;
             if (p.slowsEnemy) e.frozenTimer = Math.max(e.frozenTimer, 1.5);
+            if (p.hitEnemyIds) p.hitEnemyIds.add(e.id);
             this.spawnParticles(p.x, p.y, e.hp <= 0 ? '#fbbf24' : p.color, e.hp <= 0 ? 14 : 6, 140);
             if (e.hp <= 0) {
-              const isBoss = e.archetype === 'guardian';
-              const reward = isBoss ? 180 : 50;
-              this.enemies.splice(j, 1);
-              this.totalEnemiesDefeated += 1;
-              this.addScore(reward);
-              if (isBoss) {
-                this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
-                this.syncMusic();
-                this.spawnParticles(eCx, eCy, '#f59e0b', 26, 185);
-              }
-              this.floatingTexts.push({
-                x: eCx,
-                y: eCy - 12,
-                text: isBoss ? '+180 · +1 PV' : '+50',
-                color: isBoss ? '#fbbf24' : '#fbbf24',
-                life: isBoss ? 1.3 : 0.9,
-                maxLife: isBoss ? 1.3 : 0.9,
-              });
-              this.audio.play('kill');
+              this.handleEnemyKilled(j, eCx, eCy);
             }
-            hit = true;
-            break;
+            if (!p.piercing) {
+              removeProj = true;
+              break;
+            }
           }
         }
-        if (hit) this.projectiles.splice(i, 1);
+        if (removeProj) this.projectiles.splice(i, 1);
       } else {
         if (Math.hypot(p.x - pCx, p.y - pCy) <= p.radius + this.player.size * 0.42) {
           this.damagePlayer();
@@ -913,6 +1177,13 @@ export class LabyrintheEngine {
           this.projectiles.splice(i, 1);
         }
       }
+    }
+
+    // Shockwave rings
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const rg = this.rings[i];
+      rg.life -= dt;
+      if (rg.life <= 0) this.rings.splice(i, 1);
     }
 
     // Particles & floating texts
@@ -939,6 +1210,7 @@ export class LabyrintheEngine {
       this.bubblesCollected >= this.bubblesQuota &&
       rectsOverlap(this.player.x, this.player.y, this.player.size, this.player.size, ex.x, ex.y, ex.w, ex.h)
     ) {
+      this.clearInputs();
       this.levelBonus = 100 + this.level * 25;
       this.addScore(this.levelBonus);
       this.screen = 'LEVEL_COMPLETE';
@@ -1007,6 +1279,7 @@ export class LabyrintheEngine {
     this.spawnParticles(this.player.x + this.player.size / 2, this.player.y + this.player.size / 2, '#f87171', 12, 140);
 
     if (this.player.hp <= 0) {
+      this.clearInputs();
       this.screen = 'GAME_OVER';
       this.syncMusic();
       this.audio.play('gameover');
@@ -1302,6 +1575,20 @@ export class LabyrintheEngine {
       ctx.fill();
     }
 
+    // 7b. Shockwave rings from active hero abilities
+    for (const rg of this.rings) {
+      const progress = 1 - rg.life / rg.maxLife;
+      const curR = rg.radius + (rg.maxRadius - rg.radius) * progress;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - progress);
+      ctx.strokeStyle = rg.color;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(rg.x, rg.y, curR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 8. Particles
     for (const pt of this.particles) {
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
@@ -1393,9 +1680,9 @@ export class LabyrintheEngine {
         }
       }
 
-      // 11. Mini-map with fog of war (bottom-right)
-      if (this.screen === 'PLAYING') {
-        this.renderMinimap(ctx, portalUnlocked);
+      // 11. Safe, toggleable fog-of-war mini-map (never covers controls or active play)
+      if (this.screen === 'PLAYING' && this.minimapVisible) {
+        this.renderMinimap(ctx, portalUnlocked, camX, camY);
       }
     }
   }
@@ -1436,20 +1723,36 @@ export class LabyrintheEngine {
     ctx.restore();
   }
 
-  private renderMinimap(ctx: CanvasRenderingContext2D, portalUnlocked: boolean) {
-    const mapMaxW = this.viewW < 640 ? 116 : 168;
-    const cellPx = Math.max(2.5, Math.min(5, mapMaxW / this.maze.cols));
+  private renderMinimap(ctx: CanvasRenderingContext2D, portalUnlocked: boolean, camX: number, camY: number) {
+    const isMobile = this.viewW < 640;
+    const mapMaxW = isMobile ? Math.min(96, this.viewW * 0.28) : Math.min(156, this.viewW * 0.18);
+    const mapMaxH = isMobile ? Math.min(72, this.viewH * 0.16) : Math.min(118, this.viewH * 0.22);
+    const cellPx = Math.max(1.5, Math.min(4.6, mapMaxW / this.maze.cols, mapMaxH / this.maze.rows));
     const mw = this.maze.cols * cellPx;
     const mh = this.maze.rows * cellPx;
-    const x0 = this.viewW - mw - 16;
-    const y0 = this.viewH - mh - 16;
+
+    // On mobile, tuck neatly top-right below the HUD so it never collides with bottom touch controls.
+    // On desktop, keep bottom-right and fade automatically if the player or an enemy enters that corner.
+    const x0 = Math.max(12, this.viewW - mw - 14);
+    const y0 = isMobile ? 84 : Math.max(84, this.viewH - mh - 14);
+
+    const pCx = this.player.x + this.player.size / 2;
+    const pCy = this.player.y + this.player.size / 2;
+    const pScreenX = pCx - camX;
+    const pScreenY = pCy - camY;
+    const entityInCorner = (sx: number, sy: number) =>
+      sx > x0 - 44 && sx < x0 + mw + 24 && sy > y0 - 44 && sy < y0 + mh + 24;
+    const playerNearMap =
+      entityInCorner(pScreenX, pScreenY) ||
+      this.enemies.some((e) => entityInCorner(e.x + e.size / 2 - camX, e.y + e.size / 2 - camY));
 
     ctx.save();
+    ctx.globalAlpha = playerNearMap ? 0.3 : 0.92;
     ctx.fillStyle = 'rgba(11, 14, 20, 0.82)';
-    ctx.fillRect(x0 - 6, y0 - 6, mw + 12, mh + 12);
+    ctx.fillRect(x0 - 5, y0 - 5, mw + 10, mh + 10);
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(x0 - 6, y0 - 6, mw + 12, mh + 12);
+    ctx.strokeRect(x0 - 5, y0 - 5, mw + 10, mh + 10);
 
     for (let r = 0; r < this.maze.rows; r++) {
       for (let c = 0; c < this.maze.cols; c++) {
@@ -1469,8 +1772,6 @@ export class LabyrintheEngine {
     }
 
     // Enemies within vision
-    const pCx = this.player.x + this.player.size / 2;
-    const pCy = this.player.y + this.player.size / 2;
     const lightR = this.getCurrentLightRadius();
     for (const e of this.enemies) {
       const eCx = e.x + e.size / 2;
@@ -1538,8 +1839,13 @@ export class LabyrintheEngine {
       bossAlive: Boolean(boss),
       bossHp: boss ? boss.hp : 0,
       bossMaxHp: boss ? boss.maxHp : 0,
+      abilityName: profile.abilityName,
+      abilityReady: this.player.abilityCooldown <= 0,
+      abilityProgress: Math.max(0, Math.min(1, 1 - this.player.abilityCooldown / profile.abilityCooldown)),
+      abilityRemaining: this.player.abilityCooldown,
       muted: this.audio.isMuted(),
       volume: this.audio.getVolume(),
+      minimapVisible: this.minimapVisible,
       levelBonus: this.levelBonus,
     });
   }

@@ -100,7 +100,18 @@ export function generateMaze(
   ];
   for (const tile of exitTiles) {
     grid[tile.row][tile.col] = 2;
-    grid[tile.row][tile.col - 1] = 0;
+    // Guarantee an open 2-tile-deep chamber in front of the exit for fair Guardian boss combat
+    for (let dc = 1; dc <= 3; dc++) {
+      const cc = tile.col - dc;
+      if (cc > 1 && cc < cols - 1) {
+        grid[tile.row][cc] = 0;
+      }
+    }
+  }
+  // Ensure vertical breathing room in front of the exit portal
+  if (exitRow - 1 > 0) {
+    grid[exitRow - 1][cols - 3] = 0;
+    grid[exitRow - 1][cols - 4] = 0;
   }
 
   const walls: Rect[] = [];
@@ -124,7 +135,7 @@ export function generateMaze(
     h: TILE_SIZE * 2,
   };
 
-  return {
+  const maze: MazeData = {
     level,
     cols,
     rows,
@@ -136,18 +147,97 @@ export function generateMaze(
     exitTiles,
     exitRect,
   };
-}
 
-export function getFloorCells(maze: MazeData): GridCoord[] {
-  const cells: GridCoord[] = [];
-  for (let r = 1; r < maze.rows - 1; r++) {
-    for (let c = 1; c < maze.cols - 1; c++) {
-      if (maze.grid[r][c] === 0) {
-        cells.push({ row: r, col: c });
+  // Guarantee a walkable path from entrance to exit even if an edge case occurs
+  if (!isExitReachable(maze)) {
+    let r = entrance.row;
+    let c = entrance.col;
+    const target = exitTiles[0];
+    while (c < target.col) {
+      if (grid[r][c] === 1) grid[r][c] = 0;
+      c += 1;
+    }
+    const step = target.row >= r ? 1 : -1;
+    while (r !== target.row) {
+      if (grid[r][c] === 1) grid[r][c] = 0;
+      r += step;
+    }
+    maze.walls.length = 0;
+    for (let rr = 0; rr < rows; rr++) {
+      for (let cc = 0; cc < cols; cc++) {
+        if (grid[rr][cc] === 1) {
+          maze.walls.push({ x: cc * TILE_SIZE, y: rr * TILE_SIZE, w: TILE_SIZE, h: TILE_SIZE });
+        }
       }
     }
   }
+
+  return maze;
+}
+
+export function getReachableFloorCells(maze: MazeData): GridCoord[] {
+  const visited = new Set<string>();
+  const queue: GridCoord[] = [maze.entrance];
+  const cells: GridCoord[] = [];
+  visited.add(`${maze.entrance.row},${maze.entrance.col}`);
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    if (maze.grid[cur.row][cur.col] === 0) {
+      cells.push(cur);
+    }
+    for (const [dr, dc] of dirs) {
+      const nr = cur.row + dr;
+      const nc = cur.col + dc;
+      if (nr < 0 || nr >= maze.rows || nc < 0 || nc >= maze.cols) continue;
+      if (maze.grid[nr][nc] === 1) continue;
+      const k = `${nr},${nc}`;
+      if (visited.has(k)) continue;
+      visited.add(k);
+      queue.push({ row: nr, col: nc });
+    }
+  }
+
   return cells;
+}
+
+export function isExitReachable(maze: MazeData): boolean {
+  const visited = new Set<string>([`${maze.entrance.row},${maze.entrance.col}`]);
+  const queue: GridCoord[] = [maze.entrance];
+  const exitSet = new Set(maze.exitTiles.map((t) => `${t.row},${t.col}`));
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    if (exitSet.has(`${cur.row},${cur.col}`)) return true;
+    for (const [dr, dc] of dirs) {
+      const nr = cur.row + dr;
+      const nc = cur.col + dc;
+      if (nr < 0 || nr >= maze.rows || nc < 0 || nc >= maze.cols) continue;
+      if (maze.grid[nr][nc] === 1) continue;
+      const k = `${nr},${nc}`;
+      if (visited.has(k)) continue;
+      visited.add(k);
+      queue.push({ row: nr, col: nc });
+    }
+  }
+
+  return false;
+}
+
+export function getFloorCells(maze: MazeData): GridCoord[] {
+  return getReachableFloorCells(maze);
 }
 
 export function isWallAtWorld(maze: MazeData, wx: number, wy: number): boolean {

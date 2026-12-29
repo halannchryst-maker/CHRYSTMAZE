@@ -35,6 +35,9 @@ export interface CharacterProfile {
   projectileColor: string;
   freezeHit: boolean;
   shieldRecharge: number;
+  abilityName: string;
+  abilityDesc: string;
+  abilityCooldown: number;
 }
 
 export interface DifficultyConfig {
@@ -129,6 +132,19 @@ export interface ProjectileEntity {
   color: string;
   life: number;
   slowsEnemy?: boolean;
+  piercing?: boolean;
+  damage?: number;
+  hitEnemyIds?: Set<number>;
+}
+
+export interface RingEffect {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  color: string;
+  life: number;
+  maxLife: number;
 }
 
 export interface Particle {
@@ -183,7 +199,12 @@ export interface HudSnapshot {
   bossAlive: boolean;
   bossHp: number;
   bossMaxHp: number;
+  abilityName: string;
+  abilityReady: boolean;
+  abilityProgress: number;
+  abilityRemaining: number;
   muted: boolean;
   volume: number;
+  minimapVisible: boolean;
   levelBonus: number;
 }

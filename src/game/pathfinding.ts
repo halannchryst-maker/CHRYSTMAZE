@@ -9,10 +9,11 @@ export function findPathAStar(
   maze: MazeData,
   start: GridCoord,
   goal: GridCoord,
-  maxExpanded = 360,
+  maxExpanded?: number,
 ): GridCoord[] {
   if (start.row === goal.row && start.col === goal.col) return [];
   const { rows, cols, grid } = maze;
+  const limit = maxExpanded ?? rows * cols;
 
   const open: Array<{ coord: GridCoord; f: number; g: number }> = [];
   const gScore = new Map<number, number>();
@@ -35,7 +36,7 @@ export function findPathAStar(
   ];
 
   let expanded = 0;
-  while (open.length > 0 && expanded < maxExpanded) {
+  while (open.length > 0 && expanded < limit) {
     // Pick lowest f-score node
     let bestIdx = 0;
     for (let i = 1; i < open.length; i++) {

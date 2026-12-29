@@ -22,6 +22,9 @@ export const CHARACTERS: CharacterProfile[] = [
     projectileColor: '#38bdf8',
     freezeHit: false,
     shieldRecharge: 18,
+    abilityName: 'Flash solaire',
+    abilityDesc: 'Révèle largement le labyrinthe pendant 4 s',
+    abilityCooldown: 9,
   },
   {
     id: 'Archer',
@@ -39,6 +42,9 @@ export const CHARACTERS: CharacterProfile[] = [
     projectileColor: '#34d399',
     freezeHit: false,
     shieldRecharge: 18,
+    abilityName: 'Flèche perforante',
+    abilityDesc: 'Traverse les murs et transperce les ennemis (2 dégâts)',
+    abilityCooldown: 6,
   },
   {
     id: 'Mercenaire',
@@ -56,6 +62,9 @@ export const CHARACTERS: CharacterProfile[] = [
     projectileColor: '#fbbf24',
     freezeHit: false,
     shieldRecharge: 17,
+    abilityName: 'Dash éclair',
+    abilityDesc: 'Bond rapide avec invincibilité brève',
+    abilityCooldown: 5,
   },
   {
     id: 'Sorciere',
@@ -73,6 +82,9 @@ export const CHARACTERS: CharacterProfile[] = [
     projectileColor: '#c084fc',
     freezeHit: true,
     shieldRecharge: 18,
+    abilityName: 'Onde de givre',
+    abilityDesc: 'Gèle et blesse les ennemis autour d’elle',
+    abilityCooldown: 10,
   },
   {
     id: 'Robot',
@@ -90,6 +102,9 @@ export const CHARACTERS: CharacterProfile[] = [
     projectileColor: '#60a5fa',
     freezeHit: false,
     shieldRecharge: 11,
+    abilityName: 'Impulsion',
+    abilityDesc: 'Réactive le bouclier et détruit les tirs proches',
+    abilityCooldown: 11,
   },
   {
     id: 'Chevalier',
@@ -107,6 +122,9 @@ export const CHARACTERS: CharacterProfile[] = [
     projectileColor: '#fb7185',
     freezeHit: false,
     shieldRecharge: 15,
+    abilityName: 'Charge vaillante',
+    abilityDesc: 'Fonce bouclier levé et blesse les ennemis touchés',
+    abilityCooldown: 8,
   },
   {
     id: 'Magicienne',
@@ -124,6 +142,9 @@ export const CHARACTERS: CharacterProfile[] = [
     projectileColor: '#2dd4bf',
     freezeHit: false,
     shieldRecharge: 17,
+    abilityName: 'Vortex de bulles',
+    abilityDesc: 'Attire les bulles lointaines et booste la vitesse',
+    abilityCooldown: 9,
   },
 ];
 
