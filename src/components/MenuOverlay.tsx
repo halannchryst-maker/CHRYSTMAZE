@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Volume2, VolumeX, ArrowLeft, Check, BookOpen, Play, ChevronLeft, ChevronRight, Repeat, Music, Palette } from 'lucide-react';
+import { Volume2, VolumeX, ArrowLeft, Check, BookOpen, Play, ChevronLeft, ChevronRight, Repeat, Music, Palette, Trophy, Settings } from 'lucide-react';
 import { CHARACTER_BY_ID, CHARACTERS, DECOR_THEMES, DIFFICULTIES } from '../game/config';
 import type { CharacterId, DecorThemeId, DifficultyId, GameModeId, GameScreenState } from '../game/types';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -20,6 +20,8 @@ interface MenuOverlayProps {
   onStart: () => void;
   onOpenGuide: () => void;
   onStartTutorial: () => void;
+  onOpenProgress: () => void;
+  onOpenSettings: () => void;
   onSelectCharacter: (id: CharacterId) => void;
   onSelectDifficulty: (id: DifficultyId) => void;
   onSelectGameMode: (mode: GameModeId) => void;
@@ -51,6 +53,8 @@ export function MenuOverlay({
   onStart,
   onOpenGuide,
   onStartTutorial,
+  onOpenProgress,
+  onOpenSettings,
   onSelectCharacter,
   onSelectDifficulty,
   onSelectGameMode,
@@ -248,6 +252,25 @@ export function MenuOverlay({
           >
             <Play className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <span className="hidden sm:inline">Tutoriel</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenProgress}
+            aria-label="Ouvrir la progression et les succès"
+            title="Progression & Succès"
+            className="inline-flex items-center justify-center gap-1.5 w-9 h-9 sm:w-auto sm:px-3 min-h-[36px] rounded-lg text-xs sm:text-sm font-medium text-slate-200 bg-slate-900/80 hover:bg-slate-800 active:scale-95 ring-1 ring-slate-700/70 transition-all whitespace-nowrap cursor-pointer"
+          >
+            <Trophy className="w-4 h-4 text-amber-300 shrink-0" />
+            <span className="hidden lg:inline">Progression</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Ouvrir les paramètres"
+            title="Paramètres"
+            className="inline-flex items-center justify-center w-9 h-9 min-h-[36px] rounded-lg text-slate-200 bg-slate-900/80 hover:bg-slate-800 active:scale-95 ring-1 ring-slate-700/70 transition-all shrink-0 cursor-pointer"
+          >
+            <Settings className="w-4 h-4 shrink-0" />
           </button>
           <input
             type="range"

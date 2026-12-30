@@ -1,85 +1,193 @@
 import { isWallAtWorld } from './maze';
 import type { GridCoord, MazeData } from './types';
 
-function key(r: number, c: number): number {
-  return (r << 10) | c;
+interface HeapNode {
+  idx: number;
+  f: number;
+  g: number;
 }
 
+/** Lightweight binary min-heap ordered by f-score (tie-breaking on higher g-score). */
+class MinHeap {
+  private data: HeapNode[] = [];
+
+  public get size(): number {
+    return this.data.length;
+  }
+
+  public push(node: HeapNode): void {
+    this.data.push(node);
+    this.siftUp(this.data.length - 1);
+  }
+
+  public pop(): HeapNode | undefined {
+    const len = this.data.length;
+    if (len === 0) return undefined;
+    const top = this.data[0];
+    const last = this.data.pop()!;
+    if (len > 1) {
+      this.data[0] = last;
+      this.siftDown(0);
+    }
+    return top;
+  }
+
+  private isBetter(a: HeapNode, b: HeapNode): boolean {
+    if (a.f !== b.f) return a.f < b.f;
+    return a.g > b.g;
+  }
+
+  private siftUp(i: number): void {
+    let idx = i;
+    while (idx > 0) {
+      const parent = (idx - 1) >> 1;
+      if (!this.isBetter(this.data[idx], this.data[parent])) break;
+      const tmp = this.data[idx];
+      this.data[idx] = this.data[parent];
+      this.data[parent] = tmp;
+      idx = parent;
+    }
+  }
+
+  private siftDown(i: number): void {
+    let idx = i;
+    const len = this.data.length;
+    while (true) {
+      const left = (idx << 1) + 1;
+      const right = left + 1;
+      let best = idx;
+      if (left < len && this.isBetter(this.data[left], this.data[best])) best = left;
+      if (right < len && this.isBetter(this.data[right], this.data[best])) best = right;
+      if (best === idx) break;
+      const tmp = this.data[idx];
+      this.data[idx] = this.data[best];
+      this.data[best] = tmp;
+      idx = best;
+    }
+  }
+}
+
+let lastExpandedCount = 0;
+
+export function getLastAStarExpandedCount(): number {
+  return lastExpandedCount;
+}
+
+/**
+ * Optimal 4-directional A* pathfinding using a Binary Min-Heap and typed arrays
+ * for predictable frame times on mobile CPUs.
+ */
 export function findPathAStar(
   maze: MazeData,
   start: GridCoord,
   goal: GridCoord,
   maxExpanded?: number,
 ): GridCoord[] {
-  if (start.row === goal.row && start.col === goal.col) return [];
+  lastExpandedCount = 0;
   const { rows, cols, grid } = maze;
-  const limit = maxExpanded ?? rows * cols;
+  if (
+    start.row < 0 ||
+    start.row >= rows ||
+    start.col < 0 ||
+    start.col >= cols ||
+    goal.row < 0 ||
+    goal.row >= rows ||
+    goal.col < 0 ||
+    goal.col >= cols
+  ) {
+    return [];
+  }
+  if (grid[start.row][start.col] === 1 || grid[goal.row][goal.col] === 1) {
+    return [];
+  }
+  if (start.row === goal.row && start.col === goal.col) return [];
 
-  const open: Array<{ coord: GridCoord; f: number; g: number }> = [];
-  const gScore = new Map<number, number>();
-  const cameFrom = new Map<number, GridCoord>();
-  const closed = new Set<number>();
+  const total = rows * cols;
+  const limit = maxExpanded ?? total;
+  const startIdx = start.row * cols + start.col;
+  const goalIdx = goal.row * cols + goal.col;
 
-  const startKey = key(start.row, start.col);
-  gScore.set(startKey, 0);
+  const gScore = new Int32Array(total);
+  gScore.fill(0x3fffffff);
+  const cameFrom = new Int32Array(total);
+  cameFrom.fill(-1);
+  const closed = new Uint8Array(total);
+
+  const open = new MinHeap();
+  gScore[startIdx] = 0;
   open.push({
-    coord: start,
+    idx: startIdx,
     g: 0,
     f: Math.abs(goal.row - start.row) + Math.abs(goal.col - start.col),
   });
 
-  const dirs = [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ];
-
   let expanded = 0;
-  while (open.length > 0 && expanded < limit) {
-    // Pick lowest f-score node
-    let bestIdx = 0;
-    for (let i = 1; i < open.length; i++) {
-      if (open[i].f < open[bestIdx].f) bestIdx = i;
-    }
-    const current = open.splice(bestIdx, 1)[0];
-    const currKey = key(current.coord.row, current.coord.col);
+  while (open.size > 0 && expanded < limit) {
+    const current = open.pop()!;
+    const currIdx = current.idx;
+    if (closed[currIdx]) continue;
 
-    if (current.coord.row === goal.row && current.coord.col === goal.col) {
+    if (currIdx === goalIdx) {
+      lastExpandedCount = expanded;
       const path: GridCoord[] = [];
-      let trace: GridCoord | undefined = current.coord;
-      while (trace) {
-        const tk = key(trace.row, trace.col);
-        if (tk === startKey) break;
-        path.push(trace);
-        trace = cameFrom.get(tk);
+      let trace = currIdx;
+      while (trace !== -1 && trace !== startIdx) {
+        const r = (trace / cols) | 0;
+        const c = trace - r * cols;
+        path.push({ row: r, col: c });
+        trace = cameFrom[trace];
       }
       path.reverse();
       return path;
     }
 
-    closed.add(currKey);
+    closed[currIdx] = 1;
     expanded++;
 
-    for (const [dr, dc] of dirs) {
-      const nr = current.coord.row + dr;
-      const nc = current.coord.col + dc;
-      if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
-      if (grid[nr][nc] === 1) continue;
-      const nk = key(nr, nc);
-      if (closed.has(nk)) continue;
+    const cr = (currIdx / cols) | 0;
+    const cc = currIdx - cr * cols;
+    const tentativeG = current.g + 1;
 
-      const tentativeG = current.g + 1;
-      const prevG = gScore.get(nk);
-      if (prevG === undefined || tentativeG < prevG) {
-        gScore.set(nk, tentativeG);
-        cameFrom.set(nk, current.coord);
-        const h = Math.abs(goal.row - nr) + Math.abs(goal.col - nc);
-        open.push({ coord: { row: nr, col: nc }, g: tentativeG, f: tentativeG + h });
+    // 4-neighbors inline for speed
+    if (cr + 1 < rows) {
+      const ni = currIdx + cols;
+      if (!closed[ni] && grid[cr + 1][cc] !== 1 && tentativeG < gScore[ni]) {
+        gScore[ni] = tentativeG;
+        cameFrom[ni] = currIdx;
+        const h = Math.abs(goal.row - (cr + 1)) + Math.abs(goal.col - cc);
+        open.push({ idx: ni, g: tentativeG, f: tentativeG + h });
+      }
+    }
+    if (cr - 1 >= 0) {
+      const ni = currIdx - cols;
+      if (!closed[ni] && grid[cr - 1][cc] !== 1 && tentativeG < gScore[ni]) {
+        gScore[ni] = tentativeG;
+        cameFrom[ni] = currIdx;
+        const h = Math.abs(goal.row - (cr - 1)) + Math.abs(goal.col - cc);
+        open.push({ idx: ni, g: tentativeG, f: tentativeG + h });
+      }
+    }
+    if (cc + 1 < cols) {
+      const ni = currIdx + 1;
+      if (!closed[ni] && grid[cr][cc + 1] !== 1 && tentativeG < gScore[ni]) {
+        gScore[ni] = tentativeG;
+        cameFrom[ni] = currIdx;
+        const h = Math.abs(goal.row - cr) + Math.abs(goal.col - (cc + 1));
+        open.push({ idx: ni, g: tentativeG, f: tentativeG + h });
+      }
+    }
+    if (cc - 1 >= 0) {
+      const ni = currIdx - 1;
+      if (!closed[ni] && grid[cr][cc - 1] !== 1 && tentativeG < gScore[ni]) {
+        gScore[ni] = tentativeG;
+        cameFrom[ni] = currIdx;
+        const h = Math.abs(goal.row - cr) + Math.abs(goal.col - (cc - 1));
+        open.push({ idx: ni, g: tentativeG, f: tentativeG + h });
       }
     }
   }
 
+  lastExpandedCount = expanded;
   return [];
 }
 

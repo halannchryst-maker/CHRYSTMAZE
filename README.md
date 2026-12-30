@@ -1,111 +1,177 @@
 # ChrystMaze: Find the Way. Escape the Maze
 
-Jeu d'action et d'exploration en labyrinthe procédural jouable directement dans le navigateur (version web évoluée du projet Python/Pygame **Jeu du Labyrinthe à bulles**).
+Jeu d'action et d'exploration en labyrinthe procédural développé avec **React 19, TypeScript, Vite, Tailwind CSS, Canvas 2D, PWA et Capacitor Android**.
 
-## Démarrage rapide (en local / VS Code)
+---
 
-Prérequis : **Node.js** (version LTS recommandée).
+## 1. Présentation
+
+Explore un labyrinthe plongé dans la pénombre à la lueur de ta torche, collecte tous les **fragments de clé dorés**, active le **pouvoir unique de ton héros**, affronte ou piège le **Gardien du portail**, et franchis la sortie vers le niveau suivant.
+
+- **7 héros jouables** aux pouvoirs actifs et passifs uniques (`Sorcier`, `Archer`, `Mercenaire`, `Sorcière`, `Robot`, `Chevalier`, `Magicienne`).
+- **4 modes de jeu** : *Classique*, *Écho · Nuit (+25 %)*, *Contre-la-montre (+30 %)*, *Arène · Survie*.
+- **3 difficultés** : *Facile*, *Normale*, *Difficile*.
+- **5 ambiances visuelles** : *Classique* (par défaut), *Crypte maudite*, *Glacier*, *Forge magma*, *Forêt d'émeraude*.
+- **Compagnon lumineux fusionné** : collecte 5 bulles bleues pour éveiller un allié autonome qui éclaire, tire et absorbe un coup fatal.
+- **Bande-son procédurale (5 pistes)** via Web Audio API avec volumes **Musique** et **Effets** séparés.
+- **Progression complète** : étoiles (1 à 3) par niveau, records par mode, statistiques globales et **10 succès réels déblocables**.
+
+---
+
+## 2. Architecture du projet
+
+```text
+src/
+├── App.tsx                       # Orchestration UI, cycle de vie (visibilitychange/pagehide), modales
+├── main.tsx                      # Point d'entrée, favicon officiel, Service Worker (prod uniquement)
+├── components/
+│   ├── MenuOverlay.tsx           # Menu principal & sélection de héros
+│   ├── GameHud.tsx               # HUD adaptatif, contrôles tactiles personnalisables, étoiles, toast succès
+│   ├── SettingsModal.tsx         # Audio (Musique/SFX), Qualité graphique, Tactile, Export/Import JSON
+│   ├── ProgressModal.tsx         # Carte des niveaux, records, stats & succès
+│   ├── DevToolsPanel.tsx         # Outils développeur (cachés par défaut)
+│   ├── LevelEditorModal.tsx      # Éditeur de niveaux visuel avec validation BFS en direct
+│   ├── GuideModal.tsx            # Guide du joueur
+│   ├── TutorialOverlay.tsx       # Tutoriel interactif
+│   └── PWAInstallButton.tsx      # Installation PWA
+└── game/
+    ├── engine.ts                 # Moteur Canvas 2D, boucle rAF, physique, caméra, rendu, overlays debug
+    ├── maze.ts                   # Génération DFS reproductible par seed, validation BFS, buildMazeFromGrid
+    ├── pathfinding.ts            # A* optimisé par tas binaire (Min-Heap) + ligne de vue
+    ├── audio.ts                  # Web Audio API, volumes séparés, playlist, suspend/resume/destroy
+    ├── storage.ts                # Sauvegarde versionnée v2, migration v1 sans perte, export/import JSON
+    ├── achievements.ts           # Catalogue & évaluateur des 10 succès
+    ├── customLevel.ts            # Schéma, validation partagée & import/export de niveaux personnalisés
+    ├── config.ts                 # Héros, difficultés, thèmes, bulles
+    ├── types.ts                  # Contrats TypeScript stricts
+    └── __tests__/                # Suite de tests automatisés Vitest
+android/                          # Projet Android natif Capacitor 9.2 (com.chryst.maze)
+scripts/apply-android-assets.mjs  # Injection de l'icône officielle & splash screen Android
+.github/workflows/build-apk.yml   # CI/CD : lint → tests → build → sync → APK Debug (+ Release APK/AAB signé)
+```
+
+---
+
+## 3. Installation & développement local
+
+Prérequis : **Node.js 24+** recommandé (requis pour `npx cap sync android` avec Capacitor 9).
 
 ```bash
-npm install
+npm install --legacy-peer-deps
 npm run dev
 ```
 
-Puis ouvre `http://localhost:3000` dans ton navigateur.
+Ouvre `http://localhost:3000`.
 
 ---
 
-## Comment jouer
+## 4. Tests automatisés & vérifications
 
-1. **Choisis ton héros et la difficulté** depuis le menu principal (*Facile*, *Normale* ou *Difficile*).
-2. **Explore le labyrinthe à la lueur de ta torche** : la mini-carte (en bas à gauche sur ordinateur, en haut à droite sur mobile) affiche de **petites clés dorées** indiquant la position des fragments **sans montrer le chemin**. Dès que tu approches d'une clé, elle se met à **clignoter vite** !
-3. **Récupère tous les fragments de clé** (3 à 6 selon le niveau et la difficulté). Les bulles classiques servent au score et aux bonus/pouvoirs. Enchaîner deux fragments en moins de 14 s donne un bonus **Clé rapide (+60 pts)**.
-4. **Dès le niveau 2, le dernier fragment est détenu par le Gardien du portail** : bats-le ou piège-le (`E`) pour le faire tomber.
-5. **Une fois la clé complète**, les deux battants de la grande porte en pierre s'ouvrent sur un passage émeraude lumineux : traverse-le pour passer au niveau suivant !
-
-Un **tutoriel interactif** se lance automatiquement lors de ta première partie pour te faire tester chaque touche. Tu peux aussi le relancer ou ouvrir le **Guide** à tout moment depuis le menu principal, le menu Pause ou le bouton `?` en jeu.
+```bash
+npm run lint        # Vérification stricte TypeScript (tsc --noEmit)
+npm test            # Suite Vitest (labyrinthes, BFS, A*, sauvegarde, éditeur, succès)
+npm run test:watch  # Mode watch pendant le développement
+npm run verify      # Exécute lint + test + build
+```
 
 ---
 
-## Toutes les touches & contrôles
+## 5. Build Web (PWA)
+
+```bash
+npm run build
+npm run preview
+```
+
+Le bundle optimisé est généré dans `dist/`. Le Service Worker PWA est enregistré uniquement en production et nettoie automatiquement les anciens caches.
+
+---
+
+## 6. Build Android (Capacitor + Gradle)
+
+```bash
+npm run build
+npm run android:prepare   # Applique l'icône officielle et les splash screens CHRYSTMAZE
+npx cap sync android      # Nécessite Node.js 24+
+```
+
+### Compiler l'APK Debug
+
+```bash
+cd android
+./gradlew assembleDebug --no-daemon
+```
+
+Sortie : `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+### Compiler l'APK Release & l'AAB signés (Google Play)
+
+Définis les variables d'environnement suivantes sans jamais commiter le keystore :
+
+```bash
+export ANDROID_KEYSTORE_PATH=/chemin/vers/mon-keystore.jks
+export ANDROID_KEYSTORE_PASSWORD="***"
+export ANDROID_KEY_ALIAS="chrystmaze"
+export ANDROID_KEY_PASSWORD="***"
+cd android
+./gradlew assembleRelease bundleRelease --no-daemon
+```
+
+Sorties :
+- APK Release : `android/app/build/outputs/apk/release/app-release.apk`
+- Bundle Play Store : `android/app/build/outputs/bundle/release/app-release.aab`
+
+---
+
+## 7. CI/CD GitHub Actions
+
+Le workflow `.github/workflows/build-apk.yml` s'exécute à chaque push sur `main`/`master` :
+1. `npm run lint` (TypeScript)
+2. `npm test` (Vitest)
+3. `npm run build` (Vite + PWA)
+4. `node scripts/apply-android-assets.mjs` + `npx cap sync android` + vérification des icônes et splash screens
+5. Build et upload de **CHRYSTMAZE.apk** (Debug) + mise à jour de la Release `latest`
+6. **Si et seulement si** les 4 secrets GitHub sont configurés (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), compile et publie aussi l'**APK Release** et l'**AAB** signés.
+
+---
+
+## 8. Sauvegarde de la clé de signature (IMPORTANT)
+
+- Génère une seule fois ton keystore privé :
+  ```bash
+  keytool -genkey -v -keystore chrystmaze-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias chrystmaze
+  ```
+- **Sauvegarde ce fichier `.jks` et ses mots de passe dans au moins 2 endroits sûrs hors du dépôt Git** (ex. coffre-fort de mots de passe + stockage chiffré). Perdre cette clé empêche toute mise à jour ultérieure sur Google Play.
+- Ne commite jamais de fichier `.jks`, `.keystore` ou mot de passe dans GitHub.
+
+---
+
+## 9. Mise à jour des versions
+
+- **Web / PWA** : incrémente `version` dans `package.json`.
+- **Android** : en local, passe `-PCHRYSTMAZE_VERSION_CODE=2 -PCHRYSTMAZE_VERSION_NAME=1.1.0` ou mets à jour `versionCode`/`versionName` dans `android/app/build.gradle`. En CI GitHub Actions, `ANDROID_VERSION_CODE` est automatiquement incrémenté via `github.run_number`.
+
+---
+
+## 10. Mode Développeur & Éditeur de niveaux
+
+Le Mode Développeur est **caché de l'interface publique** et peut être activé par l'un de ces moyens :
+- Paramètre URL : `?dev=1`
+- Raccourci clavier : `Ctrl + Shift + D`
+- Mobile / Paramètres : **5 appuis rapides** sur le numéro de version (`CHRYSTMAZE v1.0.0`) en bas de la fenêtre *Paramètres*.
+
+Il donne accès à : saut direct vers un niveau, déblocage temporaire, invincibilité, overlays de debug (collisions, chemins A*, vision IA, coordonnées), graine personnalisée/régénération, téléportation vers la sortie, simulation victoire/défaite et **Éditeur de niveaux visuel** (validation BFS en direct, test immédiat dans le vrai moteur, sauvegarde locale et import/export JSON).
+
+---
+
+## 11. Commandes en jeu
 
 | Action | Clavier | Souris / Tactile |
 | --- | --- | --- |
-| Déplacement | `Flèches`, `ZQSD` (AZERTY) ou `WASD` (QWERTY) | Pavé directionnel (mobile) |
-| Tirer une bulle | `Espace` | Clic gauche / Bouton viseur (mobile) |
-| Poser une bulle-piège | `E` | Bouton piège violet (mobile) |
-| Pouvoir actif du héros | `F` ou `Shift` | Bouton éclair (mobile) |
-| Onde sonar (mode Écho) | `V` | Bouton radar cyan (mobile) |
-| Afficher / masquer la carte | `M` | Bouton carte en haut à droite |
-| Pause / Reprendre | `P` ou `Échap` | Bouton pause en haut à droite |
-| Recommencer (en fin de partie) | `R` | Bouton Rejouer |
-| Démarrer (menu titre) | `Entrée` | Bouton Commencer |
-
----
-
-## Les 7 héros et leurs pouvoirs actifs
-
-| Héros | Rôle | PV | Vitesse | Cadence | Bonus passif | Pouvoir actif (`F` / `Shift`) | Recharge |
-| --- | --- | :-: | :-: | :-: | --- | --- | :-: |
-| **Sorcier** | Éclaireur | 3 | 100 % | 2,1/s | Halo lumineux +45 px | **Flash solaire** — révèle largement le labyrinthe (4 s) | 9 s |
-| **Archer** | Tireur rapide | 3 | 105 % | 3,6/s | Cadence rapide & tir véloce | **Flèche perforante** — traverse murs et ennemis (2 dégâts) | 6 s |
-| **Mercenaire** | Agile | 3 | 118 % | 2,4/s | Vitesse +18 % | **Dash éclair** — bond rapide avec invincibilité brève | 5 s |
-| **Sorcière** | Givrante | 3 | 102 % | 2,2/s | Tirs ralentissants | **Onde de givre** — gèle et blesse autour d'elle | 10 s |
-| **Robot** | Blindé | 4 | 96 % | 2,6/s | 4 PV & bouclier rapide | **Impulsion** — réactive le bouclier et détruit les tirs proches | 11 s |
-| **Chevalier** | Résistant | 5 | 94 % | 2,0/s | 5 PV au départ | **Charge vaillante** — fonce bouclier levé (2 dégâts) | 8 s |
-| **Magicienne** | Collectrice | 3 | 104 % | 2,3/s | Aimant à bulles (96 px) | **Vortex de bulles** — attire les bulles lointaines + vitesse | 9 s |
-
----
-
-## Les 6 types de bulles
-
-| Bulle | Couleur | Points | Effet |
-| --- | --- | :-: | --- |
-| **Point** | Bleu ciel | +15 | Fait progresser le quota de la porte |
-| **Vitesse +** | Émeraude | +25 | Accélère temporairement ton héros |
-| **Ralenti** | Rouge corail | +10 | Ralentit brièvement (malus à esquiver ou prendre pour le quota) |
-| **Lumière +** | Or / Ambre | +20 | Agrandit nettement le halo de ta torche |
-| **Gel** | Cyan glacé | +30 | Gèle tous les ennemis pendant 4 s |
-| **Piège +1** | Violet magenta | +20 | Ajoute 1 charge de bulle-piège (`E`, max 4) |
-
----
-
-## Difficultés
-
-| Niveau | Taille du labyrinthe | Ennemis de base | Lumière de torche | Quota de bulles |
-| --- | :-: | :-: | :-: | :-: |
-| **Facile** | 27 × 19 | 3 | 235 px | 45 % |
-| **Normale** | 33 × 23 | 4 | 195 px | 55 % |
-| **Difficile** | 39 × 27 | 6 | 165 px | 65 % |
-
-À partir du **niveau 2**, un **Gardien du portail** protège la chambre devant la sortie. Utilise tes bulles-pièges (`E`), ton bouclier rechargeable et le pouvoir actif de ton héros pour le vaincre ou le contourner.
-
-### Bulle lumineuse alliée (fusion de 5 bulles bleues)
-
-Ramasse **5 bulles bleues** pour les fusionner et donner naissance à une bulle lumineuse expressive aux couleurs de ton héros. Elle se place **devant toi** pour éclairer les couloirs sombres, tire automatiquement sur les ennemis proches et peut se **sacrifier en urgence** pour absorber un coup (geler et repousser les ennemis proches) lorsque ton bouclier est épuisé ! Il faudra alors refusionner 5 bulles bleues pour la réveiller.
-
-### Playlist musicale sous tension (5 pistes)
-
-Une bande-son sombre et rythmée (nappes graves, battement de cœur sourd et arpèges en tension) accompagne l'aventure dans un décor nettement plus dark. Change de piste manuellement (`◄` / `►`) ou active l'enchaînement automatique depuis le menu principal ou le menu Pause : *Ombres du Labyrinthe*, *Traque Souterraine*, *Cœur d’Obsidienne*, *Brume Écarlate* et *Le Dernier Couloir*.
-
-### Modes de jeu spéciaux
-
-- **Écho / Nuit totale (+25 % pts)** : obscurité intense avec halo réduit. Envoie une **onde sonar (`V` ou bouton radar mobile)** toutes les 3,2 s pour révéler brièvement les murs, explorer la mini-carte et détecter les **ennemis (losanges rouges)** ainsi que les **fragments de clé (anneaux dorés)**. Tes tirs créent aussi de petites ondes acoustiques.
-- **Contre-la-montre (+30 % pts)** : une **brume violette sombre** progresse peu à peu depuis l'entrée (visible dans le niveau et sur la mini-carte). Récupère les clés et franchis la porte avant d'être englouti pour décrocher un bonus de temps !
-- **Arène / Survie** : labyrinthe ouvert avec piliers de couverture, vagues d'ennemis de plus en plus intenses (boss tous les 3 vagues) et bulles qui réapparaissent régulièrement.
-
-### Événements aléatoires en plein niveau (10 s)
-
-- **Pluie de bulles dorées** : des étincelles pleuvent et des bulles dorées (+40 pts) apparaissent autour de toi.
-- **Extinction partielle des torches** : le halo lumineux rétrécit brièvement.
-- **Frénésie des gardiens** : les ennemis accélèrent, mais chaque élimination rapporte **×2 points**.
-
----
-
-## Architecture technique
-
-- **React 19 + TypeScript + Vite** pour l'interface (menus, HUD, guide, tutoriel).
-- **Canvas 2D** à 60 FPS (`src/game/engine.ts`) pour le rendu des murs, de la double porte animée, de l'éclairage torche radial et de la mini-carte.
-- **Génération DFS + validation BFS** (`src/game/maze.ts`) garantissant des niveaux toujours jouables et accessibles.
-- **IA ennemie A\*** (`src/game/pathfinding.ts`) avec patrouille, ligne de vue et poursuite intelligente.
-- **Web Audio API** (`src/game/audio.ts`) pour la musique d'ambiance générative libre de droits et les effets sonores.
+| Déplacement | `Flèches`, `ZQSD`, `WASD` | Joystick tactile (gaucher/droitier, taille & opacité réglables) |
+| Tirer | `Espace` | Clic gauche / Bouton viseur |
+| Bulle-piège | `E` | Bouton piège violet |
+| Pouvoir actif | `F` ou `Shift` | Bouton éclair |
+| Onde sonar (mode Écho) | `V` | Bouton radar cyan |
+| Mini-carte | `M` | Bouton carte |
+| Pause | `P` ou `Échap` | Bouton pause (auto-pause en arrière-plan) |

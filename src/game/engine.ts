@@ -1,6 +1,6 @@
+import { evaluateNewAchievements } from './achievements';
 import { SoundManager } from './audio';
 import {
-  BEST_SCORE_KEY,
   BUBBLE_META,
   CHARACTER_BY_ID,
   CHARACTERS,
@@ -8,22 +8,28 @@ import {
   DIFFICULTY_BY_ID,
   PLAYER_BASE_SPEED,
   PLAYER_SIZE,
-  THEME_STORAGE_KEY,
   TILE_SIZE,
 } from './config';
-import { generateMaze, getFloorCells, isWallAtWorld } from './maze';
+import { customLevelToMaze } from './customLevel';
+import { generateMaze, generateRunSeed, getFloorCells, isWallAtWorld } from './maze';
 import { findPathAStar, hasLineOfSight } from './pathfinding';
+import { levelKey, loadSave, updateSave } from './storage';
 import type {
+  AchievementDef,
   ActiveEffectView,
   BubbleEntity,
   BubbleType,
   CharacterId,
+  CustomLevelData,
   DecorThemeId,
+  DevFlags,
   DifficultyId,
   EnemyEntity,
   FloatingText,
   GameModeId,
   GameScreenState,
+  GraphicsQuality,
+  GridCoord,
   HudSnapshot,
   MazeData,
   Particle,
@@ -104,6 +110,26 @@ export class LabyrintheEngine {
   private totalEnemiesDefeated = 0;
   private levelBonus = 0;
   private runTime = 0;
+  private runSeed = generateRunSeed();
+  private levelSeed = 0;
+  private levelDamageTaken = 0;
+  private levelStartElapsed = 0;
+  private lastLevelStars = 0;
+  private graphicsQuality: GraphicsQuality = 'auto';
+  private floorCellsCache: GridCoord[] = [];
+  private activeCustomLevel: CustomLevelData | null = null;
+  private recentAchievement: AchievementDef | null = null;
+  private achievementToastTimer = 0;
+  private devFlags: DevFlags = {
+    enabled: false,
+    invincible: false,
+    unlockAllLevels: false,
+    showCollisions: false,
+    showPaths: false,
+    showVision: false,
+    showCoords: false,
+  };
+  private backgrounded = false;
 
   private maze: MazeData;
   private player = {
@@ -205,19 +231,17 @@ export class LabyrintheEngine {
     this.onHudUpdate = onHudUpdate;
     this.audio = new SoundManager();
 
-    try {
-      const saved = window.localStorage.getItem(BEST_SCORE_KEY);
-      if (saved) this.bestScore = Number.parseInt(saved, 10) || 0;
-      const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY) as DecorThemeId | null;
-      if (savedTheme && savedTheme in DECOR_THEME_BY_ID) {
-        this.themeId = savedTheme;
-      }
-    } catch {
-      this.bestScore = 0;
-    }
+    const save = loadSave();
+    this.themeId = save.preferences.theme in DECOR_THEME_BY_ID ? save.preferences.theme : 'classic';
+    this.gameMode = save.preferences.lastMode;
+    this.difficultyId = save.preferences.lastDifficulty;
+    this.characterId = CHARACTER_BY_ID[save.preferences.lastCharacter] ? save.preferences.lastCharacter : 'Sorcier';
+    this.graphicsQuality = save.preferences.graphicsQuality;
+    this.minimapVisible = save.preferences.minimapVisible;
+    this.bestScore = save.bestScores[this.gameMode] ?? save.stats.bestScoreOverall ?? 0;
 
     this.loadAssets();
-    this.maze = generateMaze(1, 33, 23, 1);
+    this.maze = generateMaze(1, 33, 23, this.runSeed);
     this.loadLevel(1, true);
     this.resize(window.innerWidth, window.innerHeight);
     this.emitHud();
@@ -259,20 +283,29 @@ export class LabyrintheEngine {
       this.lastTimestamp = now;
       const dt = Math.min(rawDt, 0.05);
 
-      this.runTime += dt;
-      if (this.screen === 'PLAYING') {
-        this.update(dt);
-      } else if (this.screen === 'TITLE_MENU' || this.screen === 'CHARACTER_SELECT') {
-        // Gentle idle camera drift on background canvas
-        const worldW = this.maze.cols * this.maze.tileSize;
-        const worldH = this.maze.rows * this.maze.tileSize;
-        const maxX = Math.max(0, worldW - this.viewW);
-        const maxY = Math.max(0, worldH - this.viewH);
-        this.camera.x = maxX * (0.5 + 0.35 * Math.sin(this.runTime * 0.12));
-        this.camera.y = maxY * (0.5 + 0.35 * Math.cos(this.runTime * 0.09));
+      if (this.achievementToastTimer > 0) {
+        this.achievementToastTimer = Math.max(0, this.achievementToastTimer - dt);
+        if (this.achievementToastTimer === 0) {
+          this.recentAchievement = null;
+          this.emitHud();
+        }
       }
 
-      this.render();
+      this.runTime += dt;
+      if (!this.backgrounded) {
+        if (this.screen === 'PLAYING') {
+          this.update(dt);
+        } else if (this.screen === 'TITLE_MENU' || this.screen === 'CHARACTER_SELECT') {
+          // Gentle idle camera drift on background canvas
+          const worldW = this.maze.cols * this.maze.tileSize;
+          const worldH = this.maze.rows * this.maze.tileSize;
+          const maxX = Math.max(0, worldW - this.viewW);
+          const maxY = Math.max(0, worldH - this.viewH);
+          this.camera.x = maxX * (0.5 + 0.35 * Math.sin(this.runTime * 0.12));
+          this.camera.y = maxY * (0.5 + 0.35 * Math.cos(this.runTime * 0.09));
+        }
+        this.render();
+      }
 
       this.hudEmitAccum += dt;
       if (this.hudEmitAccum >= 0.08) {
@@ -289,13 +322,24 @@ export class LabyrintheEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
-    this.audio.stopMusic();
+    this.audio.destroy();
+  }
+
+  private getEffectiveQuality(): Exclude<GraphicsQuality, 'auto'> {
+    if (this.graphicsQuality !== 'auto') return this.graphicsQuality;
+    const isNarrow = this.viewW < 768;
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const cores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 4;
+    if (cores <= 4 && isNarrow) return 'low';
+    if (isNarrow || dpr > 2) return 'balanced';
+    return 'high';
   }
 
   public resize(width: number, height: number) {
-    // Cap DPR slightly on mobile screens to sustain smooth 60 FPS & reduce battery drain
+    const q = this.getEffectiveQuality();
     const rawDpr = window.devicePixelRatio || 1;
-    const dpr = Math.min(rawDpr, width < 768 ? 1.5 : 2);
+    const maxDpr = q === 'low' ? 1.0 : q === 'balanced' ? 1.5 : 2;
+    const dpr = Math.min(rawDpr, maxDpr);
     this.viewW = Math.max(320, width);
     this.viewH = Math.max(240, height);
     this.canvas.width = Math.floor(this.viewW * dpr);
@@ -304,9 +348,10 @@ export class LabyrintheEngine {
     this.canvas.style.height = `${this.viewH}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Offscreen lighting canvas at half resolution for silky FPS
-    this.lightCanvas.width = Math.max(160, Math.floor(this.viewW * 0.5));
-    this.lightCanvas.height = Math.max(120, Math.floor(this.viewH * 0.5));
+    // Offscreen lighting canvas resolution adapts cleanly to quality tier
+    const lightScale = q === 'low' ? 0.35 : q === 'balanced' ? 0.5 : 0.65;
+    this.lightCanvas.width = Math.max(128, Math.floor(this.viewW * lightScale));
+    this.lightCanvas.height = Math.max(96, Math.floor(this.viewH * lightScale));
   }
 
   public setReducedMotion(enabled: boolean) {
@@ -319,18 +364,28 @@ export class LabyrintheEngine {
 
   public setCharacter(id: CharacterId) {
     this.characterId = id;
+    updateSave((s) => {
+      s.preferences.lastCharacter = id;
+    });
     this.audio.play('nav');
     this.emitHud();
   }
 
   public setDifficulty(id: DifficultyId) {
     this.difficultyId = id;
+    updateSave((s) => {
+      s.preferences.lastDifficulty = id;
+    });
     this.audio.play('nav');
     this.emitHud();
   }
 
   public setGameMode(mode: GameModeId) {
     this.gameMode = mode;
+    const save = updateSave((s) => {
+      s.preferences.lastMode = mode;
+    });
+    this.bestScore = save.bestScores[mode] ?? 0;
     this.audio.play('nav');
     this.emitHud();
   }
@@ -338,12 +393,19 @@ export class LabyrintheEngine {
   public setTheme(theme: DecorThemeId) {
     if (!(theme in DECOR_THEME_BY_ID)) return;
     this.themeId = theme;
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage restrictions
-    }
+    updateSave((s) => {
+      s.preferences.theme = theme;
+    });
     this.audio.play('nav');
+    this.emitHud();
+  }
+
+  public setGraphicsQuality(quality: GraphicsQuality) {
+    this.graphicsQuality = quality;
+    updateSave((s) => {
+      s.preferences.graphicsQuality = quality;
+    });
+    this.resize(this.viewW, this.viewH);
     this.emitHud();
   }
 
@@ -383,6 +445,147 @@ export class LabyrintheEngine {
     this.emitHud();
   }
 
+  public setMusicVolume(volume: number) {
+    this.audio.unlock();
+    this.audio.setMusicVolume(volume);
+    this.emitHud();
+  }
+
+  public setSfxVolume(volume: number) {
+    this.audio.unlock();
+    this.audio.setSfxVolume(volume);
+    this.emitHud();
+  }
+
+  /** Pauses loop rendering/audio cleanly on visibilitychange/pagehide and resumes safely. */
+  public setBackgrounded(hidden: boolean) {
+    this.backgrounded = hidden;
+    if (hidden) {
+      this.clearInputs();
+      if (this.screen === 'PLAYING') {
+        this.screen = 'PAUSED';
+        this.emitHud();
+      }
+      this.audio.suspend();
+    } else {
+      this.lastTimestamp = performance.now();
+      this.audio.resume();
+    }
+  }
+
+  public setRunSeed(seed: number) {
+    const clean = Math.abs(Math.floor(seed)) || generateRunSeed();
+    this.runSeed = clean;
+    this.emitHud();
+  }
+
+  public regenerateSeedAndRestart() {
+    this.runSeed = generateRunSeed();
+    this.activeCustomLevel = null;
+    this.loadLevel(this.level, true);
+    this.screen = 'PLAYING';
+    this.syncMusic();
+    this.emitHud();
+  }
+
+  public startAtLevel(level: number) {
+    this.audio.unlock();
+    this.clearInputs();
+    this.activeCustomLevel = null;
+    this.level = Math.max(1, Math.floor(level));
+    this.score = 0;
+    this.elapsedSeconds = 0;
+    this.totalEnemiesDefeated = 0;
+    this.levelBonus = 0;
+    this.runSeed = generateRunSeed();
+    this.loadLevel(this.level, true);
+    this.screen = 'PLAYING';
+    this.syncMusic();
+    this.audio.play('restart');
+    this.emitHud();
+  }
+
+  public loadCustomLevel(data: CustomLevelData) {
+    this.audio.unlock();
+    this.clearInputs();
+    this.activeCustomLevel = data;
+    this.level = 1;
+    this.score = 0;
+    this.elapsedSeconds = 0;
+    this.totalEnemiesDefeated = 0;
+    this.levelBonus = 0;
+    this.loadLevel(1, true);
+    this.screen = 'PLAYING';
+    this.syncMusic();
+    this.audio.play('restart');
+    this.emitHud();
+  }
+
+  public getDevFlags(): DevFlags {
+    return { ...this.devFlags };
+  }
+
+  public setDevFlags(patch: Partial<DevFlags>) {
+    this.devFlags = { ...this.devFlags, ...patch };
+    this.emitHud();
+  }
+
+  public teleportToExit() {
+    const ex = this.maze.exitRect;
+    this.player.x = Math.max(TILE_SIZE, ex.x - this.player.size - 18);
+    this.player.y = ex.y + (ex.h - this.player.size) / 2;
+    this.updateCamera(1);
+    this.revealFogOfWar();
+    this.emitHud();
+  }
+
+  public simulateWin() {
+    this.keysCollected = this.keysTotal;
+    this.completeCurrentLevel();
+  }
+
+  public simulateDefeat() {
+    this.player.hp = 0;
+    this.triggerGameOver();
+  }
+
+  public reloadFromSave() {
+    const save = loadSave();
+    this.themeId = save.preferences.theme;
+    this.graphicsQuality = save.preferences.graphicsQuality;
+    this.minimapVisible = save.preferences.minimapVisible;
+    this.bestScore = save.bestScores[this.gameMode] ?? 0;
+    this.resize(this.viewW, this.viewH);
+    this.emitHud();
+  }
+
+  private checkAchievements(extra: {
+    levelCompletedNow?: boolean;
+    levelTimeSec?: number;
+    levelDamageTaken?: number;
+    justFusedCompanion?: boolean;
+    justKilledBoss?: boolean;
+  } = {}) {
+    const save = loadSave();
+    const newly = evaluateNewAchievements({
+      stats: save.stats,
+      alreadyUnlocked: save.achievements,
+      arenaWave: this.arenaWave,
+      ...extra,
+    });
+    if (newly.length > 0) {
+      updateSave((s) => {
+        for (const a of newly) {
+          if (!s.achievements.includes(a.id)) s.achievements.push(a.id);
+        }
+      });
+      this.recentAchievement = newly[0];
+      this.achievementToastTimer = 3.8;
+      this.audio.playAchievement();
+      this.emitHud();
+    }
+  }
+
   private syncMusic() {
     if (this.screen === 'TITLE_MENU' || this.screen === 'CHARACTER_SELECT' || this.screen === 'PAUSED') {
       this.audio.setMusicMode('menu');
@@ -401,6 +604,9 @@ export class LabyrintheEngine {
 
   public toggleMinimap() {
     this.minimapVisible = !this.minimapVisible;
+    updateSave((s) => {
+      s.preferences.minimapVisible = this.minimapVisible;
+    });
     this.audio.play('nav');
     this.emitHud();
   }
@@ -409,11 +615,16 @@ export class LabyrintheEngine {
     this.audio.unlock();
     this.clearInputs();
     this.mouse.active = false;
+    this.activeCustomLevel = null;
+    this.runSeed = generateRunSeed();
     this.level = 1;
     this.score = 0;
     this.elapsedSeconds = 0;
     this.totalEnemiesDefeated = 0;
     this.levelBonus = 0;
+    updateSave((s) => {
+      s.stats.totalRuns += 1;
+    });
     this.loadLevel(1, true);
     this.screen = 'PLAYING';
     this.syncMusic();
@@ -753,6 +964,11 @@ export class LabyrintheEngine {
     const reward = this.activeEvent?.id === 'guardian_frenzy' ? baseReward * 2 : baseReward;
     this.enemies.splice(index, 1);
     this.totalEnemiesDefeated += 1;
+    updateSave((s) => {
+      s.stats.totalEnemiesDefeated += 1;
+      if (isBoss) s.stats.totalBossesDefeated += 1;
+    });
+    this.checkAchievements({ justKilledBoss: isBoss });
     this.addScore(reward);
     if (isBoss) {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
@@ -825,9 +1041,20 @@ export class LabyrintheEngine {
   private loadLevel(level: number, resetHp: boolean) {
     const diff = DIFFICULTY_BY_ID[this.difficultyId];
     const profile = CHARACTER_BY_ID[this.characterId];
-    const seedOffset = this.difficultyId === 'facile' ? 1 : this.difficultyId === 'normale' ? 2 : 3;
+    const diffOffset = this.difficultyId === 'facile' ? 1 : this.difficultyId === 'normale' ? 2 : 3;
+    const custom = this.activeCustomLevel;
 
-    this.maze = generateMaze(level, diff.cols, diff.rows, seedOffset, this.gameMode === 'arena');
+    if (custom) {
+      this.maze = customLevelToMaze(custom);
+      this.levelSeed = 0;
+    } else {
+      this.maze = generateMaze(level, diff.cols, diff.rows, this.runSeed + diffOffset * 101, this.gameMode === 'arena');
+      this.levelSeed = this.maze.seed ?? this.runSeed;
+    }
+    this.floorCellsCache = getFloorCells(this.maze);
+    this.levelDamageTaken = 0;
+    this.levelStartElapsed = this.elapsedSeconds;
+    this.lastLevelStars = 0;
     this.bubbles = [];
     this.traps = [];
     this.rings = [];
@@ -893,10 +1120,81 @@ export class LabyrintheEngine {
     // Snap camera immediately on level start
     this.updateCamera(1);
 
-    const floorCells = getFloorCells(this.maze).filter((c) => {
+    const floorCells = this.floorCellsCache.filter((c) => {
       const distStart = Math.hypot(c.col - this.maze.entrance.col, c.row - this.maze.entrance.row);
       return distStart > 2;
     });
+
+    if (custom) {
+      let bId = 1;
+      for (const pos of custom.bubbles) {
+        const cx = pos.col * TILE_SIZE + TILE_SIZE / 2;
+        const cy = pos.row * TILE_SIZE + TILE_SIZE / 2;
+        this.bubbles.push({ id: bId++, x: cx, y: cy, baseY: cy, radius: 13, type: 'point', phase: bId * 0.7, collected: false });
+      }
+      for (const pos of custom.keys) {
+        const kx = pos.col * TILE_SIZE + TILE_SIZE / 2;
+        const ky = pos.row * TILE_SIZE + TILE_SIZE / 2;
+        this.bubbles.push({ id: 5000 + bId++, x: kx, y: ky, baseY: ky, radius: 15, type: 'cle', phase: bId * 0.9, collected: false });
+      }
+      this.keysTotal = custom.keys.length;
+      this.bubblesQuota = Math.max(1, custom.bubbles.length);
+      const otherChars = CHARACTERS.filter((c) => c.id !== this.characterId);
+      custom.enemies.forEach((pos, idx) => {
+        const size = 34;
+        const archetype: 'scout' | 'shooter' = idx % 2 === 1 ? 'shooter' : 'scout';
+        this.enemies.push({
+          id: idx + 1,
+          x: pos.col * TILE_SIZE + (TILE_SIZE - size) / 2,
+          y: pos.row * TILE_SIZE + (TILE_SIZE - size) / 2,
+          size,
+          speed: diff.enemySpeed,
+          hp: 2,
+          maxHp: 2,
+          vision: diff.enemyVision,
+          state: 'patrol',
+          dirX: idx % 2 === 0 ? 1 : -1,
+          dirY: 0,
+          path: [],
+          recalcTimer: Math.random() * 0.25,
+          lastTargetCellKey: -1,
+          shootTimer: 1.0,
+          frozenTimer: 0,
+          trappedTimer: 0,
+          hitFlash: 0,
+          imageKey: otherChars[idx % otherChars.length].id,
+          archetype,
+        });
+      });
+      if (custom.boss) {
+        const bossSize = 38;
+        this.enemies.push({
+          id: 999,
+          x: custom.boss.col * TILE_SIZE + (TILE_SIZE - bossSize) / 2,
+          y: custom.boss.row * TILE_SIZE + (TILE_SIZE - bossSize) / 2,
+          size: bossSize,
+          speed: diff.enemySpeed * 0.9,
+          hp: 6,
+          maxHp: 6,
+          vision: diff.enemyVision + 130,
+          state: 'patrol',
+          dirX: 0,
+          dirY: 1,
+          path: [],
+          recalcTimer: 0.2,
+          lastTargetCellKey: -1,
+          shootTimer: 1.4,
+          frozenTimer: 0,
+          trappedTimer: 0,
+          hitFlash: 0,
+          imageKey: otherChars[0].id,
+          archetype: 'guardian',
+          carriesKey: false,
+        });
+      }
+      this.revealFogOfWar();
+      return;
+    }
 
     // Regular bubbles (score & bonus/malus effects)
     const totalBubbles = Math.min(floorCells.length - 10, 14 + level * 3);
@@ -1008,6 +1306,7 @@ export class LabyrintheEngine {
         dirY: Math.random() > 0.5 ? 1 : -1,
         path: [],
         recalcTimer: Math.random() * 0.25,
+        lastTargetCellKey: -1,
         shootTimer: 0.9 + Math.random() * diff.enemyShootCooldown,
         frozenTimer: 0,
         trappedTimer: 0,
@@ -1053,6 +1352,7 @@ export class LabyrintheEngine {
         dirY: 1,
         path: [],
         recalcTimer: 0.2,
+        lastTargetCellKey: -1,
         shootTimer: 1.4,
         frozenTimer: 0,
         trappedTimer: 0,
@@ -1094,7 +1394,7 @@ export class LabyrintheEngine {
   private spawnRandomBubble(goldRain = false) {
     const pCx = this.player.x + this.player.size / 2;
     const pCy = this.player.y + this.player.size / 2;
-    const cells = getFloorCells(this.maze).filter((c) => {
+    const cells = this.floorCellsCache.filter((c) => {
       const wx = c.col * TILE_SIZE + TILE_SIZE / 2;
       const wy = c.row * TILE_SIZE + TILE_SIZE / 2;
       const d = Math.hypot(wx - pCx, wy - pCy);
@@ -1154,7 +1454,7 @@ export class LabyrintheEngine {
     const otherChars = CHARACTERS.filter((c) => c.id !== this.characterId);
     const pCx = this.player.x + this.player.size / 2;
     const pCy = this.player.y + this.player.size / 2;
-    const spawnCells = getFloorCells(this.maze).filter((c) => {
+    const spawnCells = this.floorCellsCache.filter((c) => {
       const wx = c.col * TILE_SIZE + TILE_SIZE / 2;
       const wy = c.row * TILE_SIZE + TILE_SIZE / 2;
       return Math.hypot(wx - pCx, wy - pCy) >= 240;
@@ -1180,6 +1480,7 @@ export class LabyrintheEngine {
         dirY: 0,
         path: [],
         recalcTimer: Math.random() * 0.25,
+        lastTargetCellKey: -1,
         shootTimer: 0.9 + Math.random() * diff.enemyShootCooldown,
         frozenTimer: 0,
         trappedTimer: 0,
@@ -1207,6 +1508,7 @@ export class LabyrintheEngine {
         dirY: 1,
         path: [],
         recalcTimer: 0.2,
+        lastTargetCellKey: -1,
         shootTimer: 1.3,
         frozenTimer: 0,
         trappedTimer: 0,
@@ -1557,6 +1859,12 @@ export class LabyrintheEngine {
           const waveBonus = 100 * this.arenaWave;
           this.addScore(waveBonus);
           this.arenaWave += 1;
+          updateSave((s) => {
+            if (this.arenaWave > s.stats.bestWaveArena) {
+              s.stats.bestWaveArena = this.arenaWave;
+            }
+          });
+          this.checkAchievements();
           if (this.arenaWave % 3 === 0) {
             this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
           }
@@ -1663,9 +1971,13 @@ export class LabyrintheEngine {
 
         if (e.state === 'chase') {
           e.recalcTimer += dt;
-          if (e.path.length === 0 || e.recalcTimer >= 0.35) {
+          const targetCellKey = playerCell.row * this.maze.cols + playerCell.col;
+          const recalcInterval = dist < 240 ? 0.28 : 0.55;
+          const targetChanged = targetCellKey !== e.lastTargetCellKey;
+          if (e.path.length === 0 || (e.recalcTimer >= recalcInterval && targetChanged)) {
             const start = { row: Math.floor(eCy / TILE_SIZE), col: Math.floor(eCx / TILE_SIZE) };
             e.path = findPathAStar(this.maze, start, playerCell);
+            e.lastTargetCellKey = targetCellKey;
             e.recalcTimer = 0;
           }
 
@@ -1741,14 +2053,24 @@ export class LabyrintheEngine {
       }
     }
 
-    // Projectiles (with wall collisions, safe single removal, and real enemy death!)
+    // Projectiles (with 2-substep tunneling prevention, wall collisions, and real enemy death)
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
+      const stepDist = Math.hypot(p.vx * dt, p.vy * dt);
+      const substeps = stepDist > 14 ? 2 : 1;
+      const subDt = dt / substeps;
+      let hitWall = false;
+      for (let s = 0; s < substeps; s++) {
+        p.x += p.vx * subDt;
+        p.y += p.vy * subDt;
+        if (!p.piercing && isWallAtWorld(this.maze, p.x, p.y)) {
+          hitWall = true;
+          break;
+        }
+      }
       p.life -= dt;
 
-      if (p.life <= 0 || (!p.piercing && isWallAtWorld(this.maze, p.x, p.y))) {
+      if (p.life <= 0 || hitWall) {
         this.spawnParticles(p.x, p.y, p.color, 4, 80);
         if (this.gameMode === 'echo' && p.life > 0) {
           this.emitSonarWave(p.x, p.y, 145, 0.52, p.color, true);
@@ -1874,13 +2196,14 @@ export class LabyrintheEngine {
       if (this.echoPings[i].life <= 0) this.echoPings.splice(i, 1);
     }
 
-    // Particles & floating texts
+    // Particles & floating texts (frame-rate independent damping)
+    const dragFactor = Math.pow(0.025, dt);
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const pt = this.particles[i];
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.vx *= 0.94;
-      pt.vy *= 0.94;
+      pt.vx *= dragFactor;
+      pt.vy *= dragFactor;
       pt.life -= dt;
       if (pt.life <= 0) this.particles.splice(i, 1);
     }
@@ -1896,20 +2219,65 @@ export class LabyrintheEngine {
     const ex: Rect = this.maze.exitRect;
     if (
       this.gameMode !== 'arena' &&
-      this.keysTotal > 0 &&
-      this.keysCollected >= this.keysTotal &&
+      (this.keysTotal === 0 || this.keysCollected >= this.keysTotal) &&
       rectsOverlap(this.player.x, this.player.y, this.player.size, this.player.size, ex.x - 8, ex.y + 4, ex.w + 8, ex.h - 8)
     ) {
-      this.clearInputs();
-      const timedExtra = this.gameMode === 'timed'
-        ? Math.max(0, Math.round((this.maze.cols * TILE_SIZE - this.mistFrontX) / 14))
-        : 0;
-      this.levelBonus = 100 + this.level * 25 + timedExtra;
-      this.addScore(this.levelBonus);
-      this.screen = 'LEVEL_COMPLETE';
-      this.audio.play('level');
-      this.emitHud();
+      this.completeCurrentLevel();
     }
+  }
+
+  private completeCurrentLevel() {
+    this.clearInputs();
+    const timedExtra = this.gameMode === 'timed'
+      ? Math.max(0, Math.round((this.maze.cols * TILE_SIZE - this.mistFrontX) / 14))
+      : 0;
+    this.levelBonus = 100 + this.level * 25 + timedExtra;
+    this.addScore(this.levelBonus);
+
+    const levelTimeSec = Math.max(0, this.elapsedSeconds - this.levelStartElapsed);
+    const stars = this.levelDamageTaken === 0 ? (levelTimeSec <= 75 ? 3 : 2) : this.levelDamageTaken <= 1 ? 2 : 1;
+    this.lastLevelStars = stars;
+
+    if (!this.activeCustomLevel) {
+      const key = levelKey(this.difficultyId, this.level);
+      updateSave((s) => {
+        s.stats.totalWins += 1;
+        s.stats.totalPlayTimeSec += levelTimeSec;
+        if (this.levelDamageTaken === 0) s.stats.perfectLevels += 1;
+        const prev = s.levels[key];
+        s.levels[key] = {
+          completed: true,
+          stars: Math.max(prev?.stars ?? 0, stars),
+          bestTimeSec: prev?.bestTimeSec != null ? Math.min(prev.bestTimeSec, levelTimeSec) : levelTimeSec,
+          bestScore: Math.max(prev?.bestScore ?? 0, this.score),
+          plays: (prev?.plays ?? 0) + 1,
+        };
+      });
+      this.checkAchievements({
+        levelCompletedNow: true,
+        levelTimeSec,
+        levelDamageTaken: this.levelDamageTaken,
+      });
+    }
+
+    this.screen = 'LEVEL_COMPLETE';
+    this.audio.play('level');
+    this.emitHud();
+  }
+
+  private triggerGameOver() {
+    this.clearInputs();
+    const levelTimeSec = Math.max(0, this.elapsedSeconds - this.levelStartElapsed);
+    if (!this.activeCustomLevel) {
+      updateSave((s) => {
+        s.stats.totalDeaths += 1;
+        s.stats.totalPlayTimeSec += levelTimeSec;
+      });
+    }
+    this.screen = 'GAME_OVER';
+    this.syncMusic();
+    this.audio.play('gameover');
+    this.emitHud();
   }
 
   private collectBubble(b: BubbleEntity) {
@@ -1917,6 +2285,10 @@ export class LabyrintheEngine {
 
     if (b.type === 'cle') {
       this.keysCollected = Math.min(this.keysTotal, this.keysCollected + 1);
+      updateSave((s) => {
+        s.stats.totalKeysCollected += 1;
+      });
+      this.checkAchievements();
       const isFastChain = this.runTime - this.lastKeyTime <= 14;
       this.lastKeyTime = this.runTime;
       const bonus = isFastChain ? 60 : 0;
@@ -1958,6 +2330,10 @@ export class LabyrintheEngine {
     }
 
     this.bubblesCollected += 1;
+    updateSave((s) => {
+      s.stats.totalBubblesCollected += 1;
+    });
+    this.checkAchievements();
     const pts = b.goldRain ? 40 : meta.points;
     this.addScore(pts);
     this.audio.play('bubble');
@@ -1983,6 +2359,10 @@ export class LabyrintheEngine {
         this.companion.birthFlash = 1;
         this.companion.fireCooldown = 0.4;
         this.screenShake = 4;
+        updateSave((s) => {
+          s.stats.companionFusions += 1;
+        });
+        this.checkAchievements({ justFusedCompanion: true });
         this.audio.playCompanionBorn();
         this.rings.push({ x: pCx, y: pCy, radius: 14, maxRadius: 96, color: '#38bdf8', life: 0.65, maxLife: 0.65 });
         this.spawnParticles(pCx, pCy, '#38bdf8', 22, 165);
@@ -2022,7 +2402,7 @@ export class LabyrintheEngine {
   }
 
   private damagePlayer() {
-    if (this.player.invulnTimer > 0) return;
+    if (this.player.invulnTimer > 0 || this.devFlags.invincible) return;
 
     // Rechargeable shield absorbs the hit before HP is lost
     if (this.player.shieldActive) {
@@ -2078,17 +2458,14 @@ export class LabyrintheEngine {
     }
 
     this.player.hp -= 1;
+    this.levelDamageTaken += 1;
     this.player.invulnTimer = 1.35;
     this.screenShake = 8;
     this.audio.play('hit');
     this.spawnParticles(this.player.x + this.player.size / 2, this.player.y + this.player.size / 2, '#f87171', 12, 140);
 
     if (this.player.hp <= 0) {
-      this.clearInputs();
-      this.screen = 'GAME_OVER';
-      this.syncMusic();
-      this.audio.play('gameover');
-      this.emitHud();
+      this.triggerGameOver();
     }
   }
 
@@ -2098,17 +2475,27 @@ export class LabyrintheEngine {
     this.score += finalPoints;
     if (this.score > this.bestScore) {
       this.bestScore = this.score;
-      try {
-        window.localStorage.setItem(BEST_SCORE_KEY, String(this.bestScore));
-      } catch {
-        // Ignore storage errors
+      if (!this.activeCustomLevel) {
+        updateSave((s) => {
+          if (this.bestScore > (s.bestScores[this.gameMode] ?? 0)) {
+            s.bestScores[this.gameMode] = this.bestScore;
+          }
+          if (this.bestScore > s.stats.bestScoreOverall) {
+            s.stats.bestScoreOverall = this.bestScore;
+          }
+        });
       }
     }
   }
 
   private spawnParticles(x: number, y: number, color: string, count: number, maxSpeed: number) {
-    for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+    const q = this.getEffectiveQuality();
+    const scaledCount = q === 'low' ? Math.max(2, Math.round(count * 0.45)) : q === 'balanced' ? Math.max(3, Math.round(count * 0.8)) : count;
+    const cap = q === 'low' ? 75 : q === 'balanced' ? 160 : 280;
+    if (this.particles.length >= cap) return;
+    const finalCount = Math.min(scaledCount, cap - this.particles.length);
+    for (let i = 0; i < finalCount; i++) {
+      const angle = (Math.PI * 2 * i) / Math.max(1, finalCount) + (Math.random() - 0.5) * 0.5;
       const spd = maxSpeed * (0.4 + Math.random() * 0.7);
       const maxLife = 0.28 + Math.random() * 0.3;
       this.particles.push({
@@ -2582,10 +2969,14 @@ export class LabyrintheEngine {
       ctx.stroke();
 
       if (b.goldRain) {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         ctx.fillStyle = '#713f12';
         ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
         ctx.fillText('★', b.x, b.y + 0.5);
       } else if (b.type !== 'point') {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         ctx.fillStyle = '#0f172a';
         ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
         const glyph =
@@ -2676,6 +3067,8 @@ export class LabyrintheEngine {
         ctx.fillStyle = isBoss ? '#f59e0b' : '#f43f5e';
         ctx.fillRect(eCx - bw / 2, e.y - (isBoss ? 12 : 9), bw * (e.hp / e.maxHp), isBoss ? 5 : 4);
         if (isBoss) {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
           ctx.fillStyle = '#fde68a';
           ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
           ctx.fillText(e.carriesKey ? 'Gardien 🔑' : 'Gardien', eCx, e.y - 20);
@@ -2683,6 +3076,8 @@ export class LabyrintheEngine {
       }
 
       if (!isBoss && e.state === 'chase' && e.frozenTimer <= 0 && e.trappedTimer <= 0 && this.player.freezeTimer <= 0) {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         ctx.fillStyle = '#f43f5e';
         ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
         ctx.fillText('!', eCx, e.y - 14);
@@ -2965,10 +3360,12 @@ export class LabyrintheEngine {
         }
       }
 
-      // Theme-matched ambient floating particles (skipped in Classic and reduced-motion mode)
-      if (theme !== 'classic' && !this.reducedMotion) {
+      // Theme-matched ambient floating particles (scaled by graphicsQuality; skipped in Classic/low/reduced-motion)
+      const qRender = this.getEffectiveQuality();
+      if (theme !== 'classic' && !this.reducedMotion && qRender !== 'low') {
         ctx.save();
-        for (let i = 0; i < (this.viewW < 768 ? 16 : 24); i++) {
+        const ambientCount = qRender === 'balanced' ? 14 : 24;
+        for (let i = 0; i < ambientCount; i++) {
           const s = (i * 2654435761) >>> 0;
           if (theme === 'ice') {
             const speedX = 10 + (s % 12);
@@ -3014,6 +3411,60 @@ export class LabyrintheEngine {
             ctx.fill();
           }
         }
+        ctx.restore();
+      }
+
+      // Dev Mode debug overlays (never shown unless Dev Mode explicitly activated)
+      if (this.devFlags.enabled) {
+        ctx.save();
+        ctx.translate(-camX, -camY);
+
+        if (this.devFlags.showCollisions) {
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+          ctx.lineWidth = 1;
+          for (const w of this.maze.walls) {
+            if (w.x + w.w < camX || w.x > camX + this.viewW || w.y + w.h < camY || w.y > camY + this.viewH) continue;
+            ctx.strokeRect(w.x + 0.5, w.y + 0.5, w.w - 1, w.h - 1);
+          }
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+          ctx.strokeRect(this.player.x, this.player.y, this.player.size, this.player.size);
+        }
+
+        if (this.devFlags.showVision) {
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1.2;
+          for (const e of this.enemies) {
+            ctx.beginPath();
+            ctx.arc(e.x + e.size / 2, e.y + e.size / 2, e.vision, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+        }
+
+        if (this.devFlags.showPaths) {
+          ctx.strokeStyle = 'rgba(52, 211, 153, 0.85)';
+          ctx.lineWidth = 2;
+          for (const e of this.enemies) {
+            if (e.path.length === 0) continue;
+            ctx.beginPath();
+            ctx.moveTo(e.x + e.size / 2, e.y + e.size / 2);
+            for (const step of e.path) {
+              ctx.lineTo(step.col * TILE_SIZE + TILE_SIZE / 2, step.row * TILE_SIZE + TILE_SIZE / 2);
+            }
+            ctx.stroke();
+          }
+        }
+
+        if (this.devFlags.showCoords) {
+          const pRow = Math.floor(pCy / TILE_SIZE);
+          const pCol = Math.floor(pCx / TILE_SIZE);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.font = '700 11px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(`(${pCol},${pRow}) px:${Math.round(pCx)},${Math.round(pCy)}`, pCx, this.player.y - 12);
+        }
+
         ctx.restore();
       }
 
@@ -3472,8 +3923,19 @@ export class LabyrintheEngine {
       abilityRemaining: this.player.abilityCooldown,
       muted: this.audio.isMuted(),
       volume: this.audio.getVolume(),
+      musicVolume: this.audio.getMusicVolume(),
+      sfxVolume: this.audio.getSfxVolume(),
+      graphicsQuality: this.graphicsQuality,
+      effectiveQuality: this.getEffectiveQuality(),
+      runSeed: this.runSeed,
+      levelSeed: this.levelSeed,
+      lastLevelStars: this.lastLevelStars,
+      isCustomLevel: Boolean(this.activeCustomLevel),
+      customLevelName: this.activeCustomLevel?.name ?? null,
+      invincible: this.devFlags.invincible,
       minimapVisible: this.minimapVisible,
       levelBonus: this.levelBonus,
+      recentAchievement: this.recentAchievement,
     });
   }
 

@@ -1,6 +1,4 @@
-const VOLUME_KEY = 'labyrinthe_bulles_volume';
-const TRACK_KEY = 'chrystmaze_music_track';
-const AUTO_PLAYLIST_KEY = 'chrystmaze_playlist_auto';
+import { loadSave, updateSave } from './storage';
 
 export interface MusicTrackDef {
   id: string;
@@ -97,49 +95,47 @@ export const MUSIC_TRACKS: MusicTrackDef[] = [
   },
 ];
 
+const MAX_ACTIVE_CLONES = 8;
+
 export class SoundManager {
   private muted = false;
-  private volume = 0.5;
+  private musicVolume = 0.65;
+  private sfxVolume = 0.85;
   private trackIndex = 0;
   private playlistAuto = true;
   private sounds = new Map<string, HTMLAudioElement>();
+  private lastPlayedAt = new Map<string, number>();
+  private activeClones = 0;
   private audioCtx: AudioContext | null = null;
   private musicGain: GainNode | null = null;
   private musicTimer: number | null = null;
+  private autoAdvanceTimer: number | null = null;
+  private pendingSfxTimers = new Set<number>();
   private musicMode: 'menu' | 'play' | 'boss' | 'stopped' = 'stopped';
   private chordStep = 0;
+  private suspended = false;
 
   constructor() {
-    try {
-      const saved = window.localStorage.getItem(VOLUME_KEY);
-      if (saved !== null) {
-        const parsed = Number.parseFloat(saved);
-        if (Number.isFinite(parsed)) this.volume = Math.max(0, Math.min(1, parsed));
-      }
-      const savedTrack = window.localStorage.getItem(TRACK_KEY);
-      if (savedTrack !== null) {
-        const idx = Number.parseInt(savedTrack, 10);
-        if (Number.isFinite(idx) && idx >= 0 && idx < MUSIC_TRACKS.length) {
-          this.trackIndex = idx;
-        }
-      }
-      const savedAuto = window.localStorage.getItem(AUTO_PLAYLIST_KEY);
-      if (savedAuto === '0') this.playlistAuto = false;
-    } catch {
-      this.volume = 0.5;
-    }
+    const save = loadSave();
+    this.muted = save.preferences.muted;
+    this.musicVolume = save.preferences.musicVolume;
+    this.sfxVolume = save.preferences.sfxVolume;
+    this.trackIndex = Math.max(0, Math.min(MUSIC_TRACKS.length - 1, save.preferences.trackIndex));
+    this.playlistAuto = save.preferences.playlistAuto;
 
-    this.preload('bubble', '/assets/sounds/bubble.mp3');
-    this.preload('nav', '/assets/sounds/nav.mp3');
-    this.preload('shoot', '/assets/sounds/shoot.mp3');
-    this.preload('pause', '/assets/sounds/pause.mp3');
-    this.preload('restart', '/assets/sounds/restart.mp3');
+    if (typeof Audio !== 'undefined') {
+      this.preload('bubble', '/assets/sounds/bubble.mp3');
+      this.preload('nav', '/assets/sounds/nav.mp3');
+      this.preload('shoot', '/assets/sounds/shoot.mp3');
+      this.preload('pause', '/assets/sounds/pause.mp3');
+      this.preload('restart', '/assets/sounds/restart.mp3');
+    }
   }
 
   private preload(name: string, url: string) {
     const audio = new Audio(url);
     audio.preload = 'auto';
-    audio.volume = this.volume;
+    audio.volume = this.sfxVolume;
     this.sounds.set(name, audio);
   }
 
@@ -147,8 +143,17 @@ export class SoundManager {
     return this.muted;
   }
 
+  /** Legacy combined getter representing the higher active volume. */
   public getVolume(): number {
-    return this.volume;
+    return Math.max(this.musicVolume, this.sfxVolume);
+  }
+
+  public getMusicVolume(): number {
+    return this.musicVolume;
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxVolume;
   }
 
   public getTrackInfo() {
@@ -164,11 +169,9 @@ export class SoundManager {
     const next = ((index % MUSIC_TRACKS.length) + MUSIC_TRACKS.length) % MUSIC_TRACKS.length;
     this.trackIndex = next;
     this.chordStep = 0;
-    try {
-      window.localStorage.setItem(TRACK_KEY, String(this.trackIndex));
-    } catch {
-      // Ignore storage failures
-    }
+    updateSave((s) => {
+      s.preferences.trackIndex = this.trackIndex;
+    });
     this.restartMusicLoop();
   }
 
@@ -182,32 +185,116 @@ export class SoundManager {
 
   public togglePlaylistAuto() {
     this.playlistAuto = !this.playlistAuto;
-    try {
-      window.localStorage.setItem(AUTO_PLAYLIST_KEY, this.playlistAuto ? '1' : '0');
-    } catch {
-      // Ignore storage failures
-    }
+    updateSave((s) => {
+      s.preferences.playlistAuto = this.playlistAuto;
+    });
   }
 
   public setVolume(next: number) {
-    this.volume = Math.max(0, Math.min(1, next));
-    if (this.volume > 0 && this.muted) this.muted = false;
-    try {
-      window.localStorage.setItem(VOLUME_KEY, this.volume.toFixed(2));
-    } catch {
-      // Ignore storage failures
-    }
+    const clamped = Math.max(0, Math.min(1, next));
+    this.musicVolume = clamped;
+    this.sfxVolume = clamped;
+    if (clamped > 0 && this.muted) this.muted = false;
+    updateSave((s) => {
+      s.preferences.musicVolume = this.musicVolume;
+      s.preferences.sfxVolume = this.sfxVolume;
+      s.preferences.muted = this.muted;
+    });
     this.updateMusicGain();
+  }
+
+  public setMusicVolume(next: number) {
+    this.musicVolume = Math.max(0, Math.min(1, next));
+    if (this.musicVolume > 0 && this.muted) this.muted = false;
+    updateSave((s) => {
+      s.preferences.musicVolume = this.musicVolume;
+      s.preferences.muted = this.muted;
+    });
+    this.updateMusicGain();
+  }
+
+  public setSfxVolume(next: number) {
+    this.sfxVolume = Math.max(0, Math.min(1, next));
+    if (this.sfxVolume > 0 && this.muted) this.muted = false;
+    updateSave((s) => {
+      s.preferences.sfxVolume = this.sfxVolume;
+      s.preferences.muted = this.muted;
+    });
   }
 
   public toggleMute(): boolean {
     this.muted = !this.muted;
+    updateSave((s) => {
+      s.preferences.muted = this.muted;
+    });
     this.updateMusicGain();
     return this.muted;
   }
 
   public unlock() {
+    this.suspended = false;
     this.ensureCtx();
+  }
+
+  /** Cleanly pauses audio timers & Web Audio when app goes to background. */
+  public suspend() {
+    this.suspended = true;
+    this.clearMusicTimers();
+    this.clearPendingSfxTimers();
+    if (this.audioCtx && this.audioCtx.state === 'running') {
+      this.audioCtx.suspend().catch(() => undefined);
+    }
+  }
+
+  /** Resumes audio cleanly when app returns to foreground. */
+  public resume() {
+    this.suspended = false;
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      this.audioCtx.resume().catch(() => undefined);
+    }
+    if (this.musicMode !== 'stopped') {
+      this.updateMusicGain();
+      this.restartMusicLoop();
+    }
+  }
+
+  /** Releases timers and closes AudioContext to avoid leaks. */
+  public destroy() {
+    this.clearMusicTimers();
+    this.clearPendingSfxTimers();
+    this.musicMode = 'stopped';
+    if (this.audioCtx) {
+      this.audioCtx.close().catch(() => undefined);
+      this.audioCtx = null;
+      this.musicGain = null;
+    }
+  }
+
+  private clearMusicTimers() {
+    if (this.musicTimer !== null) {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
+    if (this.autoAdvanceTimer !== null) {
+      window.clearTimeout(this.autoAdvanceTimer);
+      this.autoAdvanceTimer = null;
+    }
+  }
+
+  private clearPendingSfxTimers() {
+    for (const id of this.pendingSfxTimers) {
+      window.clearTimeout(id);
+    }
+    this.pendingSfxTimers.clear();
+  }
+
+  private scheduleSfxTimeout(fn: () => void, ms: number) {
+    if (this.suspended) return;
+    const id = window.setTimeout(() => {
+      this.pendingSfxTimers.delete(id);
+      if (!this.suspended) fn();
+    }, ms);
+    this.pendingSfxTimers.add(id);
   }
 
   public setMusicMode(mode: 'menu' | 'play' | 'boss' | 'stopped') {
@@ -215,27 +302,27 @@ export class SoundManager {
     this.musicMode = mode;
 
     if (mode === 'stopped') {
-      if (this.musicTimer !== null) {
-        window.clearInterval(this.musicTimer);
-        this.musicTimer = null;
-      }
+      this.clearMusicTimers();
+      this.updateMusicGain();
       return;
     }
 
     this.updateMusicGain();
-    this.restartMusicLoop();
+    if (!this.suspended) {
+      this.restartMusicLoop();
+    }
   }
 
   private restartMusicLoop() {
-    if (this.musicTimer !== null) {
-      window.clearInterval(this.musicTimer);
-      this.musicTimer = null;
-    }
-    if (this.musicMode === 'stopped') return;
+    this.clearMusicTimers();
+    if (this.musicMode === 'stopped' || this.suspended) return;
     const track = MUSIC_TRACKS[this.trackIndex];
     const tempoMult = this.musicMode === 'boss' ? 0.8 : this.musicMode === 'menu' ? 1.12 : 1;
     this.scheduleStep();
-    this.musicTimer = window.setInterval(() => this.scheduleStep(), Math.round(track.stepMs * tempoMult));
+    this.musicTimer = window.setInterval(
+      () => this.scheduleStep(),
+      Math.round(track.stepMs * tempoMult),
+    );
   }
 
   public stopMusic() {
@@ -243,7 +330,7 @@ export class SoundManager {
   }
 
   private ensureCtx(): AudioContext | null {
-    if (typeof window === 'undefined') return null;
+    if (typeof window === 'undefined' || this.suspended) return null;
     if (!this.audioCtx) {
       const Ctx =
         window.AudioContext ||
@@ -251,7 +338,7 @@ export class SoundManager {
       if (Ctx) {
         this.audioCtx = new Ctx();
         this.musicGain = this.audioCtx.createGain();
-        this.musicGain.gain.value = this.muted ? 0 : this.volume * 0.19;
+        this.musicGain.gain.value = this.muted ? 0 : this.musicVolume * 0.19;
         this.musicGain.connect(this.audioCtx.destination);
       }
     }
@@ -266,13 +353,14 @@ export class SoundManager {
     const target =
       this.muted || this.musicMode === 'stopped'
         ? 0
-        : this.volume * (this.musicMode === 'menu' ? 0.14 : this.musicMode === 'boss' ? 0.23 : 0.19);
+        : this.musicVolume *
+          (this.musicMode === 'menu' ? 0.14 : this.musicMode === 'boss' ? 0.23 : 0.19);
     this.musicGain.gain.setTargetAtTime(target, this.audioCtx.currentTime, 0.2);
   }
 
   /** Royalty-free dark tension procedural soundtrack playlist synthesized via Web Audio API. */
   private scheduleStep() {
-    if (this.muted || this.volume <= 0 || this.musicMode === 'stopped') return;
+    if (this.muted || this.musicVolume <= 0 || this.musicMode === 'stopped' || this.suspended) return;
     const ctx = this.audioCtx;
     if (!ctx || ctx.state !== 'running' || !this.musicGain) return;
 
@@ -282,11 +370,19 @@ export class SoundManager {
     const stepSec = (track.stepMs * (this.musicMode === 'boss' ? 0.8 : 1)) / 1000;
     this.chordStep += 1;
 
-    // Auto-advance to the next tension track seamlessly at the end of a full cycle
+    // Auto-advance seamlessly with tracked timer so stopping/backgrounding cancels it cleanly
     if (this.playlistAuto && this.chordStep >= track.stepsPerCycle) {
       this.chordStep = 0;
       this.trackIndex = (this.trackIndex + 1) % MUSIC_TRACKS.length;
-      window.setTimeout(() => this.restartMusicLoop(), 10);
+      if (this.autoAdvanceTimer !== null) {
+        window.clearTimeout(this.autoAdvanceTimer);
+      }
+      this.autoAdvanceTimer = window.setTimeout(() => {
+        this.autoAdvanceTimer = null;
+        if (this.musicMode !== 'stopped' && !this.suspended) {
+          this.restartMusicLoop();
+        }
+      }, 10);
       return;
     }
 
@@ -316,7 +412,8 @@ export class SoundManager {
 
     // 2. Rhythmic low heartbeat thump ("lub-dub") that builds real suspense
     if (track.heartbeat) {
-      const beats = this.musicMode === 'boss' ? [0, 0.22, stepSec * 0.5, stepSec * 0.72] : [0, stepSec * 0.24];
+      const beats =
+        this.musicMode === 'boss' ? [0, 0.22, stepSec * 0.5, stepSec * 0.72] : [0, stepSec * 0.24];
       for (const offset of beats) {
         const sub = ctx.createOscillator();
         const subEnv = ctx.createGain();
@@ -334,7 +431,8 @@ export class SoundManager {
     }
 
     // 3. Eerie metallic / crystalline suspense arpeggio
-    const notes = this.musicMode === 'boss' ? [chord[1], chord[2], chord[3], chord[2]] : [chord[1], chord[2], chord[3]];
+    const notes =
+      this.musicMode === 'boss' ? [chord[1], chord[2], chord[3], chord[2]] : [chord[1], chord[2], chord[3]];
     const arpSpacing = stepSec / (notes.length + 0.35);
     notes.forEach((freq, idx) => {
       const start = now + idx * arpSpacing + 0.06;
@@ -364,7 +462,7 @@ export class SoundManager {
     type: OscillatorType = 'sine',
     gainLevel = 0.08,
   ) {
-    if (this.muted || this.volume <= 0) return;
+    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
     const ctx = this.ensureCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -373,7 +471,7 @@ export class SoundManager {
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
-    gain.gain.setValueAtTime(gainLevel * this.volume * 1.4, now);
+    gain.gain.setValueAtTime(gainLevel * this.sfxVolume * 1.4, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -395,12 +493,29 @@ export class SoundManager {
       | 'shield'
       | 'trap',
   ) {
-    if (this.muted || this.volume <= 0) return;
+    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
+
+    // Throttle very rapid identical sounds to avoid audio distortion/leaks
+    const now = performance.now();
+    const minInterval = name === 'shoot' ? 45 : name === 'nav' ? 35 : 25;
+    const prev = this.lastPlayedAt.get(name) ?? 0;
+    if (now - prev < minInterval) return;
+    this.lastPlayedAt.set(name, now);
+
     const clip = this.sounds.get(name);
-    if (clip) {
+    if (clip && this.activeClones < MAX_ACTIVE_CLONES) {
       const clone = clip.cloneNode() as HTMLAudioElement;
-      clone.volume = Math.min(1, (name === 'shoot' ? 0.5 : 0.72) * this.volume);
+      clone.volume = Math.min(1, (name === 'shoot' ? 0.5 : 0.72) * this.sfxVolume);
+      this.activeClones++;
+      const cleanup = () => {
+        this.activeClones = Math.max(0, this.activeClones - 1);
+        clone.onended = null;
+        clone.onerror = null;
+      };
+      clone.onended = cleanup;
+      clone.onerror = cleanup;
       clone.play().catch(() => {
+        cleanup();
         if (name === 'bubble') this.playTone(520, 880, 0.14);
         else if (name === 'shoot') this.playTone(340, 140, 0.09, 'triangle');
         else if (name === 'nav') this.playTone(460, 560, 0.06);
@@ -409,6 +524,15 @@ export class SoundManager {
     }
 
     switch (name) {
+      case 'bubble':
+        this.playTone(520, 880, 0.14);
+        break;
+      case 'shoot':
+        this.playTone(340, 140, 0.09, 'triangle');
+        break;
+      case 'nav':
+        this.playTone(460, 560, 0.06);
+        break;
       case 'hit':
         this.playTone(190, 75, 0.18, 'sawtooth', 0.1);
         break;
@@ -423,7 +547,7 @@ export class SoundManager {
         break;
       case 'level':
         this.playTone(440, 660, 0.14, 'sine', 0.09);
-        setTimeout(() => this.playTone(660, 990, 0.22, 'sine', 0.09), 95);
+        this.scheduleSfxTimeout(() => this.playTone(660, 990, 0.22, 'sine', 0.09), 95);
         break;
       case 'gameover':
         this.playTone(260, 90, 0.42, 'sawtooth', 0.1);
@@ -432,73 +556,80 @@ export class SoundManager {
   }
 
   public playKeyFragment(collected: number, total: number) {
-    if (this.muted || this.volume <= 0) return;
+    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
     const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
     const ratio = total > 1 ? (collected - 1) / (total - 1) : 0;
     const idx = Math.min(pentatonic.length - 1, Math.round(ratio * (pentatonic.length - 1)));
     const base = pentatonic[idx];
     this.playTone(base, base * 1.12, 0.18, 'sine', 0.11);
-    window.setTimeout(() => this.playTone(base * 1.5, base * 1.52, 0.28, 'triangle', 0.085), 80);
+    this.scheduleSfxTimeout(() => this.playTone(base * 1.5, base * 1.52, 0.28, 'triangle', 0.085), 80);
   }
 
   public playKeyComplete() {
-    if (this.muted || this.volume <= 0) return;
+    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
-      window.setTimeout(() => {
+      this.scheduleSfxTimeout(() => {
         this.playTone(n, n * 1.03, idx === notes.length - 1 ? 0.46 : 0.18, 'sine', 0.11);
       }, idx * 85);
     });
   }
 
   public playSonar() {
-    if (this.muted || this.volume <= 0) return;
+    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
     this.playTone(880, 520, 0.52, 'sine', 0.095);
-    window.setTimeout(() => {
+    this.scheduleSfxTimeout(() => {
       this.playTone(1320, 780, 0.36, 'sine', 0.045);
     }, 95);
   }
 
   public playCompanionShot() {
-    if (this.muted || this.volume <= 0) return;
+    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
     this.playTone(760, 1180, 0.08, 'sine', 0.042);
   }
 
   public playCompanionBorn() {
-    if (this.muted || this.volume <= 0) return;
+    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
     [392, 523.25, 659.25, 1046.5].forEach((f, i) => {
-      window.setTimeout(() => this.playTone(f, f * 1.04, 0.26, 'sine', 0.1), i * 75);
+      this.scheduleSfxTimeout(() => this.playTone(f, f * 1.04, 0.26, 'sine', 0.1), i * 75);
     });
   }
 
   public playCompanionSave() {
-    if (this.muted || this.volume <= 0) return;
+    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
     this.playTone(980, 320, 0.38, 'triangle', 0.13);
-    window.setTimeout(() => this.playTone(660, 990, 0.26, 'sine', 0.09), 90);
+    this.scheduleSfxTimeout(() => this.playTone(660, 990, 0.26, 'sine', 0.09), 90);
   }
 
   public playWaveStart() {
-    if (this.muted || this.volume <= 0) return;
+    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
     const notes = [293.66, 369.99, 440.0, 587.33];
     notes.forEach((n, idx) => {
-      window.setTimeout(() => {
+      this.scheduleSfxTimeout(() => {
         this.playTone(n, n * 1.04, 0.16, 'triangle', 0.085);
       }, idx * 70);
     });
   }
 
+  public playAchievement() {
+    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      this.scheduleSfxTimeout(() => this.playTone(f, f * 1.02, 0.22, 'triangle', 0.1), i * 70);
+    });
+  }
+
   public playEvent(kind: 'golden_rain' | 'torch_dim' | 'guardian_frenzy') {
-    if (this.muted || this.volume <= 0) return;
+    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
     if (kind === 'golden_rain') {
       [659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
-        window.setTimeout(() => this.playTone(f, f * 1.08, 0.2, 'sine', 0.08), i * 65);
+        this.scheduleSfxTimeout(() => this.playTone(f, f * 1.08, 0.2, 'sine', 0.08), i * 65);
       });
     } else if (kind === 'torch_dim') {
       this.playTone(220, 95, 0.55, 'triangle', 0.095);
-      window.setTimeout(() => this.playTone(160, 70, 0.45, 'sine', 0.07), 180);
+      this.scheduleSfxTimeout(() => this.playTone(160, 70, 0.45, 'sine', 0.07), 180);
     } else {
       this.playTone(180, 320, 0.22, 'sawtooth', 0.085);
-      window.setTimeout(() => this.playTone(240, 420, 0.28, 'sawtooth', 0.075), 140);
+      this.scheduleSfxTimeout(() => this.playTone(240, 420, 0.28, 'sawtooth', 0.075), 140);
     }
   }
 }

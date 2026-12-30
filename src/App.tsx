@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DevToolsPanel } from './components/DevToolsPanel';
 import { GameHud } from './components/GameHud';
 import { GuideModal } from './components/GuideModal';
+import { LevelEditorModal } from './components/LevelEditorModal';
 import { MenuOverlay } from './components/MenuOverlay';
 import { OfflineBanner } from './components/OfflineBanner';
+import { ProgressModal } from './components/ProgressModal';
+import { SettingsModal } from './components/SettingsModal';
 import { TutorialOverlay, type TutorialSteps } from './components/TutorialOverlay';
 import { LabyrintheEngine } from './game/engine';
-import type { HudSnapshot } from './game/types';
+import { loadSave } from './game/storage';
+import type { CustomLevelData, DevFlags, DifficultyId, HudSnapshot, TouchControlsConfig } from './game/types';
 import { useIsTouchDevice } from './hooks/useIsTouchDevice';
 
 const TUTORIAL_DONE_KEY = 'chrystmaze_tutorial_done';
@@ -70,9 +75,20 @@ const INITIAL_HUD: HudSnapshot = {
   abilityProgress: 1,
   abilityRemaining: 0,
   muted: false,
-  volume: 0.5,
+  volume: 0.85,
+  musicVolume: 0.65,
+  sfxVolume: 0.85,
+  graphicsQuality: 'auto',
+  effectiveQuality: 'balanced',
+  runSeed: 1,
+  levelSeed: 1,
+  lastLevelStars: 0,
+  isCustomLevel: false,
+  customLevelName: null,
+  invincible: false,
   levelBonus: 0,
   minimapVisible: true,
+  recentAchievement: null,
 };
 
 function readTutorialDone(): boolean {
@@ -96,6 +112,22 @@ export default function App() {
   const engineRef = useRef<LabyrintheEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [touchConfig, setTouchConfig] = useState<TouchControlsConfig>(() => loadSave().preferences.touchControls);
+  const [devFlags, setDevFlags] = useState<DevFlags>(() => {
+    const urlDev = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dev') === '1';
+    return {
+      enabled: urlDev,
+      invincible: false,
+      unlockAllLevels: false,
+      showCollisions: false,
+      showPaths: false,
+      showVision: false,
+      showCoords: false,
+    };
+  });
   const [tutorialActive, setTutorialActive] = useState(false);
   const [tutorialSteps, setTutorialSteps] = useState<TutorialSteps>(INITIAL_STEPS);
   const [tutorialCompletedBanner, setTutorialCompletedBanner] = useState(false);
@@ -111,6 +143,23 @@ export default function App() {
   const isTouch = useIsTouchDevice();
   const guideOpenRef = useRef(false);
   const tutorialActiveRef = useRef(false);
+  const modalOpenRef = useRef(false);
+
+  const updateDevFlags = useCallback((patch: Partial<DevFlags>) => {
+    setDevFlags((prev) => {
+      const next = { ...prev, ...patch };
+      engineRef.current?.setDevFlags(next);
+      return next;
+    });
+  }, []);
+
+  const toggleDevMode = useCallback(() => {
+    setDevFlags((prev) => {
+      const next = { ...prev, enabled: !prev.enabled };
+      engineRef.current?.setDevFlags(next);
+      return next;
+    });
+  }, []);
 
   const toggleReducedMotion = useCallback(() => {
     setReducedMotion((prev) => {
@@ -138,7 +187,8 @@ export default function App() {
 
   useEffect(() => {
     guideOpenRef.current = guideOpen;
-  }, [guideOpen]);
+    modalOpenRef.current = guideOpen || settingsOpen || progressOpen || editorOpen;
+  }, [guideOpen, settingsOpen, progressOpen, editorOpen]);
 
   useEffect(() => {
     tutorialActiveRef.current = tutorialActive;
@@ -241,9 +291,18 @@ export default function App() {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (guideOpenRef.current) {
+      // Hidden developer mode shortcut: Ctrl+Shift+D
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        toggleDevMode();
+        return;
+      }
+      if (modalOpenRef.current) {
         if (e.key === 'Escape') {
           setGuideOpen(false);
+          setSettingsOpen(false);
+          setProgressOpen(false);
+          setEditorOpen(false);
         }
         return;
       }
@@ -274,9 +333,15 @@ export default function App() {
     };
 
     const handleVisibilityChange = () => {
-      if (document.hidden) {
-        engine.clearInputs();
-      }
+      engine.setBackgrounded(document.hidden);
+    };
+
+    const handlePageHide = () => {
+      engine.setBackgrounded(true);
+    };
+
+    const handlePageShow = () => {
+      engine.setBackgrounded(false);
     };
 
     window.addEventListener('resize', handleResize);
@@ -284,7 +349,14 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown, { passive: false });
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleBlur);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // Sync initial dev mode URL flag (?dev=1)
+    if (new URLSearchParams(window.location.search).get('dev') === '1') {
+      engine.setDevFlags({ enabled: true });
+    }
 
     return () => {
       window.removeEventListener('resize', handleResize);
@@ -292,11 +364,13 @@ export default function App() {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       engine.destroy();
       engineRef.current = null;
     };
-  }, [markStep]);
+  }, [markStep, toggleDevMode]);
 
   const showMenu = hud.screen === 'TITLE_MENU' || hud.screen === 'CHARACTER_SELECT';
 
@@ -331,6 +405,8 @@ export default function App() {
           onStart={startGame}
           onOpenGuide={openGuide}
           onStartTutorial={launchTutorial}
+          onOpenProgress={() => setProgressOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
           onSelectCharacter={(id) => engineRef.current?.setCharacter(id)}
           onSelectDifficulty={(id) => engineRef.current?.setDifficulty(id)}
           onSelectGameMode={(mode) => engineRef.current?.setGameMode(mode)}
@@ -347,6 +423,7 @@ export default function App() {
         <GameHud
           hud={hud}
           isTouch={isTouch}
+          touchConfig={touchConfig}
           reducedMotion={reducedMotion}
           onToggleReducedMotion={toggleReducedMotion}
           onTogglePause={() => engineRef.current?.togglePause()}
@@ -356,6 +433,7 @@ export default function App() {
             engineRef.current?.toggleMinimap();
           }}
           onOpenGuide={openGuide}
+          onOpenSettings={() => setSettingsOpen(true)}
           onStartTutorial={launchTutorial}
           onVolumeChange={(v) => engineRef.current?.setVolume(v)}
           onPrevTrack={() => engineRef.current?.prevTrack()}
@@ -385,7 +463,7 @@ export default function App() {
         />
       )}
 
-      {tutorialActive && hud.screen === 'PLAYING' && !guideOpen && (
+      {tutorialActive && hud.screen === 'PLAYING' && !guideOpen && !settingsOpen && !progressOpen && !editorOpen && (
         <TutorialOverlay
           steps={tutorialSteps}
           completedBanner={tutorialCompletedBanner}
@@ -396,6 +474,56 @@ export default function App() {
       {guideOpen && (
         <GuideModal onClose={closeGuide} onStartTutorial={launchTutorial} />
       )}
+
+      <SettingsModal
+        open={settingsOpen}
+        hud={hud}
+        touchConfig={touchConfig}
+        devModeEnabled={devFlags.enabled}
+        onClose={() => setSettingsOpen(false)}
+        onMusicVolume={(v) => engineRef.current?.setMusicVolume(v)}
+        onSfxVolume={(v) => engineRef.current?.setSfxVolume(v)}
+        onToggleMute={() => engineRef.current?.toggleMute()}
+        onGraphicsQuality={(q) => engineRef.current?.setGraphicsQuality(q)}
+        onTouchConfigChange={setTouchConfig}
+        onSaveImported={() => engineRef.current?.reloadFromSave()}
+        onToggleDevMode={toggleDevMode}
+      />
+
+      <ProgressModal
+        open={progressOpen}
+        currentDifficulty={hud.difficulty}
+        unlockAllLevels={devFlags.unlockAllLevels}
+        onClose={() => setProgressOpen(false)}
+        onSelectLevel={(diff: DifficultyId, lvl: number) => {
+          setProgressOpen(false);
+          engineRef.current?.setDifficulty(diff);
+          engineRef.current?.startAtLevel(lvl);
+        }}
+      />
+
+      <DevToolsPanel
+        flags={devFlags}
+        hud={hud}
+        onUpdateFlags={updateDevFlags}
+        onJumpLevel={(lvl) => engineRef.current?.startAtLevel(lvl)}
+        onSetSeed={(s) => engineRef.current?.setRunSeed(s)}
+        onRegenSeed={() => engineRef.current?.regenerateSeedAndRestart()}
+        onTeleportExit={() => engineRef.current?.teleportToExit()}
+        onSimulateWin={() => engineRef.current?.simulateWin()}
+        onSimulateDefeat={() => engineRef.current?.simulateDefeat()}
+        onOpenEditor={() => setEditorOpen(true)}
+        onClose={toggleDevMode}
+      />
+
+      <LevelEditorModal
+        open={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        onTestLevel={(customLevel: CustomLevelData) => {
+          setEditorOpen(false);
+          engineRef.current?.loadCustomLevel(customLevel);
+        }}
+      />
     </main>
   );
 }

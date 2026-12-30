@@ -72,6 +72,101 @@ export interface Rect {
   h: number;
 }
 
+export type GraphicsQuality = 'auto' | 'low' | 'balanced' | 'high';
+
+export interface TouchControlsConfig {
+  leftHanded: boolean;
+  scale: number; // 0.8 - 1.3
+  opacity: number; // 0.45 - 1.0
+  joystickOffsetY: number; // -40 to 40 px
+  actionsOffsetY: number; // -40 to 40 px
+}
+
+export interface LevelProgress {
+  completed: boolean;
+  stars: number; // 1 to 3
+  bestTimeSec: number | null;
+  bestScore: number;
+  plays: number;
+}
+
+export type AchievementId =
+  | 'first_escape'
+  | 'key_collector'
+  | 'boss_slayer'
+  | 'bubble_hunter'
+  | 'sharpshooter'
+  | 'perfect_run'
+  | 'speed_runner'
+  | 'survivor_wave5'
+  | 'fusion_master'
+  | 'maze_veteran';
+
+export interface AchievementDef {
+  id: AchievementId;
+  title: string;
+  description: string;
+  icon: string;
+}
+
+export interface PlayerStats {
+  totalRuns: number;
+  totalWins: number;
+  totalDeaths: number;
+  totalBubblesCollected: number;
+  totalKeysCollected: number;
+  totalEnemiesDefeated: number;
+  totalBossesDefeated: number;
+  totalPlayTimeSec: number;
+  bestScoreOverall: number;
+  bestWaveArena: number;
+  companionFusions: number;
+  perfectLevels: number;
+}
+
+export type CustomCellType =
+  | 'floor'
+  | 'wall'
+  | 'start'
+  | 'exit'
+  | 'key'
+  | 'bubble'
+  | 'enemy'
+  | 'boss';
+
+export interface CustomLevelData {
+  id: string;
+  name: string;
+  cols: number;
+  rows: number;
+  grid: number[][]; // 0 floor, 1 wall, 2 exit
+  entrance: GridCoord;
+  exitTiles: GridCoord[];
+  keys: GridCoord[];
+  bubbles: GridCoord[];
+  enemies: GridCoord[];
+  boss: GridCoord | null;
+  updatedAt: number;
+}
+
+export interface MazeValidationResult {
+  valid: boolean;
+  errors: string[];
+  reachableCount: number;
+  totalWalkable: number;
+  unreachablePoints: GridCoord[];
+}
+
+export interface DevFlags {
+  enabled: boolean;
+  invincible: boolean;
+  unlockAllLevels: boolean;
+  showCollisions: boolean;
+  showPaths: boolean;
+  showVision: boolean;
+  showCoords: boolean;
+}
+
 export interface MazeData {
   level: number;
   cols: number;
@@ -83,6 +178,9 @@ export interface MazeData {
   entrance: GridCoord;
   exitTiles: GridCoord[];
   exitRect: Rect;
+  seed?: number;
+  isCustom?: boolean;
+  customName?: string;
 }
 
 export interface BubbleEntity {
@@ -121,6 +219,7 @@ export interface EnemyEntity {
   dirY: number;
   path: GridCoord[];
   recalcTimer: number;
+  lastTargetCellKey: number;
   shootTimer: number;
   frozenTimer: number;
   trappedTimer: number;
@@ -234,6 +333,17 @@ export interface HudSnapshot {
   abilityRemaining: number;
   muted: boolean;
   volume: number;
+  musicVolume: number;
+  sfxVolume: number;
+  graphicsQuality: GraphicsQuality;
+  effectiveQuality: Exclude<GraphicsQuality, 'auto'>;
+  runSeed: number;
+  levelSeed: number;
+  lastLevelStars: number;
+  isCustomLevel: boolean;
+  customLevelName: string | null;
+  invincible: boolean;
   minimapVisible: boolean;
   levelBonus: number;
+  recentAchievement: AchievementDef | null;
 }

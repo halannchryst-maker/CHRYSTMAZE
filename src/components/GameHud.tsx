@@ -1,17 +1,19 @@
 import { useRef, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, Heart, HelpCircle, KeyRound, Map as MapIcon, Music, Palette, Pause, Play, Radar, Repeat, RotateCcw, Shield, Sparkles, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
+import { Award, BookOpen, ChevronLeft, ChevronRight, Heart, HelpCircle, KeyRound, Map as MapIcon, Music, Palette, Pause, Play, Radar, Repeat, RotateCcw, Settings, Shield, Sparkles, Star, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
 import { CHARACTER_BY_ID, DECOR_THEMES, DIFFICULTY_BY_ID } from '../game/config';
-import type { DecorThemeId, HudSnapshot } from '../game/types';
+import type { DecorThemeId, HudSnapshot, TouchControlsConfig } from '../game/types';
 
 interface GameHudProps {
   hud: HudSnapshot;
   isTouch: boolean;
+  touchConfig: TouchControlsConfig;
   reducedMotion: boolean;
   onToggleReducedMotion: () => void;
   onTogglePause: () => void;
   onToggleMute: () => void;
   onToggleMinimap: () => void;
   onOpenGuide: () => void;
+  onOpenSettings: () => void;
   onStartTutorial: () => void;
   onVolumeChange: (v: number) => void;
   onPrevTrack: () => void;
@@ -38,12 +40,14 @@ function formatTime(totalSeconds: number): string {
 export function GameHud({
   hud,
   isTouch,
+  touchConfig,
   reducedMotion,
   onToggleReducedMotion,
   onTogglePause,
   onToggleMute,
   onToggleMinimap,
   onOpenGuide,
+  onOpenSettings,
   onStartTutorial,
   onVolumeChange,
   onPrevTrack,
@@ -224,6 +228,15 @@ export function GameHud({
             </button>
             <button
               type="button"
+              onClick={onOpenSettings}
+              aria-label="Paramètres"
+              title="Paramètres"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-200 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               onClick={onTogglePause}
               aria-label={hud.screen === 'PAUSED' ? 'Reprendre' : 'Pause'}
               className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
@@ -367,19 +380,57 @@ export function GameHud({
         </div>
       )}
 
-      {/* Ergonomic multi-touch controls for portrait/landscape smartphones & touch tablets */}
+      {/* Real Achievement unlocked toast */}
+      {hud.recentAchievement && (
+        <div className="pointer-events-none fixed left-1/2 top-20 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-xl border border-amber-400/50 bg-[#0d1322]/95 px-4 py-2.5 text-left shadow-2xl backdrop-blur animate-modal-in">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-400/20 text-lg">
+            {hud.recentAchievement.icon || <Award className="h-4 w-4 text-amber-300" />}
+          </div>
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+              Succès débloqué
+            </div>
+            <div className="text-xs font-semibold text-white">{hud.recentAchievement.title}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Subtle non-blocking orientation hint on narrow portrait phones */}
+      {hud.screen === 'PLAYING' && isTouch && (
+        <div className="pointer-events-none hidden portrait:sm:hidden portrait:max-[420px]:block fixed bottom-[9.2rem] left-1/2 -translate-x-1/2 z-10 text-[10px] text-slate-400/80 whitespace-nowrap">
+          Astuce : mode paysage pour un champ de vision élargi
+        </div>
+      )}
+
+      {/* Ergonomic customizable multi-touch controls for smartphones & tablets */}
       {hud.screen === 'PLAYING' && isTouch && (
         <div
-          className="absolute bottom-0 left-0 right-0 z-10 flex items-end justify-between pointer-events-none"
+          className={`absolute bottom-0 left-0 right-0 z-10 flex items-end justify-between pointer-events-none ${
+            touchConfig.leftHanded ? 'flex-row-reverse' : 'flex-row'
+          }`}
           style={{
             paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
             paddingLeft: 'max(1rem, env(safe-area-inset-left))',
             paddingRight: 'max(1rem, env(safe-area-inset-right))',
+            opacity: touchConfig.opacity,
           }}
         >
-          <VirtualJoystick onChange={onTouchDir} />
+          <div
+            style={{
+              transform: `translateY(${touchConfig.joystickOffsetY}px) scale(${touchConfig.scale})`,
+              transformOrigin: touchConfig.leftHanded ? 'bottom right' : 'bottom left',
+            }}
+          >
+            <VirtualJoystick onChange={onTouchDir} />
+          </div>
 
-          <div className="pointer-events-auto flex items-end gap-2 sm:gap-2.5 touch-none-pad">
+          <div
+            className="pointer-events-auto flex items-end gap-2 sm:gap-2.5 touch-none-pad"
+            style={{
+              transform: `translateY(${touchConfig.actionsOffsetY}px) scale(${touchConfig.scale})`,
+              transformOrigin: touchConfig.leftHanded ? 'bottom left' : 'bottom right',
+            }}
+          >
             <div className="flex flex-col items-center gap-2">
               {hud.gameMode === 'echo' && (
                 <button
@@ -614,9 +665,21 @@ export function GameHud({
       {hud.screen === 'LEVEL_COMPLETE' && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#080c17]/80 backdrop-blur-sm px-4 py-4 animate-screen-fade">
           <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl bg-slate-900/96 ring-1 ring-emerald-500/45 p-7 sm:p-8 text-center space-y-6 shadow-2xl animate-modal-in">
-            <div className="space-y-1">
+            <div className="space-y-2">
+              <div className="flex items-center justify-center gap-1.5">
+                {[1, 2, 3].map((s) => (
+                  <Star
+                    key={s}
+                    className={`h-7 w-7 ${
+                      s <= hud.lastLevelStars
+                        ? 'fill-amber-400 text-amber-400 drop-shadow-[0_0_10px_rgba(251,191,36,0.65)]'
+                        : 'text-slate-600'
+                    }`}
+                  />
+                ))}
+              </div>
               <h2 className="font-display text-3xl font-bold text-emerald-400">
-                Niveau {hud.level} terminé
+                {hud.isCustomLevel ? (hud.customLevelName ?? 'Niveau perso') : `Niveau ${hud.level}`} terminé
               </h2>
               <p className="text-sm text-slate-300">
                 Le portail est franchi. Bonus de passage : +{hud.levelBonus} pts.
@@ -752,6 +815,10 @@ function VirtualJoystick({ onChange }: { onChange: (dx: number, dy: number) => v
         reset();
       }}
       onPointerCancel={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        reset();
+      }}
+      onLostPointerCapture={(e) => {
         if (pointerIdRef.current !== e.pointerId) return;
         reset();
       }}
