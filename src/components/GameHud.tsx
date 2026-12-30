@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Award, BookOpen, ChevronLeft, ChevronRight, Heart, HelpCircle, KeyRound, Map as MapIcon, Music, Palette, Pause, Play, Radar, Repeat, RotateCcw, Settings, Shield, Sparkles, Star, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
 import { CHARACTER_BY_ID, DECOR_THEMES, DIFFICULTY_BY_ID } from '../game/config';
+import { getLevelName } from '../game/levels';
 import type { DecorThemeId, HudSnapshot, TouchControlsConfig } from '../game/types';
 
 interface GameHudProps {
@@ -644,38 +645,31 @@ export function GameHud({
                   Tutoriel
                 </button>
               </div>
-              {hud.level > 1 && hud.gameMode !== 'arena' && !hud.isCustomLevel ? (
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={onRetryLevel}
-                    className="py-2.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-xs transition-colors cursor-pointer"
-                  >
-                    Réessayer niv. {hud.level}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onRestart}
-                    className="py-2.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-medium text-xs transition-colors cursor-pointer"
-                  >
-                    Recommencer (Niv. 1)
-                  </button>
-                </div>
+              {hud.gameMode !== 'arena' && !hud.isCustomLevel ? (
+                <button
+                  type="button"
+                  onClick={onRetryLevel}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 min-h-[42px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4 text-amber-300" />
+                  Réessayer le niveau {hud.level}
+                </button>
               ) : (
                 <button
                   type="button"
                   onClick={onRestart}
-                  className="w-full py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 min-h-[42px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
                 >
+                  <RotateCcw className="w-4 h-4 text-amber-300" />
                   Recommencer
                 </button>
               )}
               <button
                 type="button"
                 onClick={onReturnToMenu}
-                className="w-full py-2.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 font-medium text-sm transition-colors cursor-pointer"
+                className="w-full py-2.5 min-h-[42px] rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 font-medium text-sm transition-colors cursor-pointer"
               >
-                Retour au menu
+                Quitter vers le menu
               </button>
             </div>
           </div>
@@ -684,8 +678,8 @@ export function GameHud({
 
       {/* Level complete modal */}
       {hud.screen === 'LEVEL_COMPLETE' && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#080c17]/80 backdrop-blur-sm px-4 py-4 animate-screen-fade">
-          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl bg-slate-900/96 ring-1 ring-emerald-500/45 p-7 sm:p-8 text-center space-y-6 shadow-2xl animate-modal-in">
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#080c17]/82 backdrop-blur-sm px-4 py-4 animate-screen-fade">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl bg-slate-900/96 ring-1 ring-emerald-500/45 p-6 sm:p-8 text-center space-y-5 shadow-2xl animate-modal-in">
             <div className="space-y-2">
               <div className="flex items-center justify-center gap-1.5">
                 {[1, 2, 3].map((s) => (
@@ -699,107 +693,140 @@ export function GameHud({
                   />
                 ))}
               </div>
-              <h2 className="font-display text-3xl font-bold text-emerald-400">
-                {hud.isCustomLevel ? (hud.customLevelName ?? 'Niveau perso') : `Niveau ${hud.level}`} terminé
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-emerald-400">
+                {hud.isCustomLevel
+                  ? `${hud.customLevelName ?? 'Niveau perso'} terminé`
+                  : `Niveau ${hud.level} terminé`}
               </h2>
-              <p className="text-sm text-slate-300">
-                Le portail est franchi. Bonus de passage : +{hud.levelBonus} pts.
+              {!hud.isCustomLevel && (
+                <p className="text-sm font-medium text-slate-200">{getLevelName(hud.level)}</p>
+              )}
+              <p className="text-xs sm:text-sm text-slate-300">
+                {hud.isReplayMode
+                  ? 'Rediffusion terminée — ta progression générale reste intacte.'
+                  : `Portail franchi · Bonus de passage : +${hud.levelBonus} pts.`}
               </p>
+              {!hud.isCustomLevel && hud.lastLevelBestScore > 0 && (
+                <p className={`text-xs font-semibold tabular-nums ${hud.isNewLevelRecord ? 'text-amber-300' : 'text-slate-400'}`}>
+                  {hud.isNewLevelRecord
+                    ? `Nouveau record du niveau : ${hud.lastLevelScore} pts !`
+                    : `Record du niveau conservé : ${hud.lastLevelBestScore} pts`}
+                </p>
+              )}
             </div>
             <div className="grid grid-cols-3 gap-3 text-center tabular-nums border-y border-slate-700/60 py-4">
               <div>
-                <div className="text-xl font-bold text-white">{hud.score}</div>
-                <div className="text-xs text-slate-400">Score</div>
+                <div className="text-lg sm:text-xl font-bold text-white">{hud.lastLevelScore}</div>
+                <div className="text-[11px] sm:text-xs text-slate-400">Score niveau</div>
               </div>
               <div>
-                <div className="text-xl font-bold text-white">{hud.bubblesCollected}</div>
-                <div className="text-xs text-slate-400">Bulles</div>
+                <div className="text-lg sm:text-xl font-bold text-white">{hud.bubblesCollected}</div>
+                <div className="text-[11px] sm:text-xs text-slate-400">Bulles</div>
               </div>
               <div>
-                <div className="text-xl font-bold text-white">{formatTime(hud.elapsedSeconds)}</div>
-                <div className="text-xs text-slate-400">Temps</div>
+                <div className="text-lg sm:text-xl font-bold text-white">{formatTime(hud.elapsedSeconds)}</div>
+                <div className="text-[11px] sm:text-xs text-slate-400">Temps</div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onNextLevel}
-              className="w-full py-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
-            >
-              Niveau suivant
-            </button>
+            {hud.isReplayMode ? (
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <button
+                  type="button"
+                  onClick={onRetryLevel}
+                  className="flex-1 inline-flex items-center justify-center gap-2 py-3 min-h-[44px] rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  Rejouer ce niveau
+                </button>
+                <button
+                  type="button"
+                  onClick={onReturnToMenu}
+                  className="flex-1 py-3 min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
+                >
+                  Menu principal
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={onNextLevel}
+                  className="w-full py-3 min-h-[44px] rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
+                >
+                  Niveau suivant
+                </button>
+                <button
+                  type="button"
+                  onClick={onReturnToMenu}
+                  className="w-full py-2.5 min-h-[40px] rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 font-medium text-xs sm:text-sm transition-colors cursor-pointer"
+                >
+                  Quitter vers le menu
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {/* Game over modal */}
       {hud.screen === 'GAME_OVER' && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#19090c]/84 backdrop-blur-sm px-4 py-4 animate-screen-fade">
-          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl bg-slate-900/96 ring-1 ring-rose-500/45 p-7 sm:p-8 text-center space-y-6 shadow-2xl animate-modal-in">
-            <div className="space-y-1">
-              <h2 className="font-display text-3xl font-bold text-rose-400">Partie terminée</h2>
-              <p className="text-sm text-slate-300">Appuie sur R ou clique ci-dessous pour recommencer.</p>
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#19090c]/86 backdrop-blur-sm px-4 py-4 animate-screen-fade">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl bg-slate-900/96 ring-1 ring-rose-500/45 p-6 sm:p-8 text-center space-y-5 shadow-2xl animate-modal-in">
+            <div className="space-y-1.5">
+              <h2 className="font-display text-3xl font-bold text-rose-400">Défaite</h2>
+              <p className="text-sm font-medium text-slate-200 tabular-nums">
+                {hud.gameMode === 'arena'
+                  ? `Vague ${hud.arenaWave} · Arène`
+                  : hud.isCustomLevel
+                    ? (hud.customLevelName ?? 'Niveau personnalisé')
+                    : `Niveau ${hud.level} · ${getLevelName(hud.level)}`}
+              </p>
+              <p className="text-xs text-slate-400">
+                {hud.gameMode === 'arena'
+                  ? 'Appuie sur R ou clique ci-dessous pour relancer une arène.'
+                  : 'Ta sauvegarde, tes niveaux terminés et tes records restent intacts.'}
+              </p>
             </div>
-            <div className="grid grid-cols-3 gap-3 text-center tabular-nums border-y border-slate-700/60 py-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center tabular-nums border-y border-slate-700/60 py-4">
               <div>
-                <div className="text-xl font-bold text-white">{hud.score}</div>
-                <div className="text-xs text-slate-400">Score</div>
+                <div className="text-lg font-bold text-white">{hud.lastLevelScore}</div>
+                <div className="text-[11px] text-slate-400">Score niv.</div>
               </div>
               <div>
-                <div className="text-xl font-bold text-amber-400">{hud.bestScore}</div>
-                <div className="text-xs text-slate-400">Record</div>
+                <div className="text-lg font-bold text-white">{hud.score}</div>
+                <div className="text-[11px] text-slate-400">Total</div>
               </div>
               <div>
-                <div className="text-xl font-bold text-white">{hud.enemiesDefeated}</div>
-                <div className="text-xs text-slate-400">Éliminés</div>
+                <div className="text-lg font-bold text-amber-400">{hud.bestScore}</div>
+                <div className="text-[11px] text-slate-400">Record</div>
               </div>
+              <div>
+                <div className="text-lg font-bold text-white">{hud.enemiesDefeated}</div>
+                <div className="text-[11px] text-slate-400">Éliminés</div>
+              </div>
+            </div>
+            <div className="text-xs text-slate-400 tabular-nums">
+              Temps : {formatTime(hud.elapsedSeconds)}
+              {hud.activeSaveSlotName ? ` · Sauvegarde : ${hud.activeSaveSlotName}` : ''}
             </div>
             <div className="flex flex-col gap-2.5">
-              {hud.level > 1 && hud.gameMode !== 'arena' && !hud.isCustomLevel ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={onRetryLevel}
-                    className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    Réessayer le niveau {hud.level}
-                  </button>
-                  <div className="flex gap-2.5">
-                    <button
-                      type="button"
-                      onClick={onRestart}
-                      className="flex-1 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-xs sm:text-sm transition-colors cursor-pointer"
-                    >
-                      Recommencer (Niv. 1)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onReturnToMenu}
-                      className="flex-1 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-xs sm:text-sm transition-colors cursor-pointer"
-                    >
-                      Menu principal
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="flex flex-col sm:flex-row gap-2.5">
-                  <button
-                    type="button"
-                    onClick={onRestart}
-                    className="flex-1 inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    Rejouer
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onReturnToMenu}
-                    className="flex-1 py-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
-                  >
-                    Menu principal
-                  </button>
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={hud.gameMode === 'arena' ? onRestart : onRetryLevel}
+                className="w-full inline-flex items-center justify-center gap-2 py-3 min-h-[46px] rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                {hud.gameMode === 'arena'
+                  ? 'Réessayer l’arène'
+                  : `Réessayer · Niveau ${hud.level}`}
+              </button>
+              <button
+                type="button"
+                onClick={onReturnToMenu}
+                className="w-full py-2.5 min-h-[42px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
+              >
+                Quitter vers le menu
+              </button>
             </div>
           </div>
         </div>

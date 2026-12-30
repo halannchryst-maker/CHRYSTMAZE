@@ -90,6 +90,29 @@ export interface LevelProgress {
   plays: number;
 }
 
+export type SaveSlotStatus = 'in_progress' | 'completed';
+
+/** Independent campaign save slot — never overwritten by other slots or replays. */
+export interface SaveSlot {
+  id: string;
+  name: string;
+  character: CharacterId;
+  difficulty: DifficultyId;
+  gameMode: Exclude<GameModeId, 'arena'>;
+  theme: DecorThemeId;
+  runSeed: number;
+  currentLevel: number;
+  completedLevels: number[];
+  levelProgress: Record<string, LevelProgress>;
+  totalScore: number;
+  elapsedSeconds: number;
+  enemiesDefeated: number;
+  trapCharges: number;
+  status: SaveSlotStatus;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface SavedRunData {
   level: number;
   score: number;
@@ -354,6 +377,14 @@ export interface HudSnapshot {
   runSeed: number;
   levelSeed: number;
   lastLevelStars: number;
+  lastLevelScore: number;
+  lastLevelBestScore: number;
+  isNewLevelRecord: boolean;
+  isReplayMode: boolean;
+  activeSaveSlotId: string | null;
+  activeSaveSlotName: string | null;
+  saveSlotsCount: number;
+  activeSaveSlot: SaveSlot | null;
   isCustomLevel: boolean;
   customLevelName: string | null;
   invincible: boolean;

@@ -7,6 +7,7 @@ import { TutorialOverlay, type TutorialSteps } from './components/TutorialOverla
 const GuideModal = lazy(() => import('./components/GuideModal').then((m) => ({ default: m.GuideModal })));
 const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })));
 const ProgressModal = lazy(() => import('./components/ProgressModal').then((m) => ({ default: m.ProgressModal })));
+const SavesModal = lazy(() => import('./components/SavesModal').then((m) => ({ default: m.SavesModal })));
 const DevToolsPanel = lazy(() => import('./components/DevToolsPanel').then((m) => ({ default: m.DevToolsPanel })));
 const LevelEditorModal = lazy(() => import('./components/LevelEditorModal').then((m) => ({ default: m.LevelEditorModal })));
 import { LabyrintheEngine } from './game/engine';
@@ -84,6 +85,10 @@ const INITIAL_HUD: HudSnapshot = {
   runSeed: 1,
   levelSeed: 1,
   lastLevelStars: 0,
+  lastLevelScore: 0,
+  lastLevelBestScore: 0,
+  isNewLevelRecord: false,
+  isReplayMode: false,
   isCustomLevel: false,
   customLevelName: null,
   invincible: false,
@@ -91,6 +96,10 @@ const INITIAL_HUD: HudSnapshot = {
   minimapVisible: true,
   recentAchievement: null,
   savedRun: null,
+  activeSaveSlotId: null,
+  activeSaveSlotName: null,
+  saveSlotsCount: 0,
+  activeSaveSlot: null,
 };
 
 function readTutorialDone(): boolean {
@@ -116,6 +125,7 @@ export default function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
+  const [savesOpen, setSavesOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [touchConfig, setTouchConfig] = useState<TouchControlsConfig>(() => loadSave().preferences.touchControls);
   const [devFlags, setDevFlags] = useState<DevFlags>(() => {
@@ -146,6 +156,7 @@ export default function App() {
   const guideOpenRef = useRef(false);
   const tutorialActiveRef = useRef(false);
   const modalOpenRef = useRef(false);
+  const screenRef = useRef(hud.screen);
 
   const updateDevFlags = useCallback((patch: Partial<DevFlags>) => {
     setDevFlags((prev) => {
@@ -189,8 +200,41 @@ export default function App() {
 
   useEffect(() => {
     guideOpenRef.current = guideOpen;
-    modalOpenRef.current = guideOpen || settingsOpen || progressOpen || editorOpen;
-  }, [guideOpen, settingsOpen, progressOpen, editorOpen]);
+    modalOpenRef.current = guideOpen || settingsOpen || progressOpen || savesOpen || editorOpen;
+  }, [guideOpen, settingsOpen, progressOpen, savesOpen, editorOpen]);
+
+  useEffect(() => {
+    screenRef.current = hud.screen;
+  }, [hud.screen]);
+
+  useEffect(() => {
+    const win = window as unknown as { __chrystmazeBack?: () => boolean };
+    win.__chrystmazeBack = () => {
+      if (modalOpenRef.current) {
+        setGuideOpen(false);
+        setSettingsOpen(false);
+        setProgressOpen(false);
+        setSavesOpen(false);
+        setEditorOpen(false);
+        return true;
+      }
+      const engine = engineRef.current;
+      if (!engine) return false;
+      const current = screenRef.current;
+      if (current === 'PLAYING' || current === 'PAUSED') {
+        engine.togglePause();
+        return true;
+      }
+      if (current === 'CHARACTER_SELECT' || current === 'GAME_OVER' || current === 'LEVEL_COMPLETE') {
+        engine.returnToMenu();
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete win.__chrystmazeBack;
+    };
+  }, []);
 
   useEffect(() => {
     tutorialActiveRef.current = tutorialActive;
@@ -217,16 +261,19 @@ export default function App() {
     }
   }, [hud.screen]);
 
-  const startGame = useCallback(() => {
+  const startGame = useCallback((name?: string): { ok: boolean; error?: string } => {
     setGuideOpen(false);
     guideOpenRef.current = false;
-    if (!readTutorialDone()) {
+    const engine = engineRef.current;
+    if (!engine) return { ok: false, error: 'Moteur de jeu indisponible.' };
+    const result = engine.startNewGame(name ? { name } : undefined);
+    if (result.ok && !readTutorialDone()) {
       setTutorialSteps(INITIAL_STEPS);
       setTutorialCompletedBanner(false);
       setTutorialActive(true);
       tutorialActiveRef.current = true;
     }
-    engineRef.current?.startNewGame();
+    return result;
   }, []);
 
   const openGuide = useCallback(() => {
@@ -304,6 +351,7 @@ export default function App() {
           setGuideOpen(false);
           setSettingsOpen(false);
           setProgressOpen(false);
+          setSavesOpen(false);
           setEditorOpen(false);
         }
         return;
@@ -405,8 +453,11 @@ export default function App() {
           trackCount={hud.trackCount}
           playlistAuto={hud.playlistAuto}
           savedRun={hud.savedRun}
+          activeSaveSlot={hud.activeSaveSlot}
+          saveSlotsCount={hud.saveSlotsCount}
           onStart={startGame}
           onContinue={() => engineRef.current?.continueSavedRun()}
+          onOpenSaves={() => setSavesOpen(true)}
           onOpenGuide={openGuide}
           onStartTutorial={launchTutorial}
           onOpenProgress={() => setProgressOpen(true)}
@@ -468,10 +519,11 @@ export default function App() {
         />
       )}
 
-      {tutorialActive && hud.screen === 'PLAYING' && !guideOpen && !settingsOpen && !progressOpen && !editorOpen && (
+      {tutorialActive && hud.screen === 'PLAYING' && !guideOpen && !settingsOpen && !progressOpen && !savesOpen && !editorOpen && (
         <TutorialOverlay
           steps={tutorialSteps}
           completedBanner={tutorialCompletedBanner}
+          isTouch={isTouch}
           onDismiss={dismissTutorial}
         />
       )}
@@ -506,9 +558,28 @@ export default function App() {
             onClose={() => setProgressOpen(false)}
             onSelectLevel={(diff: DifficultyId, lvl: number) => {
               setProgressOpen(false);
-              engineRef.current?.setDifficulty(diff);
-              engineRef.current?.startAtLevel(lvl);
+              engineRef.current?.replayLevel(diff, lvl);
             }}
+          />
+        )}
+
+        {savesOpen && (
+          <SavesModal
+            open={savesOpen}
+            activeSlotId={hud.activeSaveSlotId}
+            onClose={() => setSavesOpen(false)}
+            onContinueSlot={(slotId) => {
+              setSavesOpen(false);
+              engineRef.current?.continueSavedRun(slotId);
+            }}
+            onNewGame={() => {
+              setSavesOpen(false);
+              const res = startGame();
+              if (!res.ok) {
+                setSavesOpen(true);
+              }
+            }}
+            onSlotsChanged={() => engineRef.current?.syncSaveSlots()}
           />
         )}
 

@@ -138,4 +138,193 @@ describe('Versioned storage & migration', () => {
     clearSavedRun(store);
     expect(getSavedRun(store)).toBeNull();
   });
+
+  it('migrates v2 save (chrystmaze_save_v2) losslessly to v3 while keeping v2 backup untouched', () => {
+    const store = createMemoryStorage();
+    const v2Payload = {
+      version: 2,
+      bestScores: { classic: 2100, echo: 850, timed: 0, arena: 400 },
+      preferences: {
+        lastCharacter: 'Archer',
+        lastDifficulty: 'difficile',
+        lastMode: 'classic',
+        theme: 'lava',
+        musicVolume: 0.7,
+        sfxVolume: 0.9,
+        muted: false,
+        playlistAuto: true,
+        graphicsQuality: 'high',
+        minimapVisible: true,
+        touchControls: { leftHanded: false, scale: 1, opacity: 0.9, joystickOffsetY: 0, actionsOffsetY: 0 },
+      },
+      stats: { bestScoreOverall: 2100, levelsCompleted: 2, enemiesDefeated: 18 },
+      achievements: ['first_blood'],
+      levels: {
+        [levelKey('difficile', 1)]: { completed: true, stars: 3, bestTimeSec: 38, bestScore: 950, plays: 2 },
+        [levelKey('difficile', 2)]: { completed: true, stars: 2, bestTimeSec: 55, bestScore: 1150, plays: 3 },
+      },
+      savedRun: {
+        level: 3,
+        score: 2100,
+        elapsedSeconds: 93,
+        enemiesDefeated: 18,
+        character: 'Archer',
+        difficulty: 'difficile',
+        gameMode: 'classic',
+        theme: 'lava',
+        runSeed: 9876,
+        trapCharges: 3,
+        updatedAt: 1700000000000,
+      },
+    };
+    const rawV2 = JSON.stringify(v2Payload);
+    store.setItem('chrystmaze_save_v2', rawV2);
+
+    const migrated = loadSave(store);
+    expect(migrated.version).toBe(SAVE_VERSION);
+    expect(migrated.bestScores.classic).toBe(2100);
+    expect(migrated.levels[levelKey('difficile', 1)].bestScore).toBe(950);
+    expect(migrated.levels[levelKey('difficile', 2)].stars).toBe(2);
+    expect(migrated.saveSlots.length).toBe(1);
+    expect(migrated.saveSlots[0].currentLevel).toBe(3);
+    expect(migrated.saveSlots[0].character).toBe('Archer');
+    expect(migrated.saveSlots[0].difficulty).toBe('difficile');
+    expect(migrated.saveSlots[0].totalScore).toBe(2100);
+    expect(migrated.activeSlotId).toBe(migrated.saveSlots[0].id);
+
+    // Backup v2 key MUST NEVER be deleted or altered
+    expect(store.getItem('chrystmaze_save_v2')).toBe(rawV2);
+  });
+
+  it('manages multiple independent save slots, rename, delete without touching global records, and enforces 20-slot cap', async () => {
+    const {
+      MAX_SAVE_SLOTS,
+      createSaveSlot,
+      deleteSaveSlot,
+      getLevelRecord,
+      listSaveSlots,
+      recordLevelCompletion,
+      renameSaveSlot,
+      setActiveSaveSlot,
+    } = await import('../storage');
+
+    const store = createMemoryStorage();
+    const s1 = createSaveSlot(
+      { name: 'Aventure 1', character: 'Mercenaire', difficulty: 'normale', gameMode: 'classic', theme: 'classic', runSeed: 111 },
+      store,
+    );
+    expect(s1.ok).toBe(true);
+    if (!s1.ok) return;
+
+    // Advance save 1 to level 3 with independent level records
+    recordLevelCompletion(
+      {
+        difficulty: 'normale',
+        level: 1,
+        levelScore: 600,
+        levelTimeSec: 40,
+        stars: 2,
+        slotId: s1.slot.id,
+        nextCheckpoint: { totalScore: 600, elapsedSeconds: 40, enemiesDefeated: 4, trapCharges: 2 },
+      },
+      store,
+    );
+    recordLevelCompletion(
+      {
+        difficulty: 'normale',
+        level: 2,
+        levelScore: 850,
+        levelTimeSec: 52,
+        stars: 3,
+        slotId: s1.slot.id,
+        nextCheckpoint: { totalScore: 1450, elapsedSeconds: 92, enemiesDefeated: 9, trapCharges: 3 },
+      },
+      store,
+    );
+
+    // Create save 2 -> save 1 MUST remain intact at level 3
+    const s2 = createSaveSlot(
+      { name: 'Run Difficile', character: 'Sorcier', difficulty: 'difficile', gameMode: 'echo', theme: 'ice', runSeed: 222 },
+      store,
+    );
+    expect(s2.ok).toBe(true);
+    if (!s2.ok) return;
+
+    const allAfter2 = listSaveSlots(store);
+    expect(allAfter2.length).toBe(2);
+    const loadedS1 = allAfter2.find((x) => x.id === s1.slot.id);
+    const loadedS2 = allAfter2.find((x) => x.id === s2.slot.id);
+    expect(loadedS1?.currentLevel).toBe(3);
+    expect(loadedS1?.completedLevels).toEqual([1, 2]);
+    expect(loadedS1?.totalScore).toBe(1450);
+    expect(loadedS2?.currentLevel).toBe(1);
+    expect(loadedS2?.totalScore).toBe(0);
+
+    // Replay level 2 with LOWER score -> global record stays 850, save 1 does NOT regress
+    const lowerReplay = recordLevelCompletion(
+      {
+        difficulty: 'normale',
+        level: 2,
+        levelScore: 300,
+        levelTimeSec: 95,
+        stars: 1,
+        slotId: s1.slot.id,
+        isReplay: true,
+      },
+      store,
+    );
+    expect(lowerReplay.isNewRecord).toBe(false);
+    expect(lowerReplay.newBestScore).toBe(850);
+    expect(getLevelRecord('normale', 2, store)?.bestScore).toBe(850);
+    expect(getLevelRecord('normale', 2, store)?.stars).toBe(3);
+    expect(listSaveSlots(store).find((x) => x.id === s1.slot.id)?.currentLevel).toBe(3);
+    expect(listSaveSlots(store).find((x) => x.id === s1.slot.id)?.totalScore).toBe(1450);
+
+    // Replay level 2 with HIGHER score -> global record updates to 1200, save 1 STILL at level 3
+    const higherReplay = recordLevelCompletion(
+      {
+        difficulty: 'normale',
+        level: 2,
+        levelScore: 1200,
+        levelTimeSec: 35,
+        stars: 3,
+        slotId: s1.slot.id,
+        isReplay: true,
+      },
+      store,
+    );
+    expect(higherReplay.isNewRecord).toBe(true);
+    expect(higherReplay.newBestScore).toBe(1200);
+    expect(getLevelRecord('normale', 2, store)?.bestScore).toBe(1200);
+    expect(getLevelRecord('normale', 2, store)?.plays).toBe(3);
+    expect(listSaveSlots(store).find((x) => x.id === s1.slot.id)?.currentLevel).toBe(3);
+
+    // Rename save 1
+    expect(renameSaveSlot(s1.slot.id, 'Ma Légende', store)).toBe(true);
+    expect(listSaveSlots(store).find((x) => x.id === s1.slot.id)?.name).toBe('Ma Légende');
+    expect(renameSaveSlot(s1.slot.id, '   ', store)).toBe(false);
+
+    // Delete save 1 -> save 2 and global records MUST stay intact
+    expect(deleteSaveSlot(s1.slot.id, store)).toBe(true);
+    expect(listSaveSlots(store).length).toBe(1);
+    expect(listSaveSlots(store)[0].id).toBe(s2.slot.id);
+    expect(getLevelRecord('normale', 2, store)?.bestScore).toBe(1200);
+    expect(setActiveSaveSlot(s2.slot.id, store)?.id).toBe(s2.slot.id);
+
+    // Fill to MAX_SAVE_SLOTS (20) -> 21st creation fails cleanly without deleting any existing slot
+    for (let i = 2; i <= MAX_SAVE_SLOTS; i++) {
+      const res = createSaveSlot(
+        { name: `Slot ${i}`, character: 'Robot', difficulty: 'facile', gameMode: 'classic', theme: 'classic', runSeed: 300 + i },
+        store,
+      );
+      expect(res.ok).toBe(true);
+    }
+    expect(listSaveSlots(store).length).toBe(MAX_SAVE_SLOTS);
+    const overflow = createSaveSlot(
+      { name: 'Trop plein', character: 'Robot', difficulty: 'facile', gameMode: 'classic', theme: 'classic', runSeed: 999 },
+      store,
+    );
+    expect(overflow.ok).toBe(false);
+    expect(listSaveSlots(store).length).toBe(MAX_SAVE_SLOTS);
+  });
 });

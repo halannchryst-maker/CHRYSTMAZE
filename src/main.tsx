@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './index.css';
 
 // Force the official ChrystMaze tab icon to replace any stale cached browser favicon
@@ -54,7 +55,11 @@ if ('serviceWorker' in navigator) {
 }
 
 const rootEl = document.getElementById('root')!;
-createRoot(rootEl).render(<App />);
+createRoot(rootEl).render(
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>,
+);
 
 // Smoothly dismiss the branded pre-boot splash screen once the app mounts
 const dismissBootSplash = () => {

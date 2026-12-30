@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyCustomLevel } from '../customLevel';
 import { LabyrintheEngine } from '../engine';
-import { getSavedRun } from '../storage';
+import { getSavedRun, resetSaveCache } from '../storage';
 import type { HudSnapshot } from '../types';
 
 function makeMemoryStorage(): Storage {
@@ -83,6 +83,7 @@ describe('LabyrintheEngine gameplay & checkpoint persistence', () => {
   beforeEach(() => {
     const memoryStorage = makeMemoryStorage();
     vi.stubGlobal('localStorage', memoryStorage);
+    resetSaveCache();
     vi.stubGlobal('window', {
       localStorage: memoryStorage,
       innerWidth: 1280,
@@ -203,5 +204,136 @@ describe('LabyrintheEngine gameplay & checkpoint persistence', () => {
     expect(latestHud?.screen).toBe('PAUSED');
     engine!.togglePause();
     expect(latestHud?.screen).toBe('PLAYING');
+  });
+
+  it('advances elapsed time during PLAYING frames and freezes when paused or backgrounded', () => {
+    let rafCallback: ((now: number) => void) | null = null;
+    let fakeNow = 1000;
+
+    vi.stubGlobal('requestAnimationFrame', (cb: (now: number) => void) => {
+      rafCallback = cb;
+      return 1;
+    });
+    vi.stubGlobal('cancelAnimationFrame', () => {
+      rafCallback = null;
+    });
+    vi.spyOn(performance, 'now').mockImplementation(() => fakeNow);
+
+    engine!.startNewGame();
+    engine!.setTouchMove(1, 0);
+    engine!.triggerTouchShoot();
+    engine!.start();
+
+    const stepFrames = (count: number, stepMs = 40) => {
+      for (let i = 0; i < count; i++) {
+        fakeNow += stepMs;
+        const cb = rafCallback;
+        if (cb) cb(fakeNow);
+      }
+    };
+
+    stepFrames(15); // ~0.6s active gameplay
+    const afterPlay = latestHud?.elapsedSeconds ?? 0;
+    expect(afterPlay).toBeGreaterThan(0.3);
+
+    // Pause freezes simulation clock
+    engine!.togglePause();
+    const pausedElapsed = latestHud?.elapsedSeconds ?? 0;
+    expect(pausedElapsed).toBeCloseTo(0.6, 2);
+    stepFrames(10);
+    expect(latestHud?.elapsedSeconds).toBeCloseTo(pausedElapsed, 3);
+
+    // Resume then background auto-pauses safely and freezes clock
+    engine!.togglePause();
+    engine!.setBackgrounded(true);
+    expect(latestHud?.screen).toBe('PAUSED');
+    stepFrames(10);
+    expect(latestHud?.elapsedSeconds).toBeCloseTo(pausedElapsed, 3);
+
+    // Foreground keeps player safely paused until explicit resume
+    engine!.setBackgrounded(false);
+    stepFrames(5);
+    expect(latestHud?.screen).toBe('PAUSED');
+    expect(latestHud?.elapsedSeconds).toBeCloseTo(pausedElapsed, 3);
+
+    // Explicit resume continues simulation clock cleanly without dt spike
+    engine!.togglePause();
+    stepFrames(10);
+    expect(latestHud?.screen).toBe('PLAYING');
+    expect(latestHud?.elapsedSeconds).toBeGreaterThan(pausedElapsed + 0.2);
+
+    vi.restoreAllMocks();
+  });
+
+  it('keeps multiple save slots independent, resumes after quit-on-defeat, and preserves progress during replay', async () => {
+    const { getLevelRecord, listSaveSlots, renameSaveSlot, deleteSaveSlot } = await import('../storage');
+
+    // Create save 1, advance to level 3
+    engine!.setCharacter('Chevalier');
+    engine!.setDifficulty('normale');
+    engine!.setGameMode('classic');
+    const created1 = engine!.startNewGame({ name: 'Campagne Alpha' });
+    expect(created1.ok).toBe(true);
+    const slot1Id = latestHud?.activeSaveSlotId;
+    expect(slot1Id).toBeTruthy();
+
+    engine!.simulateWin(); // level 1 done -> checkpoint level 2
+    engine!.nextLevel();
+    engine!.simulateWin(); // level 2 done -> checkpoint level 3
+    engine!.nextLevel();
+    expect(latestHud?.level).toBe(3);
+
+    // Lose at level 3, quit to menu, reopen save 1 -> still at level 3
+    engine!.simulateDefeat();
+    expect(latestHud?.screen).toBe('GAME_OVER');
+    engine!.returnToMenu();
+    engine!.continueSavedRun(slot1Id!);
+    expect(latestHud?.screen).toBe('PLAYING');
+    expect(latestHud?.level).toBe(3);
+
+    // Create save 2 -> save 1 MUST remain untouched at level 3
+    engine!.returnToMenu();
+    engine!.setCharacter('Archer');
+    const created2 = engine!.startNewGame({ name: 'Campagne Beta' });
+    expect(created2.ok).toBe(true);
+    const slot2Id = latestHud?.activeSaveSlotId;
+    expect(slot2Id).not.toBe(slot1Id);
+
+    const slots = listSaveSlots();
+    expect(slots.length).toBe(2);
+    expect(slots.find((s) => s.id === slot1Id)?.currentLevel).toBe(3);
+    expect(slots.find((s) => s.id === slot2Id)?.currentLevel).toBe(1);
+
+    // Rename save 1 & verify sync
+    expect(renameSaveSlot(slot1Id!, 'Alpha Renommée')).toBe(true);
+    engine!.continueSavedRun(slot1Id!);
+    expect(latestHud?.activeSaveSlotName).toBe('Alpha Renommée');
+
+    // Lose at level 1 on a fresh run -> 'R' retries level 1 cleanly
+    engine!.continueSavedRun(slot2Id!);
+    engine!.simulateDefeat();
+    expect(latestHud?.screen).toBe('GAME_OVER');
+    engine!.handleKeyDown('r');
+    expect(latestHud?.screen).toBe('PLAYING');
+    expect(latestHud?.level).toBe(1);
+
+    // Replay completed level 1 -> isReplayMode true, does NOT regress slot1
+    const recBefore = getLevelRecord('normale', 1)?.bestScore ?? 0;
+    engine!.continueSavedRun(slot1Id!);
+    engine!.replayLevel('normale', 1);
+    expect(latestHud?.isReplayMode).toBe(true);
+    expect(latestHud?.level).toBe(1);
+    engine!.simulateWin();
+    expect(latestHud?.screen).toBe('LEVEL_COMPLETE');
+    expect(latestHud?.isReplayMode).toBe(true);
+    expect(getLevelRecord('normale', 1)?.bestScore).toBeGreaterThanOrEqual(recBefore);
+    expect(listSaveSlots().find((s) => s.id === slot1Id)?.currentLevel).toBe(3);
+
+    // Delete save 2 -> save 1 and level records survive
+    expect(deleteSaveSlot(slot2Id!)).toBe(true);
+    engine!.syncSaveSlots();
+    expect(latestHud?.saveSlotsCount).toBe(1);
+    expect(listSaveSlots()[0].id).toBe(slot1Id);
+    expect(getLevelRecord('normale', 2)?.completed).toBe(true);
   });
 });

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Volume2, VolumeX, ArrowLeft, Check, BookOpen, Play, ChevronLeft, ChevronRight, Repeat, Music, Palette, Trophy, Settings } from 'lucide-react';
-import { CHARACTER_BY_ID, CHARACTERS, DECOR_THEMES, DIFFICULTIES } from '../game/config';
-import type { CharacterId, DecorThemeId, DifficultyId, GameModeId, GameScreenState, SavedRunData } from '../game/types';
+import { Volume2, VolumeX, ArrowLeft, Check, BookOpen, Play, ChevronLeft, ChevronRight, Repeat, Music, Palette, Trophy, Settings, FolderOpen, Plus, X, Users } from 'lucide-react';
+import { CHARACTER_BY_ID, CHARACTERS, DECOR_THEMES, DIFFICULTIES, DIFFICULTY_BY_ID } from '../game/config';
+import { getLevelName } from '../game/levels';
+import type { CharacterId, DecorThemeId, DifficultyId, GameModeId, GameScreenState, SavedRunData, SaveSlot } from '../game/types';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface MenuOverlayProps {
@@ -18,8 +19,11 @@ interface MenuOverlayProps {
   trackCount: number;
   playlistAuto: boolean;
   savedRun: SavedRunData | null;
-  onStart: () => void;
+  activeSaveSlot: SaveSlot | null;
+  saveSlotsCount: number;
+  onStart: (name?: string) => { ok: boolean; error?: string };
   onContinue: () => void;
+  onOpenSaves: () => void;
   onOpenGuide: () => void;
   onStartTutorial: () => void;
   onOpenProgress: () => void;
@@ -53,8 +57,11 @@ export function MenuOverlay({
   trackCount,
   playlistAuto,
   savedRun,
+  activeSaveSlot,
+  saveSlotsCount,
   onStart,
   onContinue,
+  onOpenSaves,
   onOpenGuide,
   onStartTutorial,
   onOpenProgress,
@@ -72,7 +79,38 @@ export function MenuOverlay({
   onTogglePlaylistAuto,
 }: MenuOverlayProps) {
   const [confirming, setConfirming] = useState<CharacterId | null>(null);
+  const [showNewGameForm, setShowNewGameForm] = useState(false);
+  const [newGameName, setNewGameName] = useState('');
+  const [newGameError, setNewGameError] = useState<string | null>(null);
   const activeProfile = CHARACTER_BY_ID[character];
+
+  const handleOpenNewGame = () => {
+    setNewGameError(null);
+    if (gameMode === 'arena') {
+      const res = onStart();
+      if (!res.ok && res.error) setNewGameError(res.error);
+      return;
+    }
+    setNewGameName('');
+    setShowNewGameForm(true);
+  };
+
+  const handleCreateNewGame = (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = onStart(newGameName.trim() || undefined);
+    if (!res.ok) {
+      setNewGameError(res.error ?? 'Impossible de créer une nouvelle sauvegarde.');
+      return;
+    }
+    setShowNewGameForm(false);
+    setNewGameName('');
+    setNewGameError(null);
+  };
+
+  const canContinue = Boolean(activeSaveSlot) || Boolean(savedRun && savedRun.gameMode !== 'arena');
+  const continueLevel = activeSaveSlot ? activeSaveSlot.currentLevel : (savedRun?.level ?? 1);
+  const continueHero = activeSaveSlot ? CHARACTER_BY_ID[activeSaveSlot.character] : null;
+  const continueDiff = activeSaveSlot ? DIFFICULTY_BY_ID[activeSaveSlot.difficulty] : null;
 
   const handleConfirmCharacter = (id: CharacterId) => {
     onSelectCharacter(id);
@@ -259,6 +297,16 @@ export function MenuOverlay({
           </button>
           <button
             type="button"
+            onClick={onOpenSaves}
+            aria-label="Ouvrir mes sauvegardes"
+            title="Mes sauvegardes"
+            className="inline-flex items-center justify-center gap-1.5 w-9 h-9 sm:w-auto sm:px-3 min-h-[36px] rounded-lg text-xs sm:text-sm font-medium text-slate-200 bg-slate-900/80 hover:bg-slate-800 active:scale-95 ring-1 ring-slate-700/70 transition-all whitespace-nowrap cursor-pointer"
+          >
+            <FolderOpen className="w-4 h-4 text-amber-300 shrink-0" />
+            <span className="hidden lg:inline">Sauvegardes</span>
+          </button>
+          <button
+            type="button"
             onClick={onOpenProgress}
             aria-label="Ouvrir la progression et les succès"
             title="Progression & Succès"
@@ -327,46 +375,155 @@ export function MenuOverlay({
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row flex-wrap items-center gap-2 sm:gap-3 w-full max-w-xs sm:max-w-none justify-center">
-            {savedRun && savedRun.gameMode !== 'arena' && savedRun.level > 1 ? (
-              <>
+          <div className="w-full max-w-2xl flex flex-col items-center gap-3">
+            {canContinue ? (
+              <div className="w-full flex flex-col items-center gap-1.5">
                 <button
                   type="button"
                   onClick={onContinue}
-                  className="w-full sm:w-auto px-7 sm:px-8 py-3 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-semibold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-[0_8px_28px_rgba(245,158,11,0.3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                  className="w-full sm:w-auto sm:min-w-[290px] inline-flex items-center justify-center gap-2.5 px-8 py-3.5 min-h-[48px] rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-semibold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-[0_10px_30px_rgba(245,158,11,0.34)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                 >
-                  Continuer · Niveau {savedRun.level}
+                  <Play className="w-4 h-4 fill-slate-950 shrink-0" />
+                  Continuer · Niveau {continueLevel}
                 </button>
-                <button
-                  type="button"
-                  onClick={onStart}
-                  className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] rounded-xl bg-slate-900/85 hover:bg-slate-800/95 active:scale-[0.98] text-slate-100 ring-1 ring-slate-600/70 font-medium text-sm transition-all whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Nouvelle partie
-                </button>
-              </>
+                {activeSaveSlot && (
+                  <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs text-slate-300/95 tabular-nums px-2">
+                    <span className="font-medium text-amber-200">{activeSaveSlot.name}</span>
+                    <span aria-hidden="true" className="text-slate-500">·</span>
+                    <span>{getLevelName(activeSaveSlot.currentLevel)}</span>
+                    {continueHero && (
+                      <>
+                        <span aria-hidden="true" className="text-slate-500">·</span>
+                        <span>{continueHero.label}</span>
+                      </>
+                    )}
+                    {continueDiff && (
+                      <>
+                        <span aria-hidden="true" className="text-slate-500">·</span>
+                        <span>{continueDiff.label}</span>
+                      </>
+                    )}
+                    <span aria-hidden="true" className="text-slate-500">·</span>
+                    <span>{activeSaveSlot.totalScore} pts</span>
+                  </div>
+                )}
+              </div>
             ) : (
               <button
                 type="button"
-                onClick={onStart}
-                className="w-full sm:w-auto px-7 sm:px-8 py-3 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-semibold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-[0_8px_28px_rgba(245,158,11,0.3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                onClick={handleOpenNewGame}
+                className="w-full sm:w-auto sm:min-w-[260px] inline-flex items-center justify-center gap-2.5 px-8 py-3.5 min-h-[48px] rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-semibold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-[0_10px_30px_rgba(245,158,11,0.34)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
               >
-                Commencer la partie
+                <Play className="w-4 h-4 fill-slate-950 shrink-0" />
+                Jouer
               </button>
             )}
-            <button
-              type="button"
-              onClick={onOpenCharacters}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-5 py-2.5 min-h-[44px] rounded-xl bg-slate-900/85 hover:bg-slate-800/95 active:scale-[0.98] text-slate-100 ring-1 ring-slate-600/70 transition-all whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <img
-                src={activeProfile.image}
-                alt={activeProfile.label}
-                referrerPolicy="no-referrer"
-                className="w-7 h-7 rounded-full object-cover object-top ring-1 ring-slate-400/60 shrink-0"
-              />
-              <span className="text-sm font-medium">Héros : {activeProfile.label}</span>
-            </button>
+
+            {showNewGameForm ? (
+              <form
+                onSubmit={handleCreateNewGame}
+                className="w-full max-w-md rounded-xl bg-slate-950/92 ring-1 ring-amber-400/55 p-3.5 sm:p-4 text-left space-y-2.5 shadow-2xl animate-modal-in"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="new-save-name" className="text-xs sm:text-sm font-semibold text-amber-200">
+                    Nouvelle sauvegarde indépendante
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNewGameForm(false);
+                      setNewGameError(null);
+                    }}
+                    aria-label="Annuler la nouvelle partie"
+                    className="p-1 text-slate-400 hover:text-white rounded cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Tes autres sauvegardes et tes records restent intacts. Départ : Niveau 1 ({DIFFICULTY_BY_ID[difficulty].label} · {activeProfile.label}).
+                </p>
+                <input
+                  id="new-save-name"
+                  type="text"
+                  maxLength={32}
+                  value={newGameName}
+                  onChange={(e) => {
+                    setNewGameName(e.target.value);
+                    if (newGameError) setNewGameError(null);
+                  }}
+                  placeholder={`Ex. Partie ${saveSlotsCount + 1}`}
+                  autoFocus
+                  className="w-full min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 ring-1 ring-slate-700 focus:ring-amber-400 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                />
+                {newGameError && (
+                  <p className="text-xs text-rose-300">{newGameError}</p>
+                )}
+                <div className="flex items-center justify-end gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNewGameForm(false);
+                      setNewGameError(null);
+                    }}
+                    className="min-h-[40px] px-3.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="submit"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Créer et jouer
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="w-full grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={handleOpenNewGame}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-xl bg-slate-900/85 hover:bg-slate-800/95 active:scale-[0.98] text-slate-100 ring-1 ring-slate-600/70 text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span>Nouvelle partie</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenSaves}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-xl bg-slate-900/85 hover:bg-slate-800/95 active:scale-[0.98] text-slate-100 ring-1 ring-slate-600/70 text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer"
+                >
+                  <FolderOpen className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span className="tabular-nums">Sauvegardes ({saveSlotsCount})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenProgress}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-xl bg-slate-900/85 hover:bg-slate-800/95 active:scale-[0.98] text-slate-100 ring-1 ring-slate-600/70 text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer"
+                >
+                  <Trophy className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span>Progression</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenCharacters}
+                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 min-h-[44px] rounded-xl bg-slate-900/85 hover:bg-slate-800/95 active:scale-[0.98] text-slate-100 ring-1 ring-slate-600/70 text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer"
+                >
+                  <img
+                    src={activeProfile.image}
+                    alt={activeProfile.label}
+                    referrerPolicy="no-referrer"
+                    className="w-5 h-5 rounded-full object-cover object-top ring-1 ring-slate-400/60 shrink-0"
+                  />
+                  <span className="truncate">{activeProfile.label}</span>
+                  <Users className="w-3.5 h-3.5 text-slate-400 shrink-0 hidden sm:inline" />
+                </button>
+              </div>
+            )}
+            {newGameError && !showNewGameForm && (
+              <p className="text-xs text-rose-300">{newGameError}</p>
+            )}
           </div>
 
           <div className="flex flex-col items-center gap-2 w-full max-w-2xl">

@@ -12,19 +12,20 @@ export interface TutorialSteps {
 interface TutorialOverlayProps {
   steps: TutorialSteps;
   completedBanner: boolean;
+  isTouch: boolean;
   onDismiss: () => void;
 }
 
-const STEP_LIST: { key: keyof TutorialSteps; label: string; keys: string }[] = [
-  { key: 'move', label: 'Déplace-toi', keys: 'ZQSD / WASD / Flèches' },
-  { key: 'shoot', label: 'Tire une bulle', keys: 'Espace / Clic' },
-  { key: 'trap', label: 'Pose un piège', keys: 'E' },
-  { key: 'ability', label: 'Active ton pouvoir', keys: 'F / Shift' },
-  { key: 'map', label: 'Bascule la carte', keys: 'M' },
-  { key: 'bubble', label: 'Trouve 1 fragment de clé', keys: 'Clé dorée sur la carte' },
+const STEP_LIST: { key: keyof TutorialSteps; label: string; keys: string; touchHint: string }[] = [
+  { key: 'move', label: 'Déplace-toi', keys: 'ZQSD / WASD / Flèches', touchHint: 'Joystick à gauche' },
+  { key: 'shoot', label: 'Tire une bulle', keys: 'Espace / Clic', touchHint: 'Bouton viseur orange' },
+  { key: 'trap', label: 'Pose un piège', keys: 'E', touchHint: 'Bouton piège violet' },
+  { key: 'ability', label: 'Active ton pouvoir', keys: 'F / Shift', touchHint: 'Bouton éclair bleu' },
+  { key: 'map', label: 'Bascule la carte', keys: 'M', touchHint: 'Icône carte en haut' },
+  { key: 'bubble', label: 'Trouve 1 fragment de clé', keys: 'Clé dorée sur la carte', touchHint: 'Clé dorée sur la carte' },
 ];
 
-export function TutorialOverlay({ steps, completedBanner, onDismiss }: TutorialOverlayProps) {
+export function TutorialOverlay({ steps, completedBanner, isTouch, onDismiss }: TutorialOverlayProps) {
   const doneCount = STEP_LIST.filter((s) => steps[s.key]).length;
   const nextStep = STEP_LIST.find((s) => !steps[s.key]);
 
@@ -85,7 +86,11 @@ export function TutorialOverlay({ steps, completedBanner, onDismiss }: TutorialO
                 <div className={done ? 'line-through text-slate-400' : 'text-slate-100 font-medium'}>
                   {step.label}
                 </div>
-                {!done && <div className="text-[10.5px] text-amber-300/90 mt-0.5">{step.keys}</div>}
+                {!done && (
+                  <div className="text-[10.5px] text-amber-300/90 mt-0.5">
+                    {isTouch ? step.touchHint : step.keys}
+                  </div>
+                )}
               </div>
             </li>
           );
@@ -96,7 +101,9 @@ export function TutorialOverlay({ steps, completedBanner, onDismiss }: TutorialO
       {nextStep && (
         <div className="sm:hidden px-3 py-2 text-xs leading-snug">
           <div className="font-medium text-white">{nextStep.label}</div>
-          <div className="text-[11px] text-amber-300 mt-0.5">{nextStep.keys}</div>
+          <div className="text-[11px] text-amber-300 mt-0.5">
+            {isTouch ? nextStep.touchHint : nextStep.keys}
+          </div>
         </div>
       )}
     </aside>

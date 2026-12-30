@@ -1,3 +1,4 @@
+import { CAMPAIGN_LEVEL_COUNT } from './levels';
 import type {
   AchievementId,
   CharacterId,
@@ -9,11 +10,15 @@ import type {
   LevelProgress,
   PlayerStats,
   SavedRunData,
+  SaveSlot,
+  SaveSlotStatus,
   TouchControlsConfig,
 } from './types';
 
-export const SAVE_VERSION = 2;
-export const SAVE_STORAGE_KEY = 'chrystmaze_save_v2';
+export const SAVE_VERSION = 3;
+export const SAVE_STORAGE_KEY = 'chrystmaze_save_v3';
+export const SAVE_V2_BACKUP_KEY = 'chrystmaze_save_v2';
+export const MAX_SAVE_SLOTS = 20;
 
 // Legacy keys read safely for automatic one-time migration without deleting them
 const LEGACY_KEYS = {
@@ -46,12 +51,17 @@ export interface SaveDataV2 {
   updatedAt: number;
   preferences: SavePreferences;
   bestScores: Record<GameModeId, number>;
-  /** Key format: `${difficulty}:${level}` */
+  /** Global independent level records. Key format: `${difficulty}:${level}` */
   levels: Record<string, LevelProgress>;
+  /** Independent campaign save slots (never overwritten by new games or replays). */
+  saveSlots: SaveSlot[];
+  /** Currently selected/last played save slot id (nullable if no save exists yet). */
+  activeSlotId: string | null;
   unlockedCharacters: CharacterId[];
   stats: PlayerStats;
   achievements: AchievementId[];
   customLevels: CustomLevelData[];
+  /** Legacy mirror of the active save slot checkpoint for backwards compatibility. */
   savedRun: SavedRunData | null;
 }
 
@@ -116,6 +126,8 @@ export function createDefaultSave(): SaveDataV2 {
       arena: 0,
     },
     levels: {},
+    saveSlots: [],
+    activeSlotId: null,
     unlockedCharacters: [...ALL_CHARACTER_IDS],
     stats: createDefaultStats(),
     achievements: [],
@@ -134,6 +146,7 @@ function clamp(val: number, min: number, max: number, fallback: number): number 
 
 const VALID_THEMES = new Set<DecorThemeId>(['classic', 'horror', 'ice', 'magma', 'emerald']);
 const VALID_MODES = new Set<GameModeId>(['classic', 'echo', 'timed', 'arena']);
+const VALID_CAMPAIGN_MODES = new Set<Exclude<GameModeId, 'arena'>>(['classic', 'echo', 'timed']);
 const VALID_DIFFS = new Set<DifficultyId>(['facile', 'normale', 'difficile']);
 const VALID_QUALITY = new Set<GraphicsQuality>(['auto', 'low', 'balanced', 'high']);
 const VALID_CHARS = new Set<CharacterId>(ALL_CHARACTER_IDS);
@@ -149,7 +162,85 @@ function getStorage(): Storage | null {
   return null;
 }
 
-/** Safely migrates raw parsed JSON (legacy or v2) into a validated SaveDataV2 object. */
+function normalizeLevelProgressMap(raw: unknown): Record<string, LevelProgress> {
+  const out: Record<string, LevelProgress> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, v] of Object.entries(raw as Record<string, Partial<LevelProgress>>)) {
+    if (!v || typeof v !== 'object') continue;
+    out[k] = {
+      completed: Boolean(v.completed),
+      stars: Math.floor(clamp(v.stars ?? 0, 0, 3, 0)),
+      bestTimeSec: typeof v.bestTimeSec === 'number' && Number.isFinite(v.bestTimeSec) ? Math.max(0, v.bestTimeSec) : null,
+      bestScore: Math.max(0, Math.floor(clamp(v.bestScore ?? 0, 0, 1e9, 0))),
+      plays: Math.max(0, Math.floor(clamp(v.plays ?? 0, 0, 1e7, 0))),
+    };
+  }
+  return out;
+}
+
+function normalizeSaveSlot(raw: unknown): SaveSlot | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const s = raw as Partial<SaveSlot>;
+  if (typeof s.id !== 'string' || !s.id.trim()) return null;
+  const mode = s.gameMode && VALID_CAMPAIGN_MODES.has(s.gameMode) ? s.gameMode : 'classic';
+  const diff = s.difficulty && VALID_DIFFS.has(s.difficulty) ? s.difficulty : 'normale';
+  const char = s.character && VALID_CHARS.has(s.character) ? s.character : 'Sorcier';
+  const theme = s.theme && VALID_THEMES.has(s.theme) ? s.theme : 'classic';
+  const completedLevels = Array.isArray(s.completedLevels)
+    ? Array.from(
+        new Set(
+          s.completedLevels
+            .filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 1)
+            .map((n) => Math.min(999, Math.floor(n))),
+        ),
+      ).sort((a, b) => a - b)
+    : [];
+  const currentLevel = Math.max(1, Math.min(999, Math.floor(clamp(s.currentLevel ?? 1, 1, 999, 1))));
+  const inferredStatus: SaveSlotStatus =
+    s.status === 'completed' || completedLevels.length >= CAMPAIGN_LEVEL_COUNT ? 'completed' : 'in_progress';
+  const now = Date.now();
+  return {
+    id: s.id.trim().slice(0, 64),
+    name: typeof s.name === 'string' && s.name.trim() ? s.name.trim().slice(0, 40) : 'Partie',
+    character: char,
+    difficulty: diff,
+    gameMode: mode,
+    theme,
+    runSeed: Math.max(1, Math.floor(clamp(s.runSeed ?? 1, 1, 0x7fffffff, 1))),
+    currentLevel,
+    completedLevels,
+    levelProgress: normalizeLevelProgressMap(s.levelProgress),
+    totalScore: Math.max(0, Math.floor(clamp(s.totalScore ?? 0, 0, 1e9, 0))),
+    elapsedSeconds: Math.max(0, clamp(s.elapsedSeconds ?? 0, 0, 1e8, 0)),
+    enemiesDefeated: Math.max(0, Math.floor(clamp(s.enemiesDefeated ?? 0, 0, 1e7, 0))),
+    trapCharges: Math.max(0, Math.floor(clamp(s.trapCharges ?? 2, 0, 4, 2))),
+    status: inferredStatus,
+    createdAt: typeof s.createdAt === 'number' && Number.isFinite(s.createdAt) ? s.createdAt : now,
+    updatedAt: typeof s.updatedAt === 'number' && Number.isFinite(s.updatedAt) ? s.updatedAt : now,
+  };
+}
+
+function slotToLegacySavedRun(slot: SaveSlot): SavedRunData {
+  return {
+    level: slot.currentLevel,
+    score: slot.totalScore,
+    elapsedSeconds: slot.elapsedSeconds,
+    enemiesDefeated: slot.enemiesDefeated,
+    character: slot.character,
+    difficulty: slot.difficulty,
+    gameMode: slot.gameMode,
+    theme: slot.theme,
+    runSeed: slot.runSeed,
+    trapCharges: slot.trapCharges,
+    updatedAt: slot.updatedAt,
+  };
+}
+
+function generateSlotId(): string {
+  return `slot_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Safely migrates raw parsed JSON (legacy v1, v2, or v3) into a validated SaveDataV2 (version 3) object. */
 export function normalizeSave(raw: unknown): SaveDataV2 {
   const base = createDefaultSave();
   if (!raw || typeof raw !== 'object') return base;
@@ -188,18 +279,8 @@ export function normalizeSave(raw: unknown): SaveDataV2 {
     }
   }
 
-  if (obj.levels && typeof obj.levels === 'object') {
-    for (const [k, v] of Object.entries(obj.levels)) {
-      if (!v || typeof v !== 'object') continue;
-      base.levels[k] = {
-        completed: Boolean(v.completed),
-        stars: Math.floor(clamp(v.stars, 0, 3, 0)),
-        bestTimeSec: typeof v.bestTimeSec === 'number' && Number.isFinite(v.bestTimeSec) ? Math.max(0, v.bestTimeSec) : null,
-        bestScore: Math.max(0, Math.floor(clamp(v.bestScore, 0, 1e9, 0))),
-        plays: Math.max(0, Math.floor(clamp(v.plays, 0, 1e7, 0))),
-      };
-    }
-  }
+  // Global records per `${difficulty}:${level}`
+  base.levels = normalizeLevelProgressMap(obj.levels);
 
   if (Array.isArray(obj.unlockedCharacters)) {
     const valid = obj.unlockedCharacters.filter((c): c is CharacterId => VALID_CHARS.has(c));
@@ -239,6 +320,7 @@ export function normalizeSave(raw: unknown): SaveDataV2 {
     );
   }
 
+  // Normalize legacy savedRun checkpoint
   if (obj.savedRun && typeof obj.savedRun === 'object') {
     const sr = obj.savedRun as Partial<SavedRunData>;
     const mode = sr.gameMode && VALID_MODES.has(sr.gameMode) ? sr.gameMode : null;
@@ -260,6 +342,80 @@ export function normalizeSave(raw: unknown): SaveDataV2 {
         trapCharges: Math.max(0, Math.floor(clamp(sr.trapCharges ?? 2, 0, 4, 2))),
         updatedAt: typeof sr.updatedAt === 'number' && Number.isFinite(sr.updatedAt) ? sr.updatedAt : Date.now(),
       };
+    }
+  }
+
+  // Normalize v3 save slots
+  if (Array.isArray(obj.saveSlots)) {
+    const seenIds = new Set<string>();
+    const slots: SaveSlot[] = [];
+    for (const rawSlot of obj.saveSlots) {
+      const normalized = normalizeSaveSlot(rawSlot);
+      if (normalized && !seenIds.has(normalized.id)) {
+        seenIds.add(normalized.id);
+        slots.push(normalized);
+      }
+    }
+    base.saveSlots = slots;
+  }
+
+  // Automatic lossless migration from v2 savedRun / levels into a preserved SaveSlot
+  const hasAnyCompletedLevel = Object.values(base.levels).some((l) => l.completed);
+  if (base.saveSlots.length === 0 && (base.savedRun || hasAnyCompletedLevel)) {
+    const sr = base.savedRun;
+    const diff = sr?.difficulty ?? base.preferences.lastDifficulty;
+    const completedNums: number[] = [];
+    const slotLevels: Record<string, LevelProgress> = {};
+    for (const [k, lp] of Object.entries(base.levels)) {
+      if (k.startsWith(`${diff}:`) && lp.completed) {
+        const parsedLvl = Number.parseInt(k.split(':')[1] ?? '', 10);
+        if (Number.isFinite(parsedLvl) && parsedLvl >= 1) {
+          completedNums.push(parsedLvl);
+        }
+        slotLevels[k] = { ...lp };
+      }
+    }
+    completedNums.sort((a, b) => a - b);
+    const now = sr?.updatedAt ?? Date.now();
+    const migratedSlot: SaveSlot = {
+      id: 'migrated_v2_slot',
+      name: 'Partie sauvegardée',
+      character: sr?.character ?? base.preferences.lastCharacter,
+      difficulty: diff,
+      gameMode: (sr?.gameMode && sr.gameMode !== 'arena' ? sr.gameMode : 'classic'),
+      theme: sr?.theme ?? base.preferences.theme,
+      runSeed: sr?.runSeed ?? 12345,
+      currentLevel: sr?.level ?? (completedNums.length > 0 ? Math.min(CAMPAIGN_LEVEL_COUNT, completedNums[completedNums.length - 1] + 1) : 1),
+      completedLevels: completedNums,
+      levelProgress: slotLevels,
+      totalScore: sr?.score ?? 0,
+      elapsedSeconds: sr?.elapsedSeconds ?? 0,
+      enemiesDefeated: sr?.enemiesDefeated ?? 0,
+      trapCharges: sr?.trapCharges ?? 2,
+      status: completedNums.length >= CAMPAIGN_LEVEL_COUNT ? 'completed' : 'in_progress',
+      createdAt: now,
+      updatedAt: now,
+    };
+    base.saveSlots = [migratedSlot];
+    base.activeSlotId = migratedSlot.id;
+    base.savedRun = slotToLegacySavedRun(migratedSlot);
+  }
+
+  // Ensure activeSlotId always points to a valid existing slot or null
+  if (typeof obj.activeSlotId === 'string' && base.saveSlots.some((s) => s.id === obj.activeSlotId)) {
+    base.activeSlotId = obj.activeSlotId;
+  } else if (base.saveSlots.length > 0) {
+    const mostRecent = [...base.saveSlots].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    base.activeSlotId = mostRecent.id;
+  } else {
+    base.activeSlotId = null;
+  }
+
+  // Keep savedRun mirrored to the active slot when available
+  if (base.activeSlotId) {
+    const active = base.saveSlots.find((s) => s.id === base.activeSlotId);
+    if (active) {
+      base.savedRun = slotToLegacySavedRun(active);
     }
   }
 
@@ -329,18 +485,34 @@ export function loadSave(customStorage?: Storage): SaveDataV2 {
     return fresh;
   }
 
+  // 1. Primary v3 save
   try {
-    const raw = storage.getItem(SAVE_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
+    const rawV3 = storage.getItem(SAVE_STORAGE_KEY);
+    if (rawV3) {
+      const parsed = JSON.parse(rawV3);
       const normalized = normalizeSave(parsed);
       if (!customStorage) cachedSave = normalized;
       return normalized;
     }
   } catch {
-    // Fall through to legacy migration on corrupted JSON
+    // Fall through to v2 backup on corrupted JSON
   }
 
+  // 2. Seamless non-destructive migration from v2 save (keeps v2 key untouched!)
+  try {
+    const rawV2 = storage.getItem(SAVE_V2_BACKUP_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2);
+      const migrated = normalizeSave(parsed);
+      persistSave(migrated, storage);
+      if (!customStorage) cachedSave = migrated;
+      return migrated;
+    }
+  } catch {
+    // Fall through to legacy v1 migration
+  }
+
+  // 3. Fallback migration from legacy v1 keys
   const migrated = migrateFromLegacy(storage);
   persistSave(migrated, storage);
   if (!customStorage) cachedSave = migrated;
@@ -355,7 +527,7 @@ export function persistSave(save: SaveDataV2, customStorage?: Storage): void {
   if (!storage) return;
   try {
     storage.setItem(SAVE_STORAGE_KEY, JSON.stringify(save));
-    // Mirror legacy keys for backwards compatibility with older reads
+    // Mirror legacy keys for backwards compatibility with older reads (never deletes v2 backup)
     storage.setItem(LEGACY_KEYS.bestScore, String(save.stats.bestScoreOverall));
     storage.setItem(LEGACY_KEYS.theme, save.preferences.theme);
     storage.setItem(LEGACY_KEYS.mode, save.preferences.lastMode);
@@ -389,7 +561,10 @@ export function exportSaveJson(save?: SaveDataV2): string {
   return JSON.stringify(save ?? loadSave(), null, 2);
 }
 
-export function importSaveJson(jsonText: string, customStorage?: Storage): { ok: true; save: SaveDataV2 } | { ok: false; error: string } {
+export function importSaveJson(
+  jsonText: string,
+  customStorage?: Storage,
+): { ok: true; save: SaveDataV2 } | { ok: false; error: string } {
   try {
     const parsed = JSON.parse(jsonText);
     if (!parsed || typeof parsed !== 'object') {
@@ -403,19 +578,360 @@ export function importSaveJson(jsonText: string, customStorage?: Storage): { ok:
   }
 }
 
+// ============================================================
+// Multi-Save Slot API (A. Sauvegardes indépendantes)
+// ============================================================
+
+export function listSaveSlots(customStorage?: Storage): SaveSlot[] {
+  const save = loadSave(customStorage);
+  return [...save.saveSlots].sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function getSaveSlotById(slotId: string | null | undefined, customStorage?: Storage): SaveSlot | null {
+  if (!slotId) return null;
+  const save = loadSave(customStorage);
+  return save.saveSlots.find((s) => s.id === slotId) ?? null;
+}
+
+export function getActiveSaveSlot(customStorage?: Storage): SaveSlot | null {
+  const save = loadSave(customStorage);
+  if (save.activeSlotId) {
+    const found = save.saveSlots.find((s) => s.id === save.activeSlotId);
+    if (found) return found;
+  }
+  if (save.saveSlots.length > 0) {
+    return [...save.saveSlots].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  }
+  return null;
+}
+
+export function setActiveSaveSlot(slotId: string | null, customStorage?: Storage): SaveSlot | null {
+  let active: SaveSlot | null = null;
+  updateSave((s) => {
+    if (!slotId) {
+      s.activeSlotId = null;
+      s.savedRun = null;
+      return;
+    }
+    const found = s.saveSlots.find((slot) => slot.id === slotId);
+    if (found) {
+      s.activeSlotId = found.id;
+      s.savedRun = slotToLegacySavedRun(found);
+      active = found;
+    }
+  }, customStorage);
+  return active;
+}
+
+export interface CreateSaveSlotInput {
+  name?: string;
+  character: CharacterId;
+  difficulty: DifficultyId;
+  gameMode: Exclude<GameModeId, 'arena'>;
+  theme: DecorThemeId;
+  runSeed: number;
+  currentLevel?: number;
+}
+
+export function createSaveSlot(
+  input: CreateSaveSlotInput,
+  customStorage?: Storage,
+): { ok: true; slot: SaveSlot } | { ok: false; error: string } {
+  const current = loadSave(customStorage);
+  if (current.saveSlots.length >= MAX_SAVE_SLOTS) {
+    return {
+      ok: false,
+      error: `Limite de ${MAX_SAVE_SLOTS} sauvegardes atteinte. Supprime une ancienne partie pour en créer une nouvelle.`,
+    };
+  }
+
+  const now = Date.now();
+  const nextIndex = current.saveSlots.length + 1;
+  const trimmedName = input.name?.trim().slice(0, 40);
+  const slot: SaveSlot = {
+    id: generateSlotId(),
+    name: trimmedName || `Partie ${nextIndex}`,
+    character: input.character,
+    difficulty: input.difficulty,
+    gameMode: input.gameMode,
+    theme: input.theme,
+    runSeed: Math.max(1, Math.floor(input.runSeed) || 1),
+    currentLevel: Math.max(1, Math.floor(input.currentLevel ?? 1)),
+    completedLevels: [],
+    levelProgress: {},
+    totalScore: 0,
+    elapsedSeconds: 0,
+    enemiesDefeated: 0,
+    trapCharges: 2,
+    status: 'in_progress',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  updateSave((s) => {
+    s.saveSlots.push(slot);
+    s.activeSlotId = slot.id;
+    s.savedRun = slotToLegacySavedRun(slot);
+  }, customStorage);
+
+  return { ok: true, slot };
+}
+
+export function renameSaveSlot(slotId: string, newName: string, customStorage?: Storage): boolean {
+  const cleaned = newName.trim().slice(0, 40);
+  if (!cleaned) return false;
+  let updated = false;
+  updateSave((s) => {
+    const slot = s.saveSlots.find((item) => item.id === slotId);
+    if (!slot) return;
+    slot.name = cleaned;
+    slot.updatedAt = Date.now();
+    updated = true;
+  }, customStorage);
+  return updated;
+}
+
+/** Deletes ONLY the specified save slot. Other slots and global records stay untouched. */
+export function deleteSaveSlot(slotId: string, customStorage?: Storage): boolean {
+  let deleted = false;
+  updateSave((s) => {
+    const idx = s.saveSlots.findIndex((item) => item.id === slotId);
+    if (idx === -1) return;
+    s.saveSlots.splice(idx, 1);
+    deleted = true;
+    if (s.activeSlotId === slotId) {
+      const next = [...s.saveSlots].sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
+      s.activeSlotId = next ? next.id : null;
+      s.savedRun = next ? slotToLegacySavedRun(next) : null;
+    }
+  }, customStorage);
+  return deleted;
+}
+
+export function updateSaveSlot(
+  slotId: string,
+  mutator: (slot: SaveSlot) => void,
+  customStorage?: Storage,
+): SaveSlot | null {
+  let result: SaveSlot | null = null;
+  updateSave((s) => {
+    const slot = s.saveSlots.find((item) => item.id === slotId);
+    if (!slot) return;
+    mutator(slot);
+    slot.updatedAt = Date.now();
+    if (s.activeSlotId === slot.id) {
+      s.savedRun = slotToLegacySavedRun(slot);
+    }
+    result = slot;
+  }, customStorage);
+  return result;
+}
+
+// ============================================================
+// Independent Level Records & Progression Helpers (B. & C.)
+// ============================================================
+
+export function getLevelRecord(difficulty: DifficultyId, level: number, customStorage?: Storage): LevelProgress | null {
+  const save = loadSave(customStorage);
+  return save.levels[levelKey(difficulty, level)] ?? null;
+}
+
+/** Increments attempt count on defeat without ever wiping progress or lowering records. */
+export function recordLevelAttempt(
+  difficulty: DifficultyId,
+  level: number,
+  slotId?: string | null,
+  customStorage?: Storage,
+): void {
+  const key = levelKey(difficulty, level);
+  updateSave((s) => {
+    const prev = s.levels[key];
+    s.levels[key] = {
+      completed: prev?.completed ?? false,
+      stars: prev?.stars ?? 0,
+      bestTimeSec: prev?.bestTimeSec ?? null,
+      bestScore: prev?.bestScore ?? 0,
+      plays: (prev?.plays ?? 0) + 1,
+    };
+    if (slotId) {
+      const slot = s.saveSlots.find((item) => item.id === slotId);
+      if (slot) {
+        const sp = slot.levelProgress[key];
+        slot.levelProgress[key] = {
+          completed: sp?.completed ?? false,
+          stars: sp?.stars ?? 0,
+          bestTimeSec: sp?.bestTimeSec ?? null,
+          bestScore: sp?.bestScore ?? 0,
+          plays: (sp?.plays ?? 0) + 1,
+        };
+        slot.updatedAt = Date.now();
+      }
+    }
+  }, customStorage);
+}
+
+export interface RecordLevelCompletionResult {
+  prevBestScore: number;
+  newBestScore: number;
+  isNewRecord: boolean;
+}
+
+/**
+ * Records a completed level against independent global records (only updating
+ * bestScore/bestTimeSec/stars when strictly better) and optionally updates
+ * the active save slot's campaign progression without ever regressing it.
+ */
+export function recordLevelCompletion(
+  params: {
+    difficulty: DifficultyId;
+    level: number;
+    levelScore: number;
+    levelTimeSec: number;
+    stars: number;
+    slotId?: string | null;
+    isReplay?: boolean;
+    nextCheckpoint?: {
+      totalScore: number;
+      elapsedSeconds: number;
+      enemiesDefeated: number;
+      trapCharges: number;
+    };
+  },
+  customStorage?: Storage,
+): RecordLevelCompletionResult {
+  const key = levelKey(params.difficulty, params.level);
+  let prevBestScore = 0;
+  let newBestScore = 0;
+  let isNewRecord = false;
+
+  updateSave((s) => {
+    const prev = s.levels[key];
+    prevBestScore = prev?.bestScore ?? 0;
+    const clampedScore = Math.max(0, Math.floor(params.levelScore));
+    isNewRecord = clampedScore > prevBestScore;
+    newBestScore = Math.max(prevBestScore, clampedScore);
+
+    s.levels[key] = {
+      completed: true,
+      stars: Math.max(prev?.stars ?? 0, Math.floor(clamp(params.stars, 1, 3, 1))),
+      bestTimeSec:
+        prev?.bestTimeSec != null
+          ? Math.min(prev.bestTimeSec, Math.max(0, params.levelTimeSec))
+          : Math.max(0, params.levelTimeSec),
+      bestScore: newBestScore,
+      plays: (prev?.plays ?? 0) + 1,
+    };
+
+    if (params.slotId) {
+      const slot = s.saveSlots.find((item) => item.id === params.slotId);
+      if (slot) {
+        const sp = slot.levelProgress[key];
+        slot.levelProgress[key] = {
+          completed: true,
+          stars: Math.max(sp?.stars ?? 0, Math.floor(clamp(params.stars, 1, 3, 1))),
+          bestTimeSec:
+            sp?.bestTimeSec != null
+              ? Math.min(sp.bestTimeSec, Math.max(0, params.levelTimeSec))
+              : Math.max(0, params.levelTimeSec),
+          bestScore: Math.max(sp?.bestScore ?? 0, clampedScore),
+          plays: (sp?.plays ?? 0) + 1,
+        };
+
+        // Replaying an earlier level NEVER regresses currentLevel or completedLevels!
+        if (!params.isReplay) {
+          if (!slot.completedLevels.includes(params.level)) {
+            slot.completedLevels.push(params.level);
+            slot.completedLevels.sort((a, b) => a - b);
+          }
+          slot.currentLevel = Math.max(slot.currentLevel, params.level + 1);
+          if (slot.completedLevels.length >= CAMPAIGN_LEVEL_COUNT) {
+            slot.status = 'completed';
+          }
+          if (params.nextCheckpoint) {
+            slot.totalScore = Math.max(0, Math.floor(params.nextCheckpoint.totalScore));
+            slot.elapsedSeconds = Math.max(0, params.nextCheckpoint.elapsedSeconds);
+            slot.enemiesDefeated = Math.max(0, Math.floor(params.nextCheckpoint.enemiesDefeated));
+            slot.trapCharges = Math.max(0, Math.min(4, Math.floor(params.nextCheckpoint.trapCharges)));
+          }
+        }
+        slot.updatedAt = Date.now();
+        if (s.activeSlotId === slot.id) {
+          s.savedRun = slotToLegacySavedRun(slot);
+        }
+      }
+    }
+  }, customStorage);
+
+  return { prevBestScore, newBestScore, isNewRecord };
+}
+
+// ============================================================
+// Backwards-Compatible Single-Checkpoint Helpers
+// ============================================================
+
 export function getSavedRun(customStorage?: Storage): SavedRunData | null {
+  const active = getActiveSaveSlot(customStorage);
+  if (active) return slotToLegacySavedRun(active);
   return loadSave(customStorage).savedRun;
 }
 
 export function saveActiveRun(run: SavedRunData, customStorage?: Storage): void {
   if (run.gameMode === 'arena') return;
   updateSave((s) => {
-    s.savedRun = { ...run, updatedAt: Date.now() };
+    const cleanRun: SavedRunData = { ...run, updatedAt: Date.now() };
+    s.savedRun = cleanRun;
+    if (s.activeSlotId) {
+      const slot = s.saveSlots.find((item) => item.id === s.activeSlotId);
+      if (slot) {
+        slot.currentLevel = Math.max(1, Math.floor(run.level));
+        slot.totalScore = Math.max(0, Math.floor(run.score));
+        slot.elapsedSeconds = Math.max(0, run.elapsedSeconds);
+        slot.enemiesDefeated = Math.max(0, Math.floor(run.enemiesDefeated));
+        slot.character = run.character;
+        slot.difficulty = run.difficulty;
+        slot.gameMode = run.gameMode as Exclude<GameModeId, 'arena'>;
+        slot.theme = run.theme;
+        slot.runSeed = run.runSeed;
+        slot.trapCharges = Math.max(0, Math.min(4, Math.floor(run.trapCharges)));
+        slot.updatedAt = cleanRun.updatedAt;
+        return;
+      }
+    }
+    // Create a slot transparently if legacy caller saved a run with no active slot
+    const now = cleanRun.updatedAt;
+    const slot: SaveSlot = {
+      id: generateSlotId(),
+      name: `Partie ${s.saveSlots.length + 1}`,
+      character: run.character,
+      difficulty: run.difficulty,
+      gameMode: run.gameMode as Exclude<GameModeId, 'arena'>,
+      theme: run.theme,
+      runSeed: run.runSeed,
+      currentLevel: Math.max(1, Math.floor(run.level)),
+      completedLevels: [],
+      levelProgress: {},
+      totalScore: Math.max(0, Math.floor(run.score)),
+      elapsedSeconds: Math.max(0, run.elapsedSeconds),
+      enemiesDefeated: Math.max(0, Math.floor(run.enemiesDefeated)),
+      trapCharges: Math.max(0, Math.min(4, Math.floor(run.trapCharges))),
+      status: 'in_progress',
+      createdAt: now,
+      updatedAt: now,
+    };
+    s.saveSlots.push(slot);
+    s.activeSlotId = slot.id;
   }, customStorage);
 }
 
 export function clearSavedRun(customStorage?: Storage): void {
   updateSave((s) => {
-    s.savedRun = null;
+    if (s.activeSlotId) {
+      s.saveSlots = s.saveSlots.filter((item) => item.id !== s.activeSlotId);
+      const next = [...s.saveSlots].sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
+      s.activeSlotId = next ? next.id : null;
+      s.savedRun = next ? slotToLegacySavedRun(next) : null;
+    } else {
+      s.savedRun = null;
+    }
   }, customStorage);
 }
