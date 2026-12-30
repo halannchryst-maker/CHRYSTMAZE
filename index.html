@@ -10,10 +10,11 @@
     <meta name="apple-mobile-web-app-title" content="ChrystMaze" />
     <meta name="application-name" content="ChrystMaze" />
     <meta name="format-detection" content="telephone=no" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
-    <link rel="shortcut icon" href="/favicon.ico" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=2" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png?v=2" />
+    <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=2" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2" />
     <title>ChrystMaze: Find the Way. Escape the Maze</title>
     <meta name="description" content="ChrystMaze: Find the Way. Escape the Maze — jeu d'action et d'exploration en labyrinthe procédural avec 7 héros, pouvoirs actifs, bulles spéciales et IA A*." />
     <meta property="og:title" content="ChrystMaze: Find the Way. Escape the Maze" />
@@ -33,7 +34,9 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 18px;
+        gap: clamp(10px, 2.5vh, 18px);
+        padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+        box-sizing: border-box;
         background: radial-gradient(circle at center, #142530 0%, #080c17 68%);
         color: #f8fafc;
         font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
@@ -45,10 +48,11 @@
         pointer-events: none;
       }
       #boot-splash img {
-        width: clamp(112px, 28vw, 156px);
-        height: clamp(112px, 28vw, 156px);
-        border-radius: 26px;
+        width: clamp(80px, min(26vw, 24vh), 152px);
+        height: clamp(80px, min(26vw, 24vh), 152px);
+        border-radius: clamp(18px, 4vw, 26px);
         object-fit: cover;
+        flex-shrink: 0;
         box-shadow: 0 18px 48px rgba(0, 0, 0, 0.7), 0 0 0 2px rgba(245, 158, 11, 0.55);
       }
       #boot-splash h1 {
@@ -90,7 +94,7 @@
   </head>
   <body class="bg-[#080c17] text-slate-100 antialiased selection:bg-amber-500/30 selection:text-amber-100 overflow-hidden">
     <div id="boot-splash" role="status" aria-live="polite" aria-label="Chargement de ChrystMaze">
-      <img src="/assets/chrystmaze_icon.jpg" alt="ChrystMaze" />
+      <img src="/assets/chrystmaze_icon.jpg?v=2" alt="ChrystMaze" />
       <div style="text-align:center;">
         <h1>ChrystMaze</h1>
         <p>Find the Way. Escape the Maze</p>

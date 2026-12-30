@@ -3,6 +3,7 @@
 @theme {
   --font-display: "Cinzel", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --breakpoint-xs: 420px;
 }
 
 @layer base {
@@ -49,7 +50,7 @@
     transform: translateY(0px);
   }
   50% {
-    transform: translateY(-7px);
+    transform: translateY(-4px);
   }
 }
 

@@ -294,7 +294,7 @@ export function GameHud({
 
       {/* Random mid-level event banner */}
       {hud.activeEvent && hud.screen === 'PLAYING' && (
-        <div className="pointer-events-none absolute top-22 lg:top-16 left-1/2 -translate-x-1/2 z-10 w-60 sm:w-72 space-y-1">
+        <div className="pointer-events-none absolute top-24 sm:top-22 lg:top-16 left-1/2 -translate-x-1/2 z-10 w-[min(16rem,82vw)] sm:w-72 space-y-1">
           <div className="flex items-center justify-between text-[11px] font-semibold tabular-nums" style={{ color: hud.activeEvent.color }}>
             <span>{hud.activeEvent.label}</span>
             <span>{hud.activeEvent.remaining.toFixed(1)}s</span>
@@ -313,8 +313,8 @@ export function GameHud({
 
       {/* Arena wave announcement banner */}
       {hud.arenaWaveBanner && hud.screen === 'PLAYING' && (
-        <div className="pointer-events-none absolute top-32 left-1/2 -translate-x-1/2 z-10 text-center">
-          <div className="font-display text-2xl sm:text-3xl font-bold text-rose-300 drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)]">
+        <div className="pointer-events-none absolute top-32 left-1/2 -translate-x-1/2 z-10 text-center px-3">
+          <div className="font-display text-xl sm:text-3xl font-bold text-rose-300 drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)]">
             {hud.arenaWaveBanner}
           </div>
         </div>
@@ -322,7 +322,7 @@ export function GameHud({
 
       {/* Portal Guardian boss health bar */}
       {hud.bossAlive && hud.screen === 'PLAYING' && (
-        <div className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-10 w-56 sm:w-76 space-y-1 ${hud.activeEvent ? 'top-32 lg:top-24' : 'top-21 lg:top-16'}`}>
+        <div className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-10 w-[min(15rem,80vw)] sm:w-76 space-y-1 ${hud.activeEvent ? 'top-34 sm:top-32 lg:top-24' : 'top-24 sm:top-21 lg:top-16'}`}>
           <div className="flex items-center justify-between text-[11px] font-semibold text-amber-300 tabular-nums">
             <span className="inline-flex items-center gap-1">
               <span>Gardien du portail</span>
@@ -429,7 +429,7 @@ export function GameHud({
                   onTouchAbility();
                 }}
                 aria-label={`Pouvoir ${hud.abilityName}`}
-                className={`inline-flex items-center justify-center w-13 h-13 sm:w-14 sm:h-14 rounded-full font-semibold shadow-lg ring-2 active:scale-90 transition-transform cursor-pointer ${
+                className={`inline-flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 [@media(max-height:460px)]:w-11 [@media(max-height:460px)]:h-11 rounded-full font-semibold shadow-lg ring-2 active:scale-90 transition-transform cursor-pointer ${
                   hud.abilityReady
                     ? 'bg-sky-400/95 text-slate-950 ring-sky-200/70'
                     : 'bg-slate-800/85 text-slate-400 ring-slate-600/60'
@@ -445,9 +445,9 @@ export function GameHud({
                   onTouchShoot();
                 }}
                 aria-label="Tirer une bulle"
-                className="inline-flex items-center justify-center w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-full bg-amber-500/95 text-slate-950 font-semibold shadow-xl ring-2 ring-amber-200/80 active:scale-90 transition-transform cursor-pointer"
+                className="inline-flex items-center justify-center w-15 h-15 sm:w-[70px] sm:h-[70px] [@media(max-height:460px)]:w-14 [@media(max-height:460px)]:h-14 rounded-full bg-amber-500/95 text-slate-950 font-semibold shadow-xl ring-2 ring-amber-200/80 active:scale-90 transition-transform cursor-pointer"
               >
-                <Crosshair className="w-7 h-7" />
+                <Crosshair className="w-6 h-6 sm:w-7 sm:h-7" />
               </button>
             </div>
           </div>
@@ -755,11 +755,11 @@ function VirtualJoystick({ onChange }: { onChange: (dx: number, dy: number) => v
         if (pointerIdRef.current !== e.pointerId) return;
         reset();
       }}
-      className="pointer-events-auto relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-slate-950/55 ring-2 ring-slate-400/35 backdrop-blur-xs flex items-center justify-center touch-none-pad shadow-xl"
+      className="pointer-events-auto relative w-28 h-28 sm:w-32 sm:h-32 [@media(max-height:460px)]:w-24 [@media(max-height:460px)]:h-24 rounded-full bg-slate-950/55 ring-2 ring-slate-400/35 backdrop-blur-xs flex items-center justify-center touch-none-pad shadow-xl"
     >
       <div className="absolute inset-3 rounded-full ring-1 ring-slate-500/20 pointer-events-none" />
       <div
-        className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full pointer-events-none transition-colors shadow-lg ${
+        className={`w-12 h-12 sm:w-14 sm:h-14 [@media(max-height:460px)]:w-10 [@media(max-height:460px)]:h-10 rounded-full pointer-events-none transition-colors shadow-lg ${
           knob.active
             ? 'bg-amber-400/90 ring-2 ring-amber-200/90'
             : 'bg-slate-200/35 ring-2 ring-slate-200/55'

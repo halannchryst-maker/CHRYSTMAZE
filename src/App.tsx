@@ -301,7 +301,7 @@ export default function App() {
   const showMenu = hud.screen === 'TITLE_MENU' || hud.screen === 'CHARACTER_SELECT';
 
   return (
-    <main className={`relative w-screen h-[100dvh] overflow-hidden bg-[#080c17] select-none ${reducedMotion ? 'reduce-motion' : ''}`}>
+    <main className={`relative w-full h-[100dvh] overflow-hidden bg-[#080c17] select-none ${reducedMotion ? 'reduce-motion' : ''}`}>
       <OfflineBanner />
       <canvas
         ref={canvasRef}
