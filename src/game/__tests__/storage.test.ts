@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clearSavedRun,
   exportSaveJson,
   getHighestUnlockedLevel,
+  getSavedRun,
   importSaveJson,
   levelKey,
   loadSave,
   normalizeSave,
   persistSave,
+  saveActiveRun,
   SAVE_STORAGE_KEY,
   SAVE_VERSION,
 } from '../storage';
@@ -87,5 +90,52 @@ describe('Versioned storage & migration', () => {
     }
 
     expect(importSaveJson('not-json', store2).ok).toBe(false);
+  });
+
+  it('persists, ignores arena mode, and clears saved run checkpoints safely', () => {
+    const store = createMemoryStorage();
+    saveActiveRun(
+      {
+        level: 3,
+        score: 940,
+        elapsedSeconds: 128,
+        enemiesDefeated: 7,
+        character: 'Archer',
+        difficulty: 'normale',
+        gameMode: 'classic',
+        theme: 'ice',
+        runSeed: 4242,
+        trapCharges: 3,
+        updatedAt: Date.now(),
+      },
+      store,
+    );
+    const loaded = getSavedRun(store);
+    expect(loaded).not.toBeNull();
+    expect(loaded?.level).toBe(3);
+    expect(loaded?.score).toBe(940);
+    expect(loaded?.character).toBe('Archer');
+
+    // Arena mode must NOT overwrite a campaign checkpoint
+    saveActiveRun(
+      {
+        level: 1,
+        score: 50,
+        elapsedSeconds: 10,
+        enemiesDefeated: 1,
+        character: 'Sorcier',
+        difficulty: 'facile',
+        gameMode: 'arena',
+        theme: 'classic',
+        runSeed: 100,
+        trapCharges: 2,
+        updatedAt: Date.now(),
+      },
+      store,
+    );
+    expect(getSavedRun(store)?.level).toBe(3);
+
+    clearSavedRun(store);
+    expect(getSavedRun(store)).toBeNull();
   });
 });

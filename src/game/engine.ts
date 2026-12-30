@@ -13,7 +13,7 @@ import {
 import { customLevelToMaze } from './customLevel';
 import { generateMaze, generateRunSeed, getFloorCells, isWallAtWorld } from './maze';
 import { findPathAStar, hasLineOfSight } from './pathfinding';
-import { levelKey, loadSave, updateSave } from './storage';
+import { getSavedRun, levelKey, loadSave, saveActiveRun, updateSave } from './storage';
 import type {
   AchievementDef,
   ActiveEffectView,
@@ -120,6 +120,10 @@ export class LabyrintheEngine {
   private activeCustomLevel: CustomLevelData | null = null;
   private recentAchievement: AchievementDef | null = null;
   private achievementToastTimer = 0;
+  private checkpointScore = 0;
+  private checkpointElapsed = 0;
+  private checkpointEnemiesDefeated = 0;
+  private checkpointTrapCharges = 2;
   private devFlags: DevFlags = {
     enabled: false,
     invincible: false,
@@ -498,7 +502,83 @@ export class LabyrintheEngine {
     this.totalEnemiesDefeated = 0;
     this.levelBonus = 0;
     this.runSeed = generateRunSeed();
+    this.saveCurrentCheckpoint(this.level);
     this.loadLevel(this.level, true);
+    this.screen = 'PLAYING';
+    this.syncMusic();
+    this.audio.play('restart');
+    this.emitHud();
+  }
+
+  private captureCheckpoint(score: number, elapsedSeconds: number, enemiesDefeated: number, trapCharges: number) {
+    this.checkpointScore = score;
+    this.checkpointElapsed = elapsedSeconds;
+    this.checkpointEnemiesDefeated = enemiesDefeated;
+    this.checkpointTrapCharges = trapCharges;
+  }
+
+  private saveCurrentCheckpoint(levelOverride = this.level) {
+    if (this.activeCustomLevel || this.gameMode === 'arena') return;
+    saveActiveRun({
+      level: levelOverride,
+      score: this.checkpointScore,
+      elapsedSeconds: this.checkpointElapsed,
+      enemiesDefeated: this.checkpointEnemiesDefeated,
+      character: this.characterId,
+      difficulty: this.difficultyId,
+      gameMode: this.gameMode,
+      theme: this.themeId,
+      runSeed: this.runSeed,
+      trapCharges: this.checkpointTrapCharges,
+      updatedAt: Date.now(),
+    });
+  }
+
+  public continueSavedRun() {
+    const saved = getSavedRun();
+    if (!saved || saved.gameMode === 'arena') {
+      this.startNewGame();
+      return;
+    }
+    this.audio.unlock();
+    this.clearInputs();
+    this.mouse.active = false;
+    this.activeCustomLevel = null;
+    this.characterId = saved.character;
+    this.difficultyId = saved.difficulty;
+    this.gameMode = saved.gameMode;
+    this.themeId = saved.theme;
+    this.runSeed = saved.runSeed;
+    this.level = saved.level;
+    this.score = saved.score;
+    this.elapsedSeconds = saved.elapsedSeconds;
+    this.totalEnemiesDefeated = saved.enemiesDefeated;
+    this.levelBonus = 0;
+    this.bestScore = loadSave().bestScores[this.gameMode] ?? 0;
+    this.captureCheckpoint(saved.score, saved.elapsedSeconds, saved.enemiesDefeated, saved.trapCharges);
+    this.loadLevel(this.level, true);
+    this.player.trapCharges = Math.max(2, Math.min(this.player.maxTrapCharges, saved.trapCharges));
+    this.screen = 'PLAYING';
+    this.syncMusic();
+    this.audio.play('restart');
+    this.emitHud();
+  }
+
+  public retryCurrentLevel() {
+    if (this.activeCustomLevel) {
+      this.loadCustomLevel(this.activeCustomLevel);
+      return;
+    }
+    this.audio.unlock();
+    this.clearInputs();
+    this.mouse.active = false;
+    this.score = this.checkpointScore;
+    this.elapsedSeconds = this.checkpointElapsed;
+    this.totalEnemiesDefeated = this.checkpointEnemiesDefeated;
+    this.levelBonus = 0;
+    this.saveCurrentCheckpoint(this.level);
+    this.loadLevel(this.level, true);
+    this.player.trapCharges = Math.max(2, Math.min(this.player.maxTrapCharges, this.checkpointTrapCharges));
     this.screen = 'PLAYING';
     this.syncMusic();
     this.audio.play('restart');
@@ -622,6 +702,8 @@ export class LabyrintheEngine {
     this.elapsedSeconds = 0;
     this.totalEnemiesDefeated = 0;
     this.levelBonus = 0;
+    this.captureCheckpoint(0, 0, 0, 2);
+    this.saveCurrentCheckpoint(1);
     updateSave((s) => {
       s.stats.totalRuns += 1;
     });
@@ -636,6 +718,8 @@ export class LabyrintheEngine {
     this.audio.unlock();
     this.clearInputs();
     this.level += 1;
+    this.captureCheckpoint(this.score, this.elapsedSeconds, this.totalEnemiesDefeated, this.player.trapCharges);
+    this.saveCurrentCheckpoint(this.level);
     this.loadLevel(this.level, false);
     this.screen = 'PLAYING';
     this.syncMusic();
@@ -699,11 +783,17 @@ export class LabyrintheEngine {
     } else if ((key === 'escape' || key === 'p') && (this.screen === 'PLAYING' || this.screen === 'PAUSED')) {
       this.togglePause();
     } else if (key === 'r' && (this.screen === 'GAME_OVER' || this.screen === 'PAUSED')) {
-      this.startNewGame();
+      if (this.level > 1 && this.gameMode !== 'arena' && !this.activeCustomLevel) {
+        this.retryCurrentLevel();
+      } else {
+        this.startNewGame();
+      }
     } else if (key === 'enter' && this.screen === 'LEVEL_COMPLETE') {
       this.nextLevel();
     } else if (key === 'enter' && this.screen === 'TITLE_MENU') {
-      this.startNewGame();
+      const saved = getSavedRun();
+      if (saved && saved.level > 1) this.continueSavedRun();
+      else this.startNewGame();
     }
   }
 
@@ -2258,6 +2348,9 @@ export class LabyrintheEngine {
         levelTimeSec,
         levelDamageTaken: this.levelDamageTaken,
       });
+      // Immediately persist the next level checkpoint so quitting on LEVEL_COMPLETE keeps progress!
+      this.captureCheckpoint(this.score, this.elapsedSeconds, this.totalEnemiesDefeated, this.player.trapCharges);
+      this.saveCurrentCheckpoint(this.level + 1);
     }
 
     this.screen = 'LEVEL_COMPLETE';
@@ -3936,6 +4029,7 @@ export class LabyrintheEngine {
       minimapVisible: this.minimapVisible,
       levelBonus: this.levelBonus,
       recentAchievement: this.recentAchievement,
+      savedRun: getSavedRun(),
     });
   }
 

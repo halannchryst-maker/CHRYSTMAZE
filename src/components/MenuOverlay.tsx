@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Volume2, VolumeX, ArrowLeft, Check, BookOpen, Play, ChevronLeft, ChevronRight, Repeat, Music, Palette, Trophy, Settings } from 'lucide-react';
 import { CHARACTER_BY_ID, CHARACTERS, DECOR_THEMES, DIFFICULTIES } from '../game/config';
-import type { CharacterId, DecorThemeId, DifficultyId, GameModeId, GameScreenState } from '../game/types';
+import type { CharacterId, DecorThemeId, DifficultyId, GameModeId, GameScreenState, SavedRunData } from '../game/types';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface MenuOverlayProps {
@@ -17,7 +17,9 @@ interface MenuOverlayProps {
   trackName: string;
   trackCount: number;
   playlistAuto: boolean;
+  savedRun: SavedRunData | null;
   onStart: () => void;
+  onContinue: () => void;
   onOpenGuide: () => void;
   onStartTutorial: () => void;
   onOpenProgress: () => void;
@@ -50,7 +52,9 @@ export function MenuOverlay({
   trackName,
   trackCount,
   playlistAuto,
+  savedRun,
   onStart,
+  onContinue,
   onOpenGuide,
   onStartTutorial,
   onOpenProgress,
@@ -323,14 +327,33 @@ export function MenuOverlay({
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 w-full max-w-xs sm:max-w-none justify-center">
-            <button
-              type="button"
-              onClick={onStart}
-              className="w-full sm:w-auto px-7 sm:px-8 py-3 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-semibold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-[0_8px_28px_rgba(245,158,11,0.3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-            >
-              Commencer la partie
-            </button>
+          <div className="flex flex-col sm:flex-row flex-wrap items-center gap-2 sm:gap-3 w-full max-w-xs sm:max-w-none justify-center">
+            {savedRun && savedRun.gameMode !== 'arena' && savedRun.level > 1 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onContinue}
+                  className="w-full sm:w-auto px-7 sm:px-8 py-3 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-semibold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-[0_8px_28px_rgba(245,158,11,0.3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                >
+                  Continuer · Niveau {savedRun.level}
+                </button>
+                <button
+                  type="button"
+                  onClick={onStart}
+                  className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] rounded-xl bg-slate-900/85 hover:bg-slate-800/95 active:scale-[0.98] text-slate-100 ring-1 ring-slate-600/70 font-medium text-sm transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Nouvelle partie
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onStart}
+                className="w-full sm:w-auto px-7 sm:px-8 py-3 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-semibold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-[0_8px_28px_rgba(245,158,11,0.3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+              >
+                Commencer la partie
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenCharacters}

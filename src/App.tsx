@@ -89,6 +89,7 @@ const INITIAL_HUD: HudSnapshot = {
   levelBonus: 0,
   minimapVisible: true,
   recentAchievement: null,
+  savedRun: null,
 };
 
 function readTutorialDone(): boolean {
@@ -402,7 +403,9 @@ export default function App() {
           trackName={hud.trackName}
           trackCount={hud.trackCount}
           playlistAuto={hud.playlistAuto}
+          savedRun={hud.savedRun}
           onStart={startGame}
+          onContinue={() => engineRef.current?.continueSavedRun()}
           onOpenGuide={openGuide}
           onStartTutorial={launchTutorial}
           onOpenProgress={() => setProgressOpen(true)}
@@ -441,6 +444,7 @@ export default function App() {
           onTogglePlaylistAuto={() => engineRef.current?.togglePlaylistAuto()}
           onSelectTheme={(theme) => engineRef.current?.setTheme(theme)}
           onRestart={() => engineRef.current?.startNewGame()}
+          onRetryLevel={() => engineRef.current?.retryCurrentLevel()}
           onNextLevel={() => engineRef.current?.nextLevel()}
           onReturnToMenu={() => engineRef.current?.returnToMenu()}
           onTouchDir={(dx, dy) => {

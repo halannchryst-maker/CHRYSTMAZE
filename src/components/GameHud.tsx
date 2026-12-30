@@ -21,6 +21,7 @@ interface GameHudProps {
   onTogglePlaylistAuto: () => void;
   onSelectTheme: (theme: DecorThemeId) => void;
   onRestart: () => void;
+  onRetryLevel: () => void;
   onNextLevel: () => void;
   onReturnToMenu: () => void;
   onTouchDir: (dx: number, dy: number) => void;
@@ -55,6 +56,7 @@ export function GameHud({
   onTogglePlaylistAuto,
   onSelectTheme,
   onRestart,
+  onRetryLevel,
   onNextLevel,
   onReturnToMenu,
   onTouchDir,
@@ -732,22 +734,53 @@ export function GameHud({
                 <div className="text-xs text-slate-400">Éliminés</div>
               </div>
             </div>
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                onClick={onRestart}
-                className="flex-1 inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                Rejouer
-              </button>
-              <button
-                type="button"
-                onClick={onReturnToMenu}
-                className="flex-1 py-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
-              >
-                Menu principal
-              </button>
+            <div className="flex flex-col gap-2.5">
+              {hud.level > 1 && hud.gameMode !== 'arena' && !hud.isCustomLevel ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={onRetryLevel}
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    Réessayer le niveau {hud.level}
+                  </button>
+                  <div className="flex gap-2.5">
+                    <button
+                      type="button"
+                      onClick={onRestart}
+                      className="flex-1 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-xs sm:text-sm transition-colors cursor-pointer"
+                    >
+                      Recommencer (Niv. 1)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onReturnToMenu}
+                      className="flex-1 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-xs sm:text-sm transition-colors cursor-pointer"
+                    >
+                      Menu principal
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={onRestart}
+                    className="flex-1 inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    Rejouer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onReturnToMenu}
+                    className="flex-1 py-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
+                  >
+                    Menu principal
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>

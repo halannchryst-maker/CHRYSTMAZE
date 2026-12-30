@@ -120,6 +120,27 @@ export default defineConfig(() => {
           }
         },
       },
+      // Exclude build-time Android source assets & unreferenced chat uploads from dist/
+      // (and therefore from the Capacitor Android APK web payload) without deleting them from public/.
+      {
+        name: 'strip-non-web-dist-assets',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(__dirname, 'dist');
+          const targets = [
+            path.join(distDir, 'android-assets'),
+            path.join(distDir, 'assets', 'aistudio'),
+            path.join(distDir, 'splash-landscape.png'),
+            path.join(distDir, 'splash-portrait.png'),
+          ];
+          for (const target of targets) {
+            if (fs.existsSync(target)) {
+              fs.rmSync(target, {recursive: true, force: true});
+            }
+          }
+        },
+      },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.

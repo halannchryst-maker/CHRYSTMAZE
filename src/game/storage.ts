@@ -8,6 +8,7 @@ import type {
   GraphicsQuality,
   LevelProgress,
   PlayerStats,
+  SavedRunData,
   TouchControlsConfig,
 } from './types';
 
@@ -51,6 +52,7 @@ export interface SaveDataV2 {
   stats: PlayerStats;
   achievements: AchievementId[];
   customLevels: CustomLevelData[];
+  savedRun: SavedRunData | null;
 }
 
 export const ALL_CHARACTER_IDS: CharacterId[] = [
@@ -118,6 +120,7 @@ export function createDefaultSave(): SaveDataV2 {
     stats: createDefaultStats(),
     achievements: [],
     customLevels: [],
+    savedRun: null,
   };
 }
 
@@ -234,6 +237,30 @@ export function normalizeSave(raw: unknown): SaveDataV2 {
       (lvl): lvl is CustomLevelData =>
         Boolean(lvl && typeof lvl === 'object' && typeof lvl.id === 'string' && Array.isArray(lvl.grid)),
     );
+  }
+
+  if (obj.savedRun && typeof obj.savedRun === 'object') {
+    const sr = obj.savedRun as Partial<SavedRunData>;
+    const mode = sr.gameMode && VALID_MODES.has(sr.gameMode) ? sr.gameMode : null;
+    const diff = sr.difficulty && VALID_DIFFS.has(sr.difficulty) ? sr.difficulty : null;
+    const char = sr.character && VALID_CHARS.has(sr.character) ? sr.character : null;
+    const theme = sr.theme && VALID_THEMES.has(sr.theme) ? sr.theme : 'classic';
+    const lvl = typeof sr.level === 'number' && Number.isFinite(sr.level) ? Math.floor(sr.level) : 0;
+    if (mode && mode !== 'arena' && diff && char && lvl >= 1) {
+      base.savedRun = {
+        level: Math.min(999, lvl),
+        score: Math.max(0, Math.floor(clamp(sr.score ?? 0, 0, 1e9, 0))),
+        elapsedSeconds: Math.max(0, clamp(sr.elapsedSeconds ?? 0, 0, 1e8, 0)),
+        enemiesDefeated: Math.max(0, Math.floor(clamp(sr.enemiesDefeated ?? 0, 0, 1e7, 0))),
+        character: char,
+        difficulty: diff,
+        gameMode: mode,
+        theme,
+        runSeed: Math.max(1, Math.floor(clamp(sr.runSeed ?? 1, 1, 0x7fffffff, 1))),
+        trapCharges: Math.max(0, Math.floor(clamp(sr.trapCharges ?? 2, 0, 4, 2))),
+        updatedAt: typeof sr.updatedAt === 'number' && Number.isFinite(sr.updatedAt) ? sr.updatedAt : Date.now(),
+      };
+    }
   }
 
   base.version = SAVE_VERSION;
@@ -374,4 +401,21 @@ export function importSaveJson(jsonText: string, customStorage?: Storage): { ok:
   } catch {
     return { ok: false, error: 'Impossible de lire le fichier de sauvegarde.' };
   }
+}
+
+export function getSavedRun(customStorage?: Storage): SavedRunData | null {
+  return loadSave(customStorage).savedRun;
+}
+
+export function saveActiveRun(run: SavedRunData, customStorage?: Storage): void {
+  if (run.gameMode === 'arena') return;
+  updateSave((s) => {
+    s.savedRun = { ...run, updatedAt: Date.now() };
+  }, customStorage);
+}
+
+export function clearSavedRun(customStorage?: Storage): void {
+  updateSave((s) => {
+    s.savedRun = null;
+  }, customStorage);
 }

@@ -90,6 +90,20 @@ export interface LevelProgress {
   plays: number;
 }
 
+export interface SavedRunData {
+  level: number;
+  score: number;
+  elapsedSeconds: number;
+  enemiesDefeated: number;
+  character: CharacterId;
+  difficulty: DifficultyId;
+  gameMode: GameModeId;
+  theme: DecorThemeId;
+  runSeed: number;
+  trapCharges: number;
+  updatedAt: number;
+}
+
 export type AchievementId =
   | 'first_escape'
   | 'key_collector'
@@ -346,4 +360,5 @@ export interface HudSnapshot {
   minimapVisible: boolean;
   levelBonus: number;
   recentAchievement: AchievementDef | null;
+  savedRun: SavedRunData | null;
 }
