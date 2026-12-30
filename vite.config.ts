@@ -60,8 +60,8 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
-          globIgnores: ['android-assets/**', 'splash-*.png', 'assets/aistudio/**'],
+          globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2,mp3}'],
+          globIgnores: ['android-assets/**', 'splash-*.png', 'assets/aistudio/**', 'src/assets/**'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
