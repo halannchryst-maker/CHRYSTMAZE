@@ -1,9 +1,13 @@
+import { useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronRight, Heart, HelpCircle, KeyRound, Map as MapIcon, Music, Palette, Pause, Play, Radar, Repeat, RotateCcw, Shield, Sparkles, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
 import { CHARACTER_BY_ID, DECOR_THEMES, DIFFICULTY_BY_ID } from '../game/config';
 import type { DecorThemeId, HudSnapshot } from '../game/types';
 
 interface GameHudProps {
   hud: HudSnapshot;
+  isTouch: boolean;
+  reducedMotion: boolean;
+  onToggleReducedMotion: () => void;
   onTogglePause: () => void;
   onToggleMute: () => void;
   onToggleMinimap: () => void;
@@ -33,6 +37,9 @@ function formatTime(totalSeconds: number): string {
 
 export function GameHud({
   hud,
+  isTouch,
+  reducedMotion,
+  onToggleReducedMotion,
   onTogglePause,
   onToggleMute,
   onToggleMinimap,
@@ -57,8 +64,16 @@ export function GameHud({
 
   return (
     <>
-      {/* Unobtrusive single-row top HUD bar */}
-      <div className="pointer-events-none absolute top-0 left-0 right-0 z-10 flex items-center justify-between gap-4 px-4 sm:px-6 py-3 bg-gradient-to-b from-[#0b0e14]/92 via-[#0b0e14]/65 to-transparent">
+      {/* Unobtrusive single-row top HUD bar with safe-area notch support */}
+      <div
+        className="pointer-events-none absolute top-0 left-0 right-0 z-10 flex items-center justify-between gap-2 sm:gap-4 bg-gradient-to-b from-[#080c17]/94 via-[#080c17]/72 to-transparent"
+        style={{
+          paddingTop: 'max(0.6rem, env(safe-area-inset-top))',
+          paddingBottom: '0.6rem',
+          paddingLeft: 'max(0.85rem, env(safe-area-inset-left))',
+          paddingRight: 'max(0.85rem, env(safe-area-inset-right))',
+        }}
+      >
         <div className="flex items-center gap-3 sm:gap-5 min-w-0">
           <div className="flex items-center gap-2 shrink-0">
             <img
@@ -220,7 +235,14 @@ export function GameHud({
       </div>
 
       {/* Compact mobile & tablet secondary status line */}
-      <div className="pointer-events-none lg:hidden absolute top-13 left-4 right-4 z-10 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs text-slate-300 tabular-nums">
+      <div
+        className="pointer-events-none lg:hidden absolute z-10 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs text-slate-300 tabular-nums"
+        style={{
+          top: 'calc(max(0.6rem, env(safe-area-inset-top)) + 2.85rem)',
+          left: 'max(0.85rem, env(safe-area-inset-left))',
+          right: 'max(0.85rem, env(safe-area-inset-right))',
+        }}
+      >
         <span className="md:hidden">
           {hud.gameMode === 'arena' ? `Vague ${hud.arenaWave}` : `Niv. ${hud.level}`}
         </span>
@@ -317,12 +339,13 @@ export function GameHud({
         </div>
       )}
 
-      {/* Active bubble effects bar (lifted above mobile D-pad and above desktop bottom-left mini-map) */}
+      {/* Active bubble effects bar (lifted above virtual joystick on touch devices and above desktop bottom-left mini-map) */}
       {hud.effects.length > 0 && hud.screen === 'PLAYING' && (
         <div
-          className={`pointer-events-none absolute left-4 z-10 flex flex-col gap-2 min-w-[160px] ${
-            hud.minimapVisible ? 'bottom-44 sm:bottom-40' : 'bottom-44 sm:bottom-4'
+          className={`pointer-events-none absolute z-10 flex flex-col gap-2 min-w-[148px] max-w-[44vw] ${
+            isTouch ? 'bottom-40 sm:bottom-44' : hud.minimapVisible ? 'bottom-40' : 'bottom-4'
           }`}
+          style={{ left: 'max(1rem, env(safe-area-inset-left))' }}
         >
           {hud.effects.map((eff) => (
             <div key={eff.id} className="space-y-1">
@@ -344,78 +367,105 @@ export function GameHud({
         </div>
       )}
 
-      {/* Touch controls shown on narrow screens */}
-      {hud.screen === 'PLAYING' && (
-        <div className="sm:hidden absolute bottom-5 left-4 right-4 z-10 flex items-end justify-between pointer-events-none">
-          <div className="pointer-events-auto grid grid-cols-3 gap-1.5">
-            <div />
-            <TouchBtn label="↑" onPress={() => onTouchDir(0, -1)} onRelease={() => onTouchDir(0, 0)} />
-            <div />
-            <TouchBtn label="←" onPress={() => onTouchDir(-1, 0)} onRelease={() => onTouchDir(0, 0)} />
-            <TouchBtn label="↓" onPress={() => onTouchDir(0, 1)} onRelease={() => onTouchDir(0, 0)} />
-            <TouchBtn label="→" onPress={() => onTouchDir(1, 0)} onRelease={() => onTouchDir(0, 0)} />
-          </div>
-          <div className="pointer-events-auto flex items-center gap-2">
-            {hud.gameMode === 'echo' && (
+      {/* Ergonomic multi-touch controls for portrait/landscape smartphones & touch tablets */}
+      {hud.screen === 'PLAYING' && isTouch && (
+        <div
+          className="absolute bottom-0 left-0 right-0 z-10 flex items-end justify-between pointer-events-none"
+          style={{
+            paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
+            paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+            paddingRight: 'max(1rem, env(safe-area-inset-right))',
+          }}
+        >
+          <VirtualJoystick onChange={onTouchDir} />
+
+          <div className="pointer-events-auto flex items-end gap-2 sm:gap-2.5 touch-none-pad">
+            <div className="flex flex-col items-center gap-2">
+              {hud.gameMode === 'echo' && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onTouchSonar();
+                  }}
+                  aria-label="Onde sonar"
+                  className={`inline-flex items-center justify-center w-12 h-12 rounded-full font-semibold shadow-lg ring-2 active:scale-90 transition-transform cursor-pointer ${
+                    hud.sonarReady
+                      ? 'bg-cyan-400/95 text-slate-950 ring-cyan-200/70'
+                      : 'bg-slate-800/85 text-slate-400 ring-slate-600/60'
+                  }`}
+                >
+                  <Radar className="w-5 h-5" />
+                </button>
+              )}
               <button
                 type="button"
                 onPointerDown={(e) => {
                   e.preventDefault();
-                  onTouchSonar();
+                  e.stopPropagation();
+                  onTouchTrap();
                 }}
-                aria-label="Onde sonar"
-                className={`inline-flex items-center justify-center w-11 h-11 rounded-full font-semibold shadow-lg active:scale-95 transition-transform ${
-                  hud.sonarReady ? 'bg-cyan-400/95 text-slate-950' : 'bg-slate-700/80 text-slate-300'
+                aria-label={`Poser une bulle-piège (${hud.trapCharges} restantes)`}
+                className={`relative inline-flex items-center justify-center w-12 h-12 sm:w-13 sm:h-13 rounded-full text-slate-950 font-semibold shadow-lg ring-2 active:scale-90 transition-transform cursor-pointer ${
+                  hud.trapCharges > 0
+                    ? 'bg-fuchsia-400/92 ring-fuchsia-200/70'
+                    : 'bg-slate-800/80 text-slate-400 ring-slate-600/60'
                 }`}
               >
-                <Radar className="w-5 h-5" />
+                <Disc className="w-5 h-5" />
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-slate-950 text-[10px] font-bold text-fuchsia-200 ring-1 ring-fuchsia-400/70 flex items-center justify-center tabular-nums">
+                  {hud.trapCharges}
+                </span>
               </button>
-            )}
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                onTouchAbility();
-              }}
-              aria-label={`Pouvoir ${hud.abilityName}`}
-              className={`inline-flex items-center justify-center w-12 h-12 rounded-full font-semibold shadow-lg active:scale-95 transition-transform ${
-                hud.abilityReady ? 'bg-sky-400/95 text-slate-950' : 'bg-slate-700/80 text-slate-300'
-              }`}
-            >
-              <Zap className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                onTouchTrap();
-              }}
-              aria-label="Poser une bulle-piège"
-              className={`inline-flex items-center justify-center w-12 h-12 rounded-full text-slate-950 font-semibold shadow-lg active:scale-95 transition-transform ${
-                hud.trapCharges > 0 ? 'bg-fuchsia-400/90' : 'bg-slate-600/70 text-slate-300'
-              }`}
-            >
-              <Disc className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                onTouchShoot();
-              }}
-              aria-label="Tirer"
-              className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-amber-500/90 text-slate-950 font-semibold shadow-lg active:scale-95 transition-transform"
-            >
-              <Crosshair className="w-6 h-6" />
-            </button>
+            </div>
+
+            <div className="flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onTouchAbility();
+                }}
+                aria-label={`Pouvoir ${hud.abilityName}`}
+                className={`inline-flex items-center justify-center w-13 h-13 sm:w-14 sm:h-14 rounded-full font-semibold shadow-lg ring-2 active:scale-90 transition-transform cursor-pointer ${
+                  hud.abilityReady
+                    ? 'bg-sky-400/95 text-slate-950 ring-sky-200/70'
+                    : 'bg-slate-800/85 text-slate-400 ring-slate-600/60'
+                }`}
+              >
+                <Zap className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onTouchShoot();
+                }}
+                aria-label="Tirer une bulle"
+                className="inline-flex items-center justify-center w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-full bg-amber-500/95 text-slate-950 font-semibold shadow-xl ring-2 ring-amber-200/80 active:scale-90 transition-transform cursor-pointer"
+              >
+                <Crosshair className="w-7 h-7" />
+              </button>
+            </div>
           </div>
         </div>
       )}
 
       {/* Pause modal */}
       {hud.screen === 'PAUSED' && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0b0e14]/75 backdrop-blur-sm px-4 py-4">
-          <div className="w-full max-w-sm max-h-[92vh] overflow-y-auto rounded-2xl bg-slate-900/95 ring-1 ring-slate-700/70 p-6 text-center space-y-5">
+        <div
+          className="absolute inset-0 z-20 flex items-center justify-center bg-[#080c17]/78 backdrop-blur-sm animate-screen-fade"
+          style={{
+            paddingTop: 'max(1rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
+            paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+            paddingRight: 'max(1rem, env(safe-area-inset-right))',
+          }}
+        >
+          <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl bg-slate-900/96 ring-1 ring-slate-700/75 p-6 text-center space-y-4 shadow-2xl animate-modal-in">
             <h2 className="font-display text-3xl font-bold text-white">Pause</h2>
             <div className="text-sm text-slate-300 tabular-nums space-y-1">
               <p>Score : {hud.score} pts · Niveau {hud.level}</p>
@@ -502,6 +552,18 @@ export function GameHud({
                   })}
                 </div>
               </div>
+
+              <button
+                type="button"
+                onClick={onToggleReducedMotion}
+                aria-pressed={reducedMotion}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-slate-950/75 ring-1 ring-slate-700/60 text-xs text-slate-300 hover:text-white transition-colors cursor-pointer"
+              >
+                <span>Réduire les animations</span>
+                <span className={`font-semibold ${reducedMotion ? 'text-amber-300' : 'text-slate-500'}`}>
+                  {reducedMotion ? 'Activé' : 'Désactivé'}
+                </span>
+              </button>
             </div>
             <div className="flex flex-col gap-2.5">
               <button
@@ -550,8 +612,8 @@ export function GameHud({
 
       {/* Level complete modal */}
       {hud.screen === 'LEVEL_COMPLETE' && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0b0e14]/78 backdrop-blur-sm px-4">
-          <div className="w-full max-w-md rounded-2xl bg-slate-900/95 ring-1 ring-emerald-500/40 p-8 text-center space-y-6">
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#080c17]/80 backdrop-blur-sm px-4 py-4 animate-screen-fade">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl bg-slate-900/96 ring-1 ring-emerald-500/45 p-7 sm:p-8 text-center space-y-6 shadow-2xl animate-modal-in">
             <div className="space-y-1">
               <h2 className="font-display text-3xl font-bold text-emerald-400">
                 Niveau {hud.level} terminé
@@ -587,8 +649,8 @@ export function GameHud({
 
       {/* Game over modal */}
       {hud.screen === 'GAME_OVER' && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#19090c]/82 backdrop-blur-sm px-4">
-          <div className="w-full max-w-md rounded-2xl bg-slate-900/95 ring-1 ring-rose-500/40 p-8 text-center space-y-6">
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#19090c]/84 backdrop-blur-sm px-4 py-4 animate-screen-fade">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl bg-slate-900/96 ring-1 ring-rose-500/45 p-7 sm:p-8 text-center space-y-6 shadow-2xl animate-modal-in">
             <div className="space-y-1">
               <h2 className="font-display text-3xl font-bold text-rose-400">Partie terminée</h2>
               <p className="text-sm text-slate-300">Appuie sur R ou clique ci-dessous pour recommencer.</p>
@@ -631,31 +693,81 @@ export function GameHud({
   );
 }
 
-function TouchBtn({
-  label,
-  onPress,
-  onRelease,
-}: {
-  label: string;
-  onPress: () => void;
-  onRelease: () => void;
-}) {
+function VirtualJoystick({ onChange }: { onChange: (dx: number, dy: number) => void }) {
+  const padRef = useRef<HTMLDivElement | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const [knob, setKnob] = useState({ x: 0, y: 0, active: false });
+
+  const updateFromClient = (clientX: number, clientY: number) => {
+    const el = padRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.34;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    setKnob({ x: dx, y: dy, active: true });
+
+    const normDist = dist / maxR;
+    if (normDist < 0.2) {
+      onChange(0, 0);
+    } else {
+      onChange(dx / maxR, dy / maxR);
+    }
+  };
+
+  const reset = () => {
+    pointerIdRef.current = null;
+    setKnob({ x: 0, y: 0, active: false });
+    onChange(0, 0);
+  };
+
   return (
-    <button
-      type="button"
+    <div
+      ref={padRef}
+      role="application"
+      aria-label="Joystick de déplacement"
       onPointerDown={(e) => {
         e.preventDefault();
-        onPress();
+        e.stopPropagation();
+        if (pointerIdRef.current !== null) return;
+        pointerIdRef.current = e.pointerId;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        updateFromClient(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        e.preventDefault();
+        updateFromClient(e.clientX, e.clientY);
       }}
       onPointerUp={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
         e.preventDefault();
-        onRelease();
+        reset();
       }}
-      onPointerCancel={onRelease}
-      onPointerLeave={onRelease}
-      className="w-11 h-11 rounded-lg bg-slate-900/80 ring-1 ring-slate-600/70 text-slate-100 text-base font-semibold active:bg-slate-700/90"
+      onPointerCancel={(e) => {
+        if (pointerIdRef.current !== e.pointerId) return;
+        reset();
+      }}
+      className="pointer-events-auto relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-slate-950/55 ring-2 ring-slate-400/35 backdrop-blur-xs flex items-center justify-center touch-none-pad shadow-xl"
     >
-      {label}
-    </button>
+      <div className="absolute inset-3 rounded-full ring-1 ring-slate-500/20 pointer-events-none" />
+      <div
+        className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full pointer-events-none transition-colors shadow-lg ${
+          knob.active
+            ? 'bg-amber-400/90 ring-2 ring-amber-200/90'
+            : 'bg-slate-200/35 ring-2 ring-slate-200/55'
+        }`}
+        style={{
+          transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
+        }}
+      />
+    </div>
   );
 }

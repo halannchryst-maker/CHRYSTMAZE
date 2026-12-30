@@ -2,45 +2,86 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
+      - master
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
+    name: Compile CHRYSTMAZE APK
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: '24'
 
-      - name: Setup Java JDK 21
+      - name: Setup Java JDK 21 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install dependencies and build web app
-        run: |
-          npm install --legacy-peer-deps
-          npm run build
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund --legacy-peer-deps
+
+      - name: Build web app (Vite + PWA)
+        run: npm run build
+
+      - name: Apply official CHRYSTMAZE icon & Splash Screen
+        run: node scripts/apply-android-assets.mjs
 
       - name: Sync Capacitor Android
         run: npx cap sync android
+
+      - name: Verify official Android icon & Splash Screen after sync
+        run: |
+          test -f android/app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png
+          test -f android/app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png
+          test -f android/app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png
+          test -f android/app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png
+          test -f android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
+          test -f android/app/src/main/res/drawable/splash.png
+          test -f android/app/src/main/res/drawable-port-nodpi/splash.png
+          test -f android/app/src/main/res/drawable-land-nodpi/splash.png
+          test -f android/app/src/main/res/values/colors.xml
+          test -f android/app/src/main/res/values-v31/styles.xml
+          test ! -f android/app/src/main/res/drawable/ic_launcher_background.xml
+          test ! -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
 
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
 
       - name: Build Debug APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK filename
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk CHRYSTMAZE.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: CHRYSTMAZE-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: CHRYSTMAZE.apk
+          retention-days: 30
+
+      - name: Publish/update latest GitHub Release with APK
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          git tag -f latest
+          git push -f origin latest
+          gh release create latest CHRYSTMAZE.apk \
+            --title "CHRYSTMAZE Android APK (dernière version)" \
+            --notes "APK Android générée automatiquement avec l'icône officielle CHRYSTMAZE, le Splash Screen personnalisé et l'interface responsive."

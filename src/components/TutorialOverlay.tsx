@@ -45,7 +45,11 @@ export function TutorialOverlay({ steps, completedBanner, onDismiss }: TutorialO
   return (
     <aside
       aria-label="Tutoriel interactif"
-      className="fixed top-20 sm:top-16 right-3 sm:right-4 z-20 w-[230px] sm:w-[258px] rounded-xl bg-slate-950/90 backdrop-blur-sm ring-1 ring-amber-400/45 shadow-2xl text-slate-100 overflow-hidden"
+      className="fixed z-20 w-[215px] sm:w-[258px] rounded-xl bg-slate-950/92 backdrop-blur-sm ring-1 ring-amber-400/45 shadow-2xl text-slate-100 overflow-hidden animate-modal-in"
+      style={{
+        top: 'calc(max(0.6rem, env(safe-area-inset-top)) + 4.4rem)',
+        left: 'max(0.75rem, env(safe-area-inset-left))',
+      }}
     >
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-800 bg-slate-900/80">
         <div className="text-xs font-semibold text-amber-300 tabular-nums">

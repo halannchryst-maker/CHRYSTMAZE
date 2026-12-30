@@ -181,6 +181,8 @@ export class LabyrintheEngine {
   private touchMove = { x: 0, y: 0 };
   private mouse = { x: 0, y: 0, active: false, lastMoveTime: -99 };
   private minimapVisible = true;
+  private reducedMotion = false;
+  private compactTouch = false;
   private doorOpenProgress = 0;
 
   private charImages = new Map<CharacterId, HTMLImageElement>();
@@ -291,7 +293,9 @@ export class LabyrintheEngine {
   }
 
   public resize(width: number, height: number) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Cap DPR slightly on mobile screens to sustain smooth 60 FPS & reduce battery drain
+    const rawDpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(rawDpr, width < 768 ? 1.5 : 2);
     this.viewW = Math.max(320, width);
     this.viewH = Math.max(240, height);
     this.canvas.width = Math.floor(this.viewW * dpr);
@@ -303,6 +307,14 @@ export class LabyrintheEngine {
     // Offscreen lighting canvas at half resolution for silky FPS
     this.lightCanvas.width = Math.max(160, Math.floor(this.viewW * 0.5));
     this.lightCanvas.height = Math.max(120, Math.floor(this.viewH * 0.5));
+  }
+
+  public setReducedMotion(enabled: boolean) {
+    this.reducedMotion = enabled;
+  }
+
+  public setCompactTouch(enabled: boolean) {
+    this.compactTouch = enabled;
   }
 
   public setCharacter(id: CharacterId) {
@@ -2125,8 +2137,9 @@ export class LabyrintheEngine {
     ctx.fillStyle = `rgb(${biome.fogColor})`;
     ctx.fillRect(0, 0, this.viewW, this.viewH);
 
-    const shakeX = this.screenShake > 0 ? (Math.random() - 0.5) * this.screenShake * 1.4 : 0;
-    const shakeY = this.screenShake > 0 ? (Math.random() - 0.5) * this.screenShake * 1.4 : 0;
+    const shakeMag = this.reducedMotion ? 0 : this.screenShake;
+    const shakeX = shakeMag > 0 ? (Math.random() - 0.5) * shakeMag * 1.4 : 0;
+    const shakeY = shakeMag > 0 ? (Math.random() - 0.5) * shakeMag * 1.4 : 0;
     const camX = Math.round(this.camera.x + shakeX);
     const camY = Math.round(this.camera.y + shakeY);
 
@@ -2952,10 +2965,10 @@ export class LabyrintheEngine {
         }
       }
 
-      // Theme-matched ambient floating particles (Classic stays clean as originally built)
-      if (theme !== 'classic') {
+      // Theme-matched ambient floating particles (skipped in Classic and reduced-motion mode)
+      if (theme !== 'classic' && !this.reducedMotion) {
         ctx.save();
-        for (let i = 0; i < 24; i++) {
+        for (let i = 0; i < (this.viewW < 768 ? 16 : 24); i++) {
           const s = (i * 2654435761) >>> 0;
           if (theme === 'ice') {
             const speedX = 10 + (s % 12);
@@ -3209,18 +3222,17 @@ export class LabyrintheEngine {
   }
 
   private renderMinimap(ctx: CanvasRenderingContext2D, portalUnlocked: boolean, camX: number, camY: number) {
-    const isMobile = this.viewW < 640;
-    const mapMaxW = isMobile ? Math.min(96, this.viewW * 0.28) : Math.min(156, this.viewW * 0.18);
-    const mapMaxH = isMobile ? Math.min(72, this.viewH * 0.16) : Math.min(118, this.viewH * 0.22);
+    const isCompact = this.viewW < 640 || this.viewH < 520 || this.compactTouch;
+    const mapMaxW = isCompact ? Math.min(104, this.viewW * 0.25) : Math.min(156, this.viewW * 0.18);
+    const mapMaxH = isCompact ? Math.min(76, this.viewH * 0.19) : Math.min(118, this.viewH * 0.22);
     const cellPx = Math.max(1.5, Math.min(4.6, mapMaxW / this.maze.cols, mapMaxH / this.maze.rows));
     const mw = this.maze.cols * cellPx;
     const mh = this.maze.rows * cellPx;
 
-    // On mobile, tuck neatly top-right below the HUD so it never collides with bottom touch controls.
-    // On desktop, place bottom-left (opposite the bottom-right exit doorway!) and fade automatically
-    // if the player, an enemy, or the exit doorway ever enters that corner.
-    const x0 = isMobile ? Math.max(12, this.viewW - mw - 14) : 14;
-    const y0 = isMobile ? 84 : Math.max(84, this.viewH - mh - 14);
+    // On phones, landscape phones, and touch tablets, tuck top-right below the HUD so it never collides
+    // with bottom virtual controls. On desktop, place bottom-left (opposite the exit doorway).
+    const x0 = isCompact ? Math.max(12, this.viewW - mw - 14) : 14;
+    const y0 = isCompact ? Math.min(92, Math.max(66, this.viewH * 0.16)) : Math.max(84, this.viewH - mh - 14);
 
     const pCx = this.player.x + this.player.size / 2;
     const pCy = this.player.y + this.player.size / 2;
@@ -3313,7 +3325,7 @@ export class LabyrintheEngine {
 
       ctx.save();
       ctx.globalAlpha = isClose ? (pulse > 0.35 ? 1 : 0.25) : 0.78 + pulse * 0.22;
-      this.drawKeyIcon(ctx, mx, my, isMobile ? 0.52 : 0.62, isClose && pulse > 0.55 ? '#fef9c3' : '#facc15', '#422006');
+      this.drawKeyIcon(ctx, mx, my, isCompact ? 0.52 : 0.62, isClose && pulse > 0.55 ? '#fef9c3' : '#facc15', '#422006');
       ctx.restore();
     };
 

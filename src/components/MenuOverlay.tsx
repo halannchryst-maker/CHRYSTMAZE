@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Volume2, VolumeX, ArrowLeft, Check, BookOpen, Play, ChevronLeft, ChevronRight, Repeat, Music, Palette } from 'lucide-react';
 import { CHARACTER_BY_ID, CHARACTERS, DECOR_THEMES, DIFFICULTIES } from '../game/config';
 import type { CharacterId, DecorThemeId, DifficultyId, GameModeId, GameScreenState } from '../game/types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface MenuOverlayProps {
   screen: GameScreenState;
@@ -76,35 +77,50 @@ export function MenuOverlay({
 
   if (screen === 'CHARACTER_SELECT') {
     return (
-      <div className="absolute inset-0 z-20 flex flex-col bg-[#0b0e14]/92 backdrop-blur-sm text-slate-100">
+      <div className="absolute inset-0 z-20 flex flex-col bg-[#080c17]/94 backdrop-blur-sm text-slate-100 animate-screen-fade">
         <div
-          className="absolute inset-0 bg-cover bg-center opacity-22 pointer-events-none"
+          className="absolute inset-0 bg-cover bg-center opacity-20 pointer-events-none"
           style={{ backgroundImage: `url(${MENU_BG_URL})` }}
         />
-        <div className="relative z-10 flex items-center justify-between px-6 sm:px-10 py-5 border-b border-slate-700/50">
+        <div
+          className="relative z-10 flex items-center justify-between gap-2 border-b border-slate-700/50 shrink-0"
+          style={{
+            paddingTop: 'max(0.85rem, env(safe-area-inset-top))',
+            paddingBottom: '0.85rem',
+            paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+            paddingRight: 'max(1rem, env(safe-area-inset-right))',
+          }}
+        >
           <button
             type="button"
             onClick={onBackToMenu}
-            className="inline-flex items-center gap-2 text-sm font-medium text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded px-2 py-1"
+            className="inline-flex items-center gap-1.5 min-h-[40px] text-xs sm:text-sm font-medium text-slate-300 hover:text-white active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-lg px-2 py-1"
           >
-            <ArrowLeft className="w-4 h-4" />
-            Retour au menu
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span className="hidden xs:inline sm:inline">Retour</span>
           </button>
-          <span className="font-display text-lg sm:text-xl font-semibold tracking-wide text-slate-100">
-            Choisir un personnage
+          <span className="font-display text-base sm:text-xl font-semibold tracking-wide text-slate-100 truncate">
+            Choisir un héros
           </span>
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={muted ? 'Activer le son' : 'Couper le son'}
-            className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/70 active:scale-95 transition-all cursor-pointer shrink-0"
           >
             {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
           </button>
         </div>
 
-        <div className="relative z-10 flex-1 overflow-y-auto px-6 sm:px-10 py-8 flex flex-col items-center justify-center gap-8">
-          <div className="w-full max-w-5xl grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 sm:gap-4">
+        <div
+          className="relative z-10 flex-1 overflow-y-auto overscroll-contain slim-scroll py-5 sm:py-8 flex flex-col items-center justify-start sm:justify-center gap-5 sm:gap-7"
+          style={{
+            paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+            paddingRight: 'max(1rem, env(safe-area-inset-right))',
+            paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))',
+          }}
+        >
+          <div className="w-full max-w-5xl grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-4">
             {CHARACTERS.map((hero) => {
               const isSelected = hero.id === character;
               return (
@@ -188,7 +204,7 @@ export function MenuOverlay({
   }
 
   return (
-    <div className="absolute inset-0 z-20 flex flex-col justify-between text-slate-100">
+    <div className="absolute inset-0 z-20 flex flex-col justify-between text-slate-100 animate-screen-fade">
       <img
         src={MENU_BG_URL}
         alt=""
@@ -197,19 +213,28 @@ export function MenuOverlay({
       />
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(11,14,20,0.62)_0%,rgba(14,8,18,0.34)_60%,rgba(8,5,12,0.58)_100%)] pointer-events-none" />
 
-      <div className="relative z-10 flex items-center justify-between gap-3 px-6 sm:px-10 py-5">
-        <div className="text-sm font-medium text-slate-300 tabular-nums whitespace-nowrap">
-          {bestScore > 0 ? `Meilleur score : ${bestScore}` : 'Nouvelle partie'}
+      <div
+        className="relative z-10 flex items-center justify-between gap-2 shrink-0"
+        style={{
+          paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+          paddingBottom: '0.5rem',
+          paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+          paddingRight: 'max(1rem, env(safe-area-inset-right))',
+        }}
+      >
+        <div className="text-xs sm:text-sm font-medium text-slate-200 tabular-nums truncate">
+          {bestScore > 0 ? `Record : ${bestScore}` : 'Nouvelle partie'}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <PWAInstallButton />
           <button
             type="button"
             onClick={onOpenGuide}
             aria-label="Ouvrir le guide du joueur"
             title="Guide du joueur"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-200 bg-slate-900/75 hover:bg-slate-800 ring-1 ring-slate-700/70 transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[36px] rounded-lg text-xs sm:text-sm font-medium text-slate-200 bg-slate-900/80 hover:bg-slate-800 active:scale-95 ring-1 ring-slate-700/70 transition-all whitespace-nowrap cursor-pointer"
           >
-            <BookOpen className="w-4 h-4 text-amber-300" />
+            <BookOpen className="w-4 h-4 text-amber-300 shrink-0" />
             <span className="hidden sm:inline">Guide</span>
           </button>
           <button
@@ -217,9 +242,9 @@ export function MenuOverlay({
             onClick={onStartTutorial}
             aria-label="Lancer le tutoriel interactif"
             title="Tutoriel interactif"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-200 bg-slate-900/75 hover:bg-slate-800 ring-1 ring-slate-700/70 transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[36px] rounded-lg text-xs sm:text-sm font-medium text-slate-200 bg-slate-900/80 hover:bg-slate-800 active:scale-95 ring-1 ring-slate-700/70 transition-all whitespace-nowrap cursor-pointer"
           >
-            <Play className="w-3.5 h-3.5 text-emerald-400" />
+            <Play className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <span className="hidden sm:inline">Tutoriel</span>
           </button>
           <input
@@ -230,50 +255,56 @@ export function MenuOverlay({
             value={muted ? 0 : volume}
             onChange={(e) => onVolumeChange(Number.parseFloat(e.target.value))}
             aria-label="Volume sonore"
-            className="hidden sm:block w-20 accent-amber-400 cursor-pointer ml-1"
+            className="hidden md:block w-20 accent-amber-400 cursor-pointer ml-1"
           />
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={muted ? 'Activer le son' : 'Couper le son'}
-            className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-slate-200 hover:bg-slate-800/70 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-200 bg-slate-900/60 hover:bg-slate-800/80 active:scale-95 transition-all cursor-pointer"
           >
             {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
           </button>
         </div>
       </div>
 
-      <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 text-center gap-6">
-        <div className="flex flex-col items-center gap-2.5 max-w-3xl">
+      <div
+        className="relative z-10 flex-1 overflow-y-auto overscroll-contain slim-scroll flex flex-col items-center justify-center py-3 sm:py-4 text-center gap-3.5 sm:gap-5"
+        style={{
+          paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+          paddingRight: 'max(1rem, env(safe-area-inset-right))',
+        }}
+      >
+        <div className="flex flex-col items-center gap-1.5 sm:gap-2 max-w-3xl my-auto">
           <img
             src="/assets/chrystmaze_icon.jpg"
-            alt="Icône ChrystMaze"
+            alt="Icône officielle ChrystMaze"
             referrerPolicy="no-referrer"
-            className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover ring-2 ring-amber-400/70 shadow-[0_10px_32px_rgba(0,0,0,0.65)] animate-float-slow"
+            className="w-16 h-16 sm:w-22 sm:h-22 rounded-2xl object-cover ring-2 ring-amber-400/70 shadow-[0_10px_32px_rgba(0,0,0,0.65)] animate-float-slow shrink-0"
           />
-          <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-wide text-white text-balance drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)]">
+          <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl font-bold tracking-wide text-white text-balance drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)] leading-tight">
             ChrystMaze
           </h1>
-          <p className="font-display text-base sm:text-lg tracking-wider text-amber-300/95">
+          <p className="font-display text-sm sm:text-lg tracking-wider text-amber-300/95">
             Find the Way. Escape the Maze
           </p>
-          <p className="text-sm sm:text-base text-slate-300 max-w-lg mx-auto leading-relaxed pt-1">
+          <p className="text-xs sm:text-sm md:text-base text-slate-200/95 max-w-md sm:max-w-lg mx-auto leading-relaxed px-2">
             Récupère tous les fragments de clé dorés pour ouvrir la grande porte, active le pouvoir unique de ton héros et échappe au labyrinthe.
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-center gap-3">
+        <div className="flex flex-col sm:flex-row items-center gap-2.5 sm:gap-3 w-full max-w-sm sm:max-w-none justify-center">
           <button
             type="button"
             onClick={onStart}
-            className="px-9 py-3.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-base transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-[0_8px_28px_rgba(245,158,11,0.3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+            className="w-full sm:w-auto px-8 py-3 min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-semibold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-[0_8px_28px_rgba(245,158,11,0.3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
           >
             Commencer la partie
           </button>
           <button
             type="button"
             onClick={onOpenCharacters}
-            className="inline-flex items-center gap-3 px-5 py-2.5 rounded-lg bg-slate-900/80 hover:bg-slate-800/90 text-slate-100 ring-1 ring-slate-600/70 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-5 py-2.5 min-h-[44px] rounded-xl bg-slate-900/85 hover:bg-slate-800/95 active:scale-[0.98] text-slate-100 ring-1 ring-slate-600/70 transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             <img
               src={activeProfile.image}
@@ -281,11 +312,11 @@ export function MenuOverlay({
               referrerPolicy="no-referrer"
               className="w-7 h-7 rounded-full object-cover object-top ring-1 ring-slate-400/60"
             />
-            <span className="text-sm font-medium">Personnage : {activeProfile.label}</span>
+            <span className="text-sm font-medium">Héros : {activeProfile.label}</span>
           </button>
         </div>
 
-        <div className="flex flex-col items-center gap-2.5">
+        <div className="flex flex-col items-center gap-2 w-full max-w-2xl">
           <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-900/80 ring-1 ring-slate-700/70">
             {DIFFICULTIES.map((diff) => {
               const active = diff.id === difficulty;
@@ -416,20 +447,33 @@ export function MenuOverlay({
         </div>
       </div>
 
-      <div className="relative z-10 px-6 sm:px-10 py-5 bg-gradient-to-t from-[#03050a]/92 via-[#050811]/55 to-transparent flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-300">
-        <span>Déplacement : Flèches / ZQSD / WASD</span>
-        <span aria-hidden="true">·</span>
-        <span>Tir : Espace / Clic</span>
-        <span aria-hidden="true">·</span>
-        <span>Piège : E</span>
-        <span aria-hidden="true">·</span>
-        <span>Pouvoir : F / Shift</span>
-        <span aria-hidden="true">·</span>
-        <span>Sonar : V</span>
-        <span aria-hidden="true">·</span>
-        <span>Carte : M</span>
-        <span aria-hidden="true">·</span>
-        <span>Pause : P / Échap</span>
+      <div
+        className="relative z-10 shrink-0 bg-gradient-to-t from-[#03050a]/92 via-[#050811]/60 to-transparent text-center text-[11px] sm:text-xs text-slate-300"
+        style={{
+          paddingTop: '0.6rem',
+          paddingBottom: 'max(0.65rem, env(safe-area-inset-bottom))',
+          paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+          paddingRight: 'max(1rem, env(safe-area-inset-right))',
+        }}
+      >
+        <div className="hidden md:flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          <span>Déplacement : Flèches / ZQSD / WASD</span>
+          <span aria-hidden="true">·</span>
+          <span>Tir : Espace / Clic</span>
+          <span aria-hidden="true">·</span>
+          <span>Piège : E</span>
+          <span aria-hidden="true">·</span>
+          <span>Pouvoir : F / Shift</span>
+          <span aria-hidden="true">·</span>
+          <span>Sonar : V</span>
+          <span aria-hidden="true">·</span>
+          <span>Carte : M</span>
+          <span aria-hidden="true">·</span>
+          <span>Pause : P / Échap</span>
+        </div>
+        <div className="md:hidden text-slate-300/90">
+          Joystick tactile à gauche · Boutons d’action à droite
+        </div>
       </div>
     </div>
   );

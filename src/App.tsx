@@ -2,11 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
 import { GuideModal } from './components/GuideModal';
 import { MenuOverlay } from './components/MenuOverlay';
+import { OfflineBanner } from './components/OfflineBanner';
 import { TutorialOverlay, type TutorialSteps } from './components/TutorialOverlay';
 import { LabyrintheEngine } from './game/engine';
 import type { HudSnapshot } from './game/types';
+import { useIsTouchDevice } from './hooks/useIsTouchDevice';
 
 const TUTORIAL_DONE_KEY = 'chrystmaze_tutorial_done';
+const REDUCED_MOTION_KEY = 'chrystmaze_reduced_motion';
 
 const INITIAL_STEPS: TutorialSteps = {
   move: false,
@@ -96,20 +99,41 @@ export default function App() {
   const [tutorialActive, setTutorialActive] = useState(false);
   const [tutorialSteps, setTutorialSteps] = useState<TutorialSteps>(INITIAL_STEPS);
   const [tutorialCompletedBanner, setTutorialCompletedBanner] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem(REDUCED_MOTION_KEY);
+      if (saved !== null) return saved === '1';
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      return false;
+    }
+  });
+  const isTouch = useIsTouchDevice();
   const guideOpenRef = useRef(false);
   const tutorialActiveRef = useRef(false);
 
+  const toggleReducedMotion = useCallback(() => {
+    setReducedMotion((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(REDUCED_MOTION_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage restrictions
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    engineRef.current?.setReducedMotion(reducedMotion);
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    engineRef.current?.setCompactTouch(isTouch);
+  }, [isTouch]);
+
   useEffect(() => {
     document.title = 'ChrystMaze: Find the Way. Escape the Maze';
-    const iconUrl = '/assets/chrystmaze_icon.jpg?v=2';
-    document.head.querySelectorAll('link[rel*="icon"]').forEach((el) => el.remove());
-    for (const rel of ['icon', 'shortcut icon', 'apple-touch-icon']) {
-      const link = document.createElement('link');
-      link.rel = rel;
-      if (rel !== 'apple-touch-icon') link.type = 'image/jpeg';
-      link.href = iconUrl;
-      document.head.appendChild(link);
-    }
   }, []);
 
   useEffect(() => {
@@ -202,10 +226,18 @@ export default function App() {
       setHud(snapshot);
     });
     engineRef.current = engine;
+    engine.setReducedMotion(reducedMotion);
+    engine.setCompactTouch(isTouch);
     engine.start();
 
     const handleResize = () => {
       engine.resize(window.innerWidth, window.innerHeight);
+    };
+
+    const handleOrientation = () => {
+      engine.clearInputs();
+      handleResize();
+      window.setTimeout(handleResize, 120);
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -248,6 +280,7 @@ export default function App() {
     };
 
     window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleOrientation);
     window.addEventListener('keydown', handleKeyDown, { passive: false });
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleBlur);
@@ -255,6 +288,7 @@ export default function App() {
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleOrientation);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
@@ -267,7 +301,8 @@ export default function App() {
   const showMenu = hud.screen === 'TITLE_MENU' || hud.screen === 'CHARACTER_SELECT';
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#0b0e14] select-none">
+    <main className={`relative w-screen h-[100dvh] overflow-hidden bg-[#080c17] select-none ${reducedMotion ? 'reduce-motion' : ''}`}>
+      <OfflineBanner />
       <canvas
         ref={canvasRef}
         onMouseMove={(e) => engineRef.current?.handleMouseMove(e.clientX, e.clientY)}
@@ -276,7 +311,7 @@ export default function App() {
           if (hud.screen === 'PLAYING') markStep('shoot');
           engineRef.current?.handleCanvasClick(e.clientX, e.clientY);
         }}
-        className="block w-full h-full cursor-crosshair"
+        className="block w-full h-full cursor-crosshair touch-none-pad"
       />
 
       {showMenu ? (
@@ -311,6 +346,9 @@ export default function App() {
       ) : (
         <GameHud
           hud={hud}
+          isTouch={isTouch}
+          reducedMotion={reducedMotion}
+          onToggleReducedMotion={toggleReducedMotion}
           onTogglePause={() => engineRef.current?.togglePause()}
           onToggleMute={() => engineRef.current?.toggleMute()}
           onToggleMinimap={() => {

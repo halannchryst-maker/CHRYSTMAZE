@@ -13,8 +13,6 @@ npm run dev
 
 Puis ouvre `http://localhost:3000` dans ton navigateur.
 
-> **Astuce si l'onglet du navigateur affiche encore un ancien nom (« Chrystorium »)** : vérifie que le fichier `index.html` de ton dossier local VS Code a bien `<title>ChrystMaze: Find the Way. Escape the Maze</title>` et vide le cache (`Ctrl + F5`).
-
 ---
 
 ## Comment jouer

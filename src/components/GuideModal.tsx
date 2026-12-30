@@ -47,12 +47,18 @@ export function GuideModal({ onClose, onStartTutorial }: GuideModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#06080d]/84 backdrop-blur-sm p-3 sm:p-6"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#06080d]/84 backdrop-blur-sm animate-screen-fade"
+      style={{
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
+        paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
+      }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="guide-modal-title"
     >
-      <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl bg-slate-900/97 ring-1 ring-slate-700/80 shadow-2xl overflow-hidden text-slate-100">
+      <div className="w-full max-w-4xl max-h-[90dvh] flex flex-col rounded-2xl bg-slate-900/97 ring-1 ring-slate-700/80 shadow-2xl overflow-hidden text-slate-100 animate-modal-in">
         {/* Header */}
         <div className="flex items-center justify-between gap-4 px-5 sm:px-7 py-4 border-b border-slate-700/70 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -72,7 +78,7 @@ export function GuideModal({ onClose, onStartTutorial }: GuideModalProps) {
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-1 overflow-x-auto px-4 sm:px-7 py-2.5 border-b border-slate-800 bg-slate-950/40 shrink-0">
+        <div className="flex items-center gap-1 overflow-x-auto slim-scroll px-4 sm:px-7 py-2.5 border-b border-slate-800 bg-slate-950/40 shrink-0">
           {TABS.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -81,7 +87,7 @@ export function GuideModal({ onClose, onStartTutorial }: GuideModalProps) {
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3.5 min-h-[38px] py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer active:scale-95 ${
                   active
                     ? 'bg-amber-500 text-slate-950'
                     : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
@@ -95,7 +101,7 @@ export function GuideModal({ onClose, onStartTutorial }: GuideModalProps) {
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-5 space-y-5 text-sm leading-relaxed text-slate-300">
+        <div className="flex-1 overflow-y-auto overscroll-contain slim-scroll px-5 sm:px-7 py-5 space-y-5 text-sm leading-relaxed text-slate-300">
           {tab === 'objectif' && (
             <div className="space-y-5">
               <div className="space-y-2">
