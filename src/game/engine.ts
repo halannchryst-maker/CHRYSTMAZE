@@ -1126,6 +1126,7 @@ export class LabyrintheEngine {
       life: 0.75,
       maxLife: 0.75,
     });
+    this.emitHud();
   }
 
   private loadLevel(level: number, resetHp: boolean) {

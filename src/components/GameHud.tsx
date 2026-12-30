@@ -644,13 +644,32 @@ export function GameHud({
                   Tutoriel
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={onRestart}
-                className="w-full py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
-              >
-                Recommencer
-              </button>
+              {hud.level > 1 && hud.gameMode !== 'arena' && !hud.isCustomLevel ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={onRetryLevel}
+                    className="py-2.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-xs transition-colors cursor-pointer"
+                  >
+                    Réessayer niv. {hud.level}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onRestart}
+                    className="py-2.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-medium text-xs transition-colors cursor-pointer"
+                  >
+                    Recommencer (Niv. 1)
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onRestart}
+                  className="w-full py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
+                >
+                  Recommencer
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onReturnToMenu}

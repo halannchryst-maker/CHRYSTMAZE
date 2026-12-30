@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { DevToolsPanel } from './components/DevToolsPanel';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
-import { GuideModal } from './components/GuideModal';
-import { LevelEditorModal } from './components/LevelEditorModal';
 import { MenuOverlay } from './components/MenuOverlay';
 import { OfflineBanner } from './components/OfflineBanner';
-import { ProgressModal } from './components/ProgressModal';
-import { SettingsModal } from './components/SettingsModal';
 import { TutorialOverlay, type TutorialSteps } from './components/TutorialOverlay';
+
+const GuideModal = lazy(() => import('./components/GuideModal').then((m) => ({ default: m.GuideModal })));
+const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })));
+const ProgressModal = lazy(() => import('./components/ProgressModal').then((m) => ({ default: m.ProgressModal })));
+const DevToolsPanel = lazy(() => import('./components/DevToolsPanel').then((m) => ({ default: m.DevToolsPanel })));
+const LevelEditorModal = lazy(() => import('./components/LevelEditorModal').then((m) => ({ default: m.LevelEditorModal })));
 import { LabyrintheEngine } from './game/engine';
 import { loadSave } from './game/storage';
 import type { CustomLevelData, DevFlags, DifficultyId, HudSnapshot, TouchControlsConfig } from './game/types';
@@ -475,59 +476,69 @@ export default function App() {
         />
       )}
 
-      {guideOpen && (
-        <GuideModal onClose={closeGuide} onStartTutorial={launchTutorial} />
-      )}
+      <Suspense fallback={null}>
+        {guideOpen && (
+          <GuideModal onClose={closeGuide} onStartTutorial={launchTutorial} />
+        )}
 
-      <SettingsModal
-        open={settingsOpen}
-        hud={hud}
-        touchConfig={touchConfig}
-        devModeEnabled={devFlags.enabled}
-        onClose={() => setSettingsOpen(false)}
-        onMusicVolume={(v) => engineRef.current?.setMusicVolume(v)}
-        onSfxVolume={(v) => engineRef.current?.setSfxVolume(v)}
-        onToggleMute={() => engineRef.current?.toggleMute()}
-        onGraphicsQuality={(q) => engineRef.current?.setGraphicsQuality(q)}
-        onTouchConfigChange={setTouchConfig}
-        onSaveImported={() => engineRef.current?.reloadFromSave()}
-        onToggleDevMode={toggleDevMode}
-      />
+        {settingsOpen && (
+          <SettingsModal
+            open={settingsOpen}
+            hud={hud}
+            touchConfig={touchConfig}
+            devModeEnabled={devFlags.enabled}
+            onClose={() => setSettingsOpen(false)}
+            onMusicVolume={(v) => engineRef.current?.setMusicVolume(v)}
+            onSfxVolume={(v) => engineRef.current?.setSfxVolume(v)}
+            onToggleMute={() => engineRef.current?.toggleMute()}
+            onGraphicsQuality={(q) => engineRef.current?.setGraphicsQuality(q)}
+            onTouchConfigChange={setTouchConfig}
+            onSaveImported={() => engineRef.current?.reloadFromSave()}
+            onToggleDevMode={toggleDevMode}
+          />
+        )}
 
-      <ProgressModal
-        open={progressOpen}
-        currentDifficulty={hud.difficulty}
-        unlockAllLevels={devFlags.unlockAllLevels}
-        onClose={() => setProgressOpen(false)}
-        onSelectLevel={(diff: DifficultyId, lvl: number) => {
-          setProgressOpen(false);
-          engineRef.current?.setDifficulty(diff);
-          engineRef.current?.startAtLevel(lvl);
-        }}
-      />
+        {progressOpen && (
+          <ProgressModal
+            open={progressOpen}
+            currentDifficulty={hud.difficulty}
+            unlockAllLevels={devFlags.unlockAllLevels}
+            onClose={() => setProgressOpen(false)}
+            onSelectLevel={(diff: DifficultyId, lvl: number) => {
+              setProgressOpen(false);
+              engineRef.current?.setDifficulty(diff);
+              engineRef.current?.startAtLevel(lvl);
+            }}
+          />
+        )}
 
-      <DevToolsPanel
-        flags={devFlags}
-        hud={hud}
-        onUpdateFlags={updateDevFlags}
-        onJumpLevel={(lvl) => engineRef.current?.startAtLevel(lvl)}
-        onSetSeed={(s) => engineRef.current?.setRunSeed(s)}
-        onRegenSeed={() => engineRef.current?.regenerateSeedAndRestart()}
-        onTeleportExit={() => engineRef.current?.teleportToExit()}
-        onSimulateWin={() => engineRef.current?.simulateWin()}
-        onSimulateDefeat={() => engineRef.current?.simulateDefeat()}
-        onOpenEditor={() => setEditorOpen(true)}
-        onClose={toggleDevMode}
-      />
+        {devFlags.enabled && (
+          <DevToolsPanel
+            flags={devFlags}
+            hud={hud}
+            onUpdateFlags={updateDevFlags}
+            onJumpLevel={(lvl) => engineRef.current?.startAtLevel(lvl)}
+            onSetSeed={(s) => engineRef.current?.setRunSeed(s)}
+            onRegenSeed={() => engineRef.current?.regenerateSeedAndRestart()}
+            onTeleportExit={() => engineRef.current?.teleportToExit()}
+            onSimulateWin={() => engineRef.current?.simulateWin()}
+            onSimulateDefeat={() => engineRef.current?.simulateDefeat()}
+            onOpenEditor={() => setEditorOpen(true)}
+            onClose={toggleDevMode}
+          />
+        )}
 
-      <LevelEditorModal
-        open={editorOpen}
-        onClose={() => setEditorOpen(false)}
-        onTestLevel={(customLevel: CustomLevelData) => {
-          setEditorOpen(false);
-          engineRef.current?.loadCustomLevel(customLevel);
-        }}
-      />
+        {editorOpen && (
+          <LevelEditorModal
+            open={editorOpen}
+            onClose={() => setEditorOpen(false)}
+            onTestLevel={(customLevel: CustomLevelData) => {
+              setEditorOpen(false);
+              engineRef.current?.loadCustomLevel(customLevel);
+            }}
+          />
+        )}
+      </Suspense>
     </main>
   );
 }
