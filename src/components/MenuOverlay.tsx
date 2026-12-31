@@ -1,7 +1,33 @@
-import { useState } from 'react';
-import { Volume2, VolumeX, ArrowLeft, Check, BookOpen, Play, ChevronLeft, ChevronRight, Repeat, Music, Palette, Trophy, Settings, FolderOpen, Plus, X, Users } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  Volume2,
+  VolumeX,
+  ArrowLeft,
+  Check,
+  BookOpen,
+  Play,
+  ChevronLeft,
+  ChevronRight,
+  Repeat,
+  Trophy,
+  Settings,
+  FolderOpen,
+  Plus,
+  X,
+  Zap,
+  Heart,
+  Gauge,
+  Crosshair,
+  Sun,
+  Compass,
+  Moon,
+  Clock,
+  Swords,
+  Sparkles,
+  GraduationCap,
+} from 'lucide-react';
 import { CHARACTER_BY_ID, CHARACTERS, DECOR_THEMES, DIFFICULTIES, DIFFICULTY_BY_ID } from '../game/config';
-import { getLevelName } from '../game/levels';
+import { CAMPAIGN_LEVEL_COUNT, getLevelName } from '../game/levels';
 import type { CharacterId, DecorThemeId, DifficultyId, GameModeId, GameScreenState, SavedRunData, SaveSlot } from '../game/types';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -42,6 +68,102 @@ interface MenuOverlayProps {
 }
 
 const MENU_BG_URL = '/assets/menu_bg.jpg';
+const ICON_URL = '/assets/chrystmaze_icon.jpg?v=2';
+
+const THEME_TEXTURE_BG: Record<DecorThemeId, { image: string; gradient: string }> = {
+  classic: {
+    image: '/assets/wall_brick.jpg',
+    gradient: 'linear-gradient(135deg, rgba(245,158,11,0.28), rgba(15,23,42,0.88))',
+  },
+  horror: {
+    image: '/assets/wall_horror.jpg',
+    gradient: 'linear-gradient(135deg, rgba(220,38,38,0.42), rgba(15,8,12,0.92))',
+  },
+  ice: {
+    image: '/assets/floor_stone.jpg',
+    gradient: 'linear-gradient(135deg, rgba(56,189,248,0.48), rgba(8,28,54,0.88))',
+  },
+  magma: {
+    image: '/assets/wall_brick.jpg',
+    gradient: 'linear-gradient(135deg, rgba(249,115,22,0.58), rgba(45,12,6,0.92))',
+  },
+  emerald: {
+    image: '/assets/floor_stone.jpg',
+    gradient: 'linear-gradient(135deg, rgba(52,211,153,0.45), rgba(6,38,28,0.90))',
+  },
+};
+
+const GAME_MODES: {
+  id: GameModeId;
+  label: string;
+  bonus: string;
+  desc: string;
+  accent: string;
+  icon: typeof Compass;
+}[] = [
+  { id: 'classic', label: 'Classique', bonus: 'Campagne', desc: 'Explore et débloque les 12 portes', accent: '#f59e0b', icon: Compass },
+  { id: 'echo', label: 'Écho · Nuit', bonus: '+25%', desc: 'Obscurité profonde, sonar actif', accent: '#38bdf8', icon: Moon },
+  { id: 'timed', label: 'Contre-la-montre', bonus: '+30%', desc: 'Brume montante et score accéléré', accent: '#c084fc', icon: Clock },
+  { id: 'arena', label: 'Arène · Survie', bonus: 'Vagues', desc: 'Survis face aux assauts continus', accent: '#fb7185', icon: Swords },
+];
+
+const GOLD_BTN_CLASS =
+  'relative overflow-hidden bg-gradient-to-b from-[#fcd34d] via-[#f59e0b] to-[#c26d07] text-[#140a02] font-display font-bold tracking-wider shadow-[0_6px_0_#78350f,0_14px_30px_rgba(245,158,11,0.38),inset_0_1px_0_rgba(255,255,255,0.65)] hover:brightness-110 active:translate-y-[3px] active:shadow-[0_3px_0_#78350f,0_8px_18px_rgba(245,158,11,0.3)] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200';
+
+const PANEL_CLASS =
+  'bg-gradient-to-b from-[#111827]/92 to-[#090d16]/95 border border-amber-200/18 shadow-[0_18px_40px_rgba(0,0,0,0.62),inset_0_1px_0_rgba(255,255,255,0.08)]';
+
+const ICON_BTN_CLASS =
+  'inline-flex items-center justify-center rounded-lg bg-gradient-to-b from-slate-800/95 to-slate-950/95 border border-slate-500/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_4px_10px_rgba(0,0,0,0.45)] hover:border-amber-300/60 hover:text-amber-200 active:translate-y-px transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400';
+
+function EqualizerBars({ active }: { active: boolean }) {
+  return (
+    <span className="inline-flex items-end gap-[2px] h-3 w-3 shrink-0" aria-hidden="true">
+      {[0.45, 1, 0.65].map((h, i) => (
+        <span
+          key={i}
+          className={`w-[3px] rounded-xs bg-amber-300 transition-all ${active ? 'animate-pulse' : 'opacity-40'}`}
+          style={{
+            height: active ? `${Math.round(h * 100)}%` : '28%',
+            animationDelay: `${i * 180}ms`,
+          }}
+        />
+      ))}
+    </span>
+  );
+}
+
+function HeroStatRow({
+  label,
+  icon: Icon,
+  value,
+  max,
+  color,
+}: {
+  label: string;
+  icon: typeof Heart;
+  value: number;
+  max: number;
+  color: string;
+}) {
+  const pct = Math.max(12, Math.min(100, Math.round((value / max) * 100)));
+  return (
+    <div className="flex items-center gap-2 text-[11px]">
+      <Icon className="w-3.5 h-3.5 shrink-0 text-slate-300" />
+      <span className="w-14 text-slate-300 shrink-0 text-left">{label}</span>
+      <div className="flex-1 h-2 rounded-xs bg-black/65 border border-white/10 overflow-hidden">
+        <div
+          className="h-full rounded-xs transition-all duration-300"
+          style={{
+            width: `${pct}%`,
+            background: `linear-gradient(90deg, ${color}bb, ${color})`,
+            boxShadow: `0 0 8px ${color}88`,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
 
 export function MenuOverlay({
   screen,
@@ -82,7 +204,26 @@ export function MenuOverlay({
   const [showNewGameForm, setShowNewGameForm] = useState(false);
   const [newGameName, setNewGameName] = useState('');
   const [newGameError, setNewGameError] = useState<string | null>(null);
+  const [showModesDrawer, setShowModesDrawer] = useState(false);
+
   const activeProfile = CHARACTER_BY_ID[character];
+  const heroIdx = CHARACTERS.findIndex((c) => c.id === character);
+  const diffMeta = DIFFICULTY_BY_ID[difficulty];
+  const modeMeta = GAME_MODES.find((m) => m.id === gameMode) ?? GAME_MODES[0];
+  const themeMeta = DECOR_THEMES.find((t) => t.id === theme) ?? DECOR_THEMES[0];
+  const themeTex = THEME_TEXTURE_BG[theme];
+
+  const embers = useMemo(
+    () =>
+      Array.from({ length: 18 }, (_, i) => ({
+        left: `${(i * 19 + 7) % 94}%`,
+        top: `${(i * 29 + 11) % 88}%`,
+        size: 2 + (i % 3),
+        delay: `${(i * 0.45).toFixed(2)}s`,
+        duration: `${3.2 + (i % 4) * 0.9}s`,
+      })),
+    [],
+  );
 
   const handleOpenNewGame = () => {
     setNewGameError(null);
@@ -107,10 +248,20 @@ export function MenuOverlay({
     setNewGameError(null);
   };
 
+  const cycleHero = (dir: -1 | 1) => {
+    const nextIdx = (heroIdx + dir + CHARACTERS.length) % CHARACTERS.length;
+    onSelectCharacter(CHARACTERS[nextIdx].id);
+  };
+
   const canContinue = Boolean(activeSaveSlot) || Boolean(savedRun && savedRun.gameMode !== 'arena');
   const continueLevel = activeSaveSlot ? activeSaveSlot.currentLevel : (savedRun?.level ?? 1);
+  const continueLevelName = getLevelName(continueLevel);
   const continueHero = activeSaveSlot ? CHARACTER_BY_ID[activeSaveSlot.character] : null;
   const continueDiff = activeSaveSlot ? DIFFICULTY_BY_ID[activeSaveSlot.difficulty] : null;
+  const continueMode = activeSaveSlot
+    ? (GAME_MODES.find((m) => m.id === activeSaveSlot.gameMode) ?? modeMeta)
+    : modeMeta;
+  const completedCount = activeSaveSlot ? activeSaveSlot.completedLevels.length : 0;
 
   const handleConfirmCharacter = (id: CharacterId) => {
     onSelectCharacter(id);
@@ -121,18 +272,49 @@ export function MenuOverlay({
     }, 460);
   };
 
+  const renderHeroStats = (profile: typeof activeProfile) => (
+    <div className="space-y-1.5">
+      <HeroStatRow label="Vie" icon={Heart} value={profile.maxHp} max={5} color="#fb7185" />
+      <HeroStatRow
+        label="Vitesse"
+        icon={Gauge}
+        value={Math.round((profile.speedMult - 0.85) * 100)}
+        max={38}
+        color={profile.accent}
+      />
+      <HeroStatRow
+        label="Cadence"
+        icon={Crosshair}
+        value={Math.round((0.6 - profile.fireCooldown) * 100)}
+        max={36}
+        color="#fbbf24"
+      />
+      <HeroStatRow
+        label="Torche"
+        icon={Sun}
+        value={profile.lightBonus + 18}
+        max={65}
+        color="#fde047"
+      />
+    </div>
+  );
+
   if (screen === 'CHARACTER_SELECT') {
     return (
-      <div className="absolute inset-0 z-20 flex flex-col bg-[#080c17]/94 backdrop-blur-sm text-slate-100 animate-screen-fade">
-        <div
-          className="absolute inset-0 bg-cover bg-center opacity-20 pointer-events-none"
-          style={{ backgroundImage: `url(${MENU_BG_URL})` }}
+      <div className="absolute inset-0 z-20 flex flex-col bg-[#060911] text-slate-100 animate-screen-fade">
+        <img
+          src={MENU_BG_URL}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover opacity-28 pointer-events-none"
         />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(245,158,11,0.16),rgba(6,9,17,0.92)_68%)] pointer-events-none" />
+
         <div
-          className="relative z-10 flex items-center justify-between gap-2 border-b border-slate-700/50 shrink-0"
+          className="relative z-10 flex items-center justify-between gap-2 bg-gradient-to-b from-black/85 to-black/35 border-b border-amber-300/20 shrink-0"
           style={{
-            paddingTop: 'max(0.85rem, env(safe-area-inset-top))',
-            paddingBottom: '0.85rem',
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+            paddingBottom: '0.75rem',
             paddingLeft: 'max(1rem, env(safe-area-inset-left))',
             paddingRight: 'max(1rem, env(safe-area-inset-right))',
           }}
@@ -140,21 +322,21 @@ export function MenuOverlay({
           <button
             type="button"
             onClick={onBackToMenu}
-            className="inline-flex items-center gap-1.5 min-h-[40px] text-xs sm:text-sm font-medium text-slate-300 hover:text-white active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-lg px-2 py-1"
+            className={`${ICON_BTN_CLASS} h-9 px-3 gap-1.5 text-xs sm:text-sm font-medium text-slate-200 whitespace-nowrap shrink-0`}
           >
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span className="hidden xs:inline sm:inline">Retour</span>
+            <ArrowLeft className="w-4 h-4 shrink-0 text-amber-300" />
+            <span className="hidden xs:inline">Retour</span>
           </button>
-          <span className="font-display text-base sm:text-xl font-semibold tracking-wide text-slate-100 truncate">
+          <span className="font-display text-base sm:text-xl font-bold bg-gradient-to-b from-amber-100 to-amber-400 bg-clip-text text-transparent truncate">
             Choisir un héros
           </span>
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={muted ? 'Activer le son' : 'Couper le son'}
-            className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/70 active:scale-95 transition-all cursor-pointer shrink-0"
+            className={`${ICON_BTN_CLASS} w-9 h-9 text-slate-200 shrink-0`}
           >
-            {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
         </div>
 
@@ -167,7 +349,7 @@ export function MenuOverlay({
           }}
         >
           <div className="w-full max-w-5xl my-auto flex flex-col items-center gap-4 sm:gap-6 shrink-0">
-            <div className="w-full grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3.5">
+            <div className="w-full grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3">
               {CHARACTERS.map((hero) => {
                 const isSelected = hero.id === character;
                 return (
@@ -175,25 +357,32 @@ export function MenuOverlay({
                     key={hero.id}
                     type="button"
                     onClick={() => onSelectCharacter(hero.id)}
-                    className={`group flex flex-col items-center gap-2 p-2.5 sm:p-3 rounded-xl transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                    className={`group flex flex-col items-center gap-2 p-2.5 sm:p-3 rounded-xl border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                       isSelected
-                        ? 'bg-slate-800/95 ring-2 ring-amber-400/90 -translate-y-0.5'
-                        : 'bg-slate-900/75 hover:bg-slate-800/80 ring-1 ring-slate-700/60'
+                        ? 'bg-gradient-to-b from-slate-800/95 to-slate-950/95 border-amber-400 shadow-[0_0_22px_rgba(251,191,36,0.28)] -translate-y-0.5'
+                        : 'bg-black/45 hover:bg-slate-900/80 border-white/10 hover:border-amber-200/40'
                     }`}
                   >
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden ring-2 ring-slate-600/80 bg-slate-800 shrink-0">
+                    <div
+                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl p-[2px] shrink-0"
+                      style={{
+                        background: isSelected
+                          ? `linear-gradient(145deg, #fde68a, ${hero.accent})`
+                          : 'rgba(148,163,184,0.35)',
+                      }}
+                    >
                       <img
                         src={hero.image}
                         alt={hero.label}
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover object-top transition-transform duration-200 group-hover:scale-105"
+                        className="w-full h-full rounded-[10px] object-cover object-top transition-transform duration-200 group-hover:scale-105"
                       />
                     </div>
                     <div className="text-center min-w-0 max-w-full">
-                      <div className="text-xs sm:text-sm font-semibold text-slate-100 truncate">
+                      <div className="text-xs sm:text-sm font-bold text-white truncate">
                         {hero.label}
                       </div>
-                      <div className="text-[11px] sm:text-xs text-slate-400 truncate">
+                      <div className="text-[11px] truncate" style={{ color: hero.accent }}>
                         {hero.role}
                       </div>
                     </div>
@@ -202,47 +391,54 @@ export function MenuOverlay({
               })}
             </div>
 
-            <div className="w-full max-w-2xl flex flex-col sm:flex-row items-center gap-4 sm:gap-6 bg-slate-900/85 ring-1 ring-slate-700/60 rounded-2xl p-4 sm:p-6">
+            <div className={`w-full max-w-3xl rounded-2xl p-4 sm:p-6 flex flex-col sm:flex-row items-center gap-4 sm:gap-6 relative overflow-hidden ${PANEL_CLASS}`}>
               <div
-                className={`w-20 h-20 sm:w-28 sm:h-28 rounded-full overflow-hidden shrink-0 ring-2 bg-slate-800 ${
+                className="absolute -top-16 -right-16 w-56 h-56 rounded-full blur-3xl opacity-30 pointer-events-none"
+                style={{ backgroundColor: activeProfile.accent }}
+              />
+              <div
+                className={`relative w-24 h-24 sm:w-32 sm:h-32 rounded-2xl p-[3px] shrink-0 ${
                   confirming === activeProfile.id ? 'animate-confirm-pop' : ''
                 }`}
-                style={{ borderColor: activeProfile.accent, boxShadow: `0 0 28px ${activeProfile.accent}40` }}
+                style={{
+                  background: `linear-gradient(145deg, #fde68a, ${activeProfile.accent}, #1e293b)`,
+                  boxShadow: `0 0 32px ${activeProfile.accent}45`,
+                }}
               >
                 <img
                   src={activeProfile.image}
                   alt={activeProfile.label}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover object-top"
+                  className="w-full h-full rounded-[13px] object-cover object-top"
                 />
               </div>
-              <div className="flex-1 min-w-0 text-center sm:text-left space-y-1.5 sm:space-y-2">
-                <div className="flex flex-wrap items-baseline justify-center sm:justify-start gap-x-2 gap-y-0.5 text-slate-400 text-xs">
-                  <span className="font-display text-xl sm:text-2xl font-semibold text-white">
+
+              <div className="relative flex-1 min-w-0 w-full text-center sm:text-left space-y-2.5">
+                <div>
+                  <div className="text-[11px] font-bold tracking-wider uppercase" style={{ color: activeProfile.accent }}>
+                    {activeProfile.role}
+                  </div>
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
                     {activeProfile.label}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>{activeProfile.role}</span>
+                  </h2>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-300">{activeProfile.bonusLabel}</p>
-                <p className="text-[11px] sm:text-xs text-amber-300">
-                  Pouvoir actif (F / Shift) : {activeProfile.abilityName} — {activeProfile.abilityDesc} ({activeProfile.abilityCooldown}s)
-                </p>
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1 pt-0.5 text-xs text-slate-400 tabular-nums">
-                  <span>PV : {activeProfile.maxHp}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>Vitesse : {Math.round(activeProfile.speedMult * 100)}%</span>
-                  <span aria-hidden="true">·</span>
-                  <span>Cadence : {(1 / activeProfile.fireCooldown).toFixed(1)}/s</span>
+                <p className="text-xs sm:text-sm text-slate-200">{activeProfile.bonusLabel}</p>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/50 border border-amber-300/25 text-xs text-amber-200 max-w-full">
+                  <Zap className="w-3.5 h-3.5 shrink-0" />
+                  <span className="font-semibold truncate">{activeProfile.abilityName}</span>
+                  <span className="text-slate-400 shrink-0">· {activeProfile.abilityCooldown}s</span>
                 </div>
+                <p className="text-[11px] text-slate-400">{activeProfile.abilityDesc}</p>
+                {renderHeroStats(activeProfile)}
               </div>
+
               <button
                 type="button"
                 onClick={() => handleConfirmCharacter(activeProfile.id)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 min-h-[44px] rounded-lg bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-semibold text-sm transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                className={`relative w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-[48px] rounded-xl text-sm whitespace-nowrap shrink-0 ${GOLD_BTN_CLASS}`}
               >
                 <Check className="w-4 h-4" />
-                Valider
+                <span>VALIDER</span>
               </button>
             </div>
           </div>
@@ -252,77 +448,96 @@ export function MenuOverlay({
   }
 
   return (
-    <div className="absolute inset-0 z-20 flex flex-col justify-between text-slate-100 animate-screen-fade">
+    <div className="absolute inset-0 z-20 flex flex-col justify-between bg-[#060911] text-slate-100 animate-screen-fade overflow-hidden">
+      {/* Original full-bleed backdrop */}
       <img
         src={MENU_BG_URL}
         alt=""
         referrerPolicy="no-referrer"
-        className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
+        className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none scale-[1.03]"
       />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(11,14,20,0.62)_0%,rgba(14,8,18,0.34)_60%,rgba(8,5,12,0.58)_100%)] pointer-events-none" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_25%,rgba(245,158,11,0.16)_0%,rgba(8,12,23,0.72)_52%,rgba(4,6,12,0.95)_100%)] pointer-events-none" />
 
-      <div
-        className="relative z-10 flex items-center justify-between gap-2 shrink-0"
+      {/* Ambient golden embers */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+        {embers.map((e, i) => (
+          <span
+            key={i}
+            className="absolute rounded-full bg-amber-300/65 animate-float-slow"
+            style={{
+              left: e.left,
+              top: e.top,
+              width: `${e.size}px`,
+              height: `${e.size}px`,
+              animationDelay: e.delay,
+              animationDuration: e.duration,
+              boxShadow: '0 0 8px rgba(251,191,36,0.75)',
+            }}
+          />
+        ))}
+      </div>
+
+      {/* Crafted Metallic Top Bar */}
+      <header
+        className="relative z-20 shrink-0 flex items-center justify-between gap-2 bg-gradient-to-b from-black/85 to-black/35 border-b border-amber-300/20"
         style={{
-          paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-          paddingBottom: '0.5rem',
-          paddingLeft: 'max(1rem, env(safe-area-inset-left))',
-          paddingRight: 'max(1rem, env(safe-area-inset-right))',
+          paddingTop: 'max(0.6rem, env(safe-area-inset-top))',
+          paddingBottom: '0.6rem',
+          paddingLeft: 'max(0.85rem, env(safe-area-inset-left))',
+          paddingRight: 'max(0.85rem, env(safe-area-inset-right))',
         }}
       >
-        <div className="text-xs sm:text-sm font-medium text-slate-200 tabular-nums truncate">
-          {bestScore > 0 ? `Record : ${bestScore}` : 'Nouvelle partie'}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="p-[2px] rounded-lg bg-gradient-to-br from-amber-200 via-amber-500 to-amber-900 shadow-lg shrink-0">
+            <img
+              src={ICON_URL}
+              alt="Icône officielle ChrystMaze"
+              referrerPolicy="no-referrer"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-[6px] object-cover block"
+            />
+          </div>
+          <div className="min-w-0 leading-tight">
+            <h1 className="font-display text-base sm:text-xl font-bold bg-gradient-to-b from-amber-100 to-amber-400 bg-clip-text text-transparent truncate">
+              CHRYSTMAZE
+            </h1>
+            <div className="text-[10px] sm:text-[11px] text-amber-200/80 tabular-nums truncate">
+              {bestScore > 0 ? `Record ${bestScore}` : 'Find the Way'}
+              {activeSaveSlot ? ` · Campagne ${completedCount}/${CAMPAIGN_LEVEL_COUNT}` : ''}
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+
+        <div className="flex items-center gap-1.5 shrink-0">
           <PWAInstallButton />
           <button
             type="button"
             onClick={onOpenGuide}
             aria-label="Ouvrir le guide du joueur"
             title="Guide du joueur"
-            className="inline-flex items-center justify-center gap-1.5 w-9 h-9 sm:w-auto sm:px-3 min-h-[36px] rounded-lg text-xs sm:text-sm font-medium text-slate-200 bg-slate-900/80 hover:bg-slate-800 active:scale-95 ring-1 ring-slate-700/70 transition-all whitespace-nowrap cursor-pointer"
+            className={`${ICON_BTN_CLASS} w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 text-xs font-semibold text-amber-200`}
           >
-            <BookOpen className="w-4 h-4 text-amber-300 shrink-0" />
-            <span className="hidden sm:inline">Guide</span>
+            <BookOpen className="w-4 h-4 shrink-0" />
+            <span className="hidden lg:inline">Guide</span>
           </button>
           <button
             type="button"
             onClick={onStartTutorial}
             aria-label="Lancer le tutoriel interactif"
             title="Tutoriel interactif"
-            className="inline-flex items-center justify-center gap-1.5 w-9 h-9 sm:w-auto sm:px-3 min-h-[36px] rounded-lg text-xs sm:text-sm font-medium text-slate-200 bg-slate-900/80 hover:bg-slate-800 active:scale-95 ring-1 ring-slate-700/70 transition-all whitespace-nowrap cursor-pointer"
+            className={`${ICON_BTN_CLASS} w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 text-xs font-semibold text-emerald-300`}
           >
-            <Play className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span className="hidden sm:inline">Tutoriel</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenSaves}
-            aria-label="Ouvrir mes sauvegardes"
-            title="Mes sauvegardes"
-            className="inline-flex items-center justify-center gap-1.5 w-9 h-9 sm:w-auto sm:px-3 min-h-[36px] rounded-lg text-xs sm:text-sm font-medium text-slate-200 bg-slate-900/80 hover:bg-slate-800 active:scale-95 ring-1 ring-slate-700/70 transition-all whitespace-nowrap cursor-pointer"
-          >
-            <FolderOpen className="w-4 h-4 text-amber-300 shrink-0" />
-            <span className="hidden lg:inline">Sauvegardes</span>
+            <GraduationCap className="w-4 h-4 shrink-0" />
+            <span className="hidden lg:inline">Tutoriel</span>
           </button>
           <button
             type="button"
             onClick={onOpenProgress}
             aria-label="Ouvrir la progression et les succès"
             title="Progression & Succès"
-            className="inline-flex items-center justify-center gap-1.5 w-9 h-9 sm:w-auto sm:px-3 min-h-[36px] rounded-lg text-xs sm:text-sm font-medium text-slate-200 bg-slate-900/80 hover:bg-slate-800 active:scale-95 ring-1 ring-slate-700/70 transition-all whitespace-nowrap cursor-pointer"
+            className={`${ICON_BTN_CLASS} w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 text-xs font-semibold text-amber-200`}
           >
-            <Trophy className="w-4 h-4 text-amber-300 shrink-0" />
-            <span className="hidden lg:inline">Progression</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Ouvrir les paramètres"
-            title="Paramètres"
-            className="inline-flex items-center justify-center w-9 h-9 min-h-[36px] rounded-lg text-slate-200 bg-slate-900/80 hover:bg-slate-800 active:scale-95 ring-1 ring-slate-700/70 transition-all shrink-0 cursor-pointer"
-          >
-            <Settings className="w-4 h-4 shrink-0" />
+            <Trophy className="w-4 h-4 shrink-0" />
+            <span className="hidden lg:inline">Succès</span>
           </button>
           <input
             type="range"
@@ -332,97 +547,182 @@ export function MenuOverlay({
             value={muted ? 0 : volume}
             onChange={(e) => onVolumeChange(Number.parseFloat(e.target.value))}
             aria-label="Volume sonore"
-            className="hidden md:block w-20 accent-amber-400 cursor-pointer ml-1"
+            className="hidden md:block w-16 accent-amber-400 cursor-pointer mx-0.5"
           />
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={muted ? 'Activer le son' : 'Couper le son'}
-            className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-200 bg-slate-900/60 hover:bg-slate-800/80 active:scale-95 transition-all cursor-pointer"
+            title={muted ? 'Activer le son' : 'Couper le son'}
+            className={`${ICON_BTN_CLASS} w-9 h-9 text-slate-200`}
           >
-            {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Ouvrir les paramètres"
+            title="Paramètres"
+            className={`${ICON_BTN_CLASS} w-9 h-9 text-slate-200`}
+          >
+            <Settings className="w-4 h-4" />
           </button>
         </div>
-      </div>
+      </header>
 
+      {/* Center Split Stage */}
       <div
-        className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain slim-scroll flex flex-col items-center text-center"
+        className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain slim-scroll flex items-center justify-center py-3 sm:py-5"
         style={{
-          paddingTop: '0.75rem',
-          paddingBottom: '0.75rem',
           paddingLeft: 'max(0.85rem, env(safe-area-inset-left))',
           paddingRight: 'max(0.85rem, env(safe-area-inset-right))',
         }}
       >
-        <div className="w-full max-w-3xl my-auto flex flex-col items-center gap-3 sm:gap-4 py-2 shrink-0">
-          <div className="flex flex-col items-center gap-1.5 sm:gap-2 w-full">
-            <div className="pt-2 pb-1 shrink-0">
-              <img
-                src="/assets/chrystmaze_icon.jpg?v=2"
-                alt="Icône officielle ChrystMaze"
-                referrerPolicy="no-referrer"
-                className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 [@media(max-height:520px)]:w-14 [@media(max-height:520px)]:h-14 rounded-2xl object-cover ring-2 ring-amber-400/75 shadow-[0_10px_28px_rgba(0,0,0,0.65)] animate-float-slow block"
-              />
-            </div>
-            <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl [@media(max-height:520px)]:text-2xl font-bold tracking-wide text-white text-balance drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)] leading-tight">
-              ChrystMaze
-            </h1>
-            <p className="font-display text-xs sm:text-base md:text-lg tracking-wider text-amber-300/95">
-              Find the Way. Escape the Maze
-            </p>
-            <p className="[@media(max-height:520px)]:hidden text-xs sm:text-sm md:text-base text-slate-200/95 max-w-md sm:max-w-lg mx-auto leading-relaxed px-2">
-              Récupère tous les fragments de clé dorés pour ouvrir la grande porte, active le pouvoir unique de ton héros et échappe au labyrinthe.
-            </p>
-          </div>
+        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch my-auto">
+          {/* HERO STAGE */}
+          <section className={`lg:col-span-7 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 relative overflow-hidden ${PANEL_CLASS}`}>
+            <div
+              className="absolute -top-20 -right-20 w-64 h-64 rounded-full blur-3xl pointer-events-none opacity-35 transition-colors duration-300"
+              style={{ backgroundColor: activeProfile.accent }}
+            />
 
-          <div className="w-full max-w-2xl flex flex-col items-center gap-3">
-            {canContinue ? (
-              <div className="w-full flex flex-col items-center gap-1.5">
+            <div className="relative flex flex-col sm:flex-row items-center gap-4">
+              {/* Framed Portrait with quick mobile prev/next */}
+              <div className="relative shrink-0">
                 <button
                   type="button"
-                  onClick={onContinue}
-                  className="w-full sm:w-auto sm:min-w-[290px] inline-flex items-center justify-center gap-2.5 px-8 py-3.5 min-h-[48px] rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-semibold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-[0_10px_30px_rgba(245,158,11,0.34)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                  onClick={() => cycleHero(-1)}
+                  aria-label="Héros précédent"
+                  className={`${ICON_BTN_CLASS} sm:hidden absolute -left-10 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full text-amber-200`}
                 >
-                  <Play className="w-4 h-4 fill-slate-950 shrink-0" />
-                  Continuer · Niveau {continueLevel}
+                  <ChevronLeft className="w-4 h-4" />
                 </button>
-                {activeSaveSlot && (
-                  <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs text-slate-300/95 tabular-nums px-2">
-                    <span className="font-medium text-amber-200">{activeSaveSlot.name}</span>
-                    <span aria-hidden="true" className="text-slate-500">·</span>
-                    <span>{getLevelName(activeSaveSlot.currentLevel)}</span>
-                    {continueHero && (
-                      <>
-                        <span aria-hidden="true" className="text-slate-500">·</span>
-                        <span>{continueHero.label}</span>
-                      </>
-                    )}
-                    {continueDiff && (
-                      <>
-                        <span aria-hidden="true" className="text-slate-500">·</span>
-                        <span>{continueDiff.label}</span>
-                      </>
-                    )}
-                    <span aria-hidden="true" className="text-slate-500">·</span>
-                    <span>{activeSaveSlot.totalScore} pts</span>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={onOpenCharacters}
+                  aria-label={`Ouvrir la sélection des héros (${activeProfile.label})`}
+                  className="block rounded-2xl p-[3px] shadow-2xl cursor-pointer transition-transform hover:scale-[1.03] active:scale-[0.98]"
+                  style={{
+                    background: `linear-gradient(145deg, #fde68a, ${activeProfile.accent}, #1e293b)`,
+                    boxShadow: `0 0 32px ${activeProfile.accent}44`,
+                  }}
+                >
+                  <img
+                    src={activeProfile.image}
+                    alt={activeProfile.label}
+                    referrerPolicy="no-referrer"
+                    className="w-28 h-28 sm:w-36 sm:h-36 rounded-[13px] object-cover object-top block"
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => cycleHero(1)}
+                  aria-label="Héros suivant"
+                  className={`${ICON_BTN_CLASS} sm:hidden absolute -right-10 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full text-amber-200`}
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={handleOpenNewGame}
-                className="w-full sm:w-auto sm:min-w-[260px] inline-flex items-center justify-center gap-2.5 px-8 py-3.5 min-h-[48px] rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-semibold text-sm sm:text-base transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-[0_10px_30px_rgba(245,158,11,0.34)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-              >
-                <Play className="w-4 h-4 fill-slate-950 shrink-0" />
-                Jouer
-              </button>
-            )}
+
+              <div className="flex-1 min-w-0 w-full space-y-2.5 text-center sm:text-left">
+                <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-1">
+                  <div className="min-w-0">
+                    <div
+                      className="text-[11px] font-bold tracking-widest uppercase"
+                      style={{ color: activeProfile.accent }}
+                    >
+                      {activeProfile.role} · Héros actif
+                    </div>
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-white truncate">
+                      {activeProfile.label}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenCharacters}
+                    className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 cursor-pointer shrink-0"
+                  >
+                    Détails des 7 héros →
+                  </button>
+                </div>
+
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/50 border border-amber-300/25 text-xs text-amber-200 max-w-full">
+                  <Zap className="w-3.5 h-3.5 shrink-0" />
+                  <span className="font-semibold truncate">{activeProfile.abilityName}</span>
+                  <span className="text-slate-400 shrink-0">· {activeProfile.abilityCooldown}s</span>
+                </div>
+
+                {renderHeroStats(activeProfile)}
+              </div>
+            </div>
+
+            {/* 7 Original Characters Quick Strip */}
+            <div className="relative pt-2.5 border-t border-white/10">
+              <div className="flex items-center justify-between gap-1.5 overflow-x-auto pb-1 slim-scroll">
+                {CHARACTERS.map((hero) => {
+                  const active = hero.id === character;
+                  return (
+                    <button
+                      key={hero.id}
+                      type="button"
+                      onClick={() => onSelectCharacter(hero.id)}
+                      className={`flex flex-col items-center gap-1 p-1.5 rounded-xl shrink-0 transition-all cursor-pointer border ${
+                        active
+                          ? 'bg-slate-800/95 border-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.28)]'
+                          : 'bg-black/35 border-transparent opacity-70 hover:opacity-100 hover:border-white/20'
+                      }`}
+                    >
+                      <img
+                        src={hero.image}
+                        alt={hero.label}
+                        referrerPolicy="no-referrer"
+                        className="w-10 h-10 sm:w-11 sm:h-11 rounded-lg object-cover object-top"
+                      />
+                      <span className="text-[10px] font-semibold text-slate-100 leading-none">
+                        {hero.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+
+          {/* COMMAND DECK */}
+          <section className={`lg:col-span-5 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3.5 ${PANEL_CLASS}`}>
+            {/* Active Save / Campaign Banner */}
+            <div className="relative overflow-hidden rounded-xl border border-amber-300/30 p-3.5 bg-black/50">
+              <img
+                src={themeTex.image}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+              />
+              <div className="absolute inset-0 pointer-events-none" style={{ background: themeTex.gradient }} />
+              <div className="relative flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold tracking-widest text-amber-300 uppercase truncate">
+                    {canContinue
+                      ? `${activeSaveSlot ? activeSaveSlot.name : 'Partie en cours'} · ${themeMeta.label}`
+                      : `Prêt à entrer · ${themeMeta.label}`}
+                  </div>
+                  <div className="font-display text-lg font-bold text-white truncate">
+                    {canContinue ? `Niv. ${continueLevel} · ${continueLevelName}` : 'Find the Way. Escape the Maze'}
+                  </div>
+                  <div className="text-xs text-slate-200 tabular-nums truncate">
+                    {canContinue
+                      ? `${continueMode.label} · ${continueDiff?.label ?? diffMeta.label}${continueHero ? ` · ${continueHero.label}` : ''}${activeSaveSlot ? ` · ${activeSaveSlot.totalScore} pts` : ''}`
+                      : `${modeMeta.label} · ${diffMeta.label} · ${activeProfile.label}`}
+                  </div>
+                </div>
+                <Sparkles className="w-6 h-6 text-amber-300 shrink-0" />
+              </div>
+            </div>
 
             {showNewGameForm ? (
               <form
                 onSubmit={handleCreateNewGame}
-                className="w-full max-w-md rounded-xl bg-slate-950/92 ring-1 ring-amber-400/55 p-3.5 sm:p-4 text-left space-y-2.5 shadow-2xl animate-modal-in"
+                className="rounded-xl bg-slate-950/92 border border-amber-400/55 p-3.5 text-left space-y-2.5 shadow-2xl animate-modal-in"
               >
                 <div className="flex items-center justify-between gap-2">
                   <label htmlFor="new-save-name" className="text-xs sm:text-sm font-semibold text-amber-200">
@@ -441,7 +741,7 @@ export function MenuOverlay({
                   </button>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Tes autres sauvegardes et tes records restent intacts. Départ : Niveau 1 ({DIFFICULTY_BY_ID[difficulty].label} · {activeProfile.label}).
+                  Tes autres sauvegardes et tes records restent intacts. Départ : Niveau 1 ({diffMeta.label} · {activeProfile.label}).
                 </p>
                 <input
                   id="new-save-name"
@@ -454,11 +754,9 @@ export function MenuOverlay({
                   }}
                   placeholder={`Ex. Partie ${saveSlotsCount + 1}`}
                   autoFocus
-                  className="w-full min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 ring-1 ring-slate-700 focus:ring-amber-400 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                  className="w-full min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none text-sm text-white placeholder:text-slate-500"
                 />
-                {newGameError && (
-                  <p className="text-xs text-rose-300">{newGameError}</p>
-                )}
+                {newGameError && <p className="text-xs text-rose-300">{newGameError}</p>}
                 <div className="flex items-center justify-end gap-2 pt-0.5">
                   <button
                     type="button"
@@ -466,182 +764,98 @@ export function MenuOverlay({
                       setShowNewGameForm(false);
                       setNewGameError(null);
                     }}
-                    className="min-h-[40px] px-3.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+                    className={`${ICON_BTN_CLASS} min-h-[40px] px-3.5 text-xs font-medium text-slate-200`}
                   >
                     Annuler
                   </button>
                   <button
                     type="submit"
-                    className="min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 cursor-pointer"
+                    className={`min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-lg text-xs ${GOLD_BTN_CLASS}`}
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    Créer et jouer
+                    <span>CRÉER & JOUER</span>
                   </button>
                 </div>
               </form>
             ) : (
-              <div className="w-full grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <>
+                {/* Sculpted Gold Primary CTA */}
                 <button
                   type="button"
-                  onClick={handleOpenNewGame}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-xl bg-slate-900/85 hover:bg-slate-800/95 active:scale-[0.98] text-slate-100 ring-1 ring-slate-600/70 text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer"
+                  onClick={canContinue ? onContinue : handleOpenNewGame}
+                  className={`w-full min-h-[56px] rounded-xl text-base sm:text-lg inline-flex items-center justify-center gap-2.5 ${GOLD_BTN_CLASS}`}
                 >
-                  <Plus className="w-4 h-4 text-amber-300 shrink-0" />
-                  <span>Nouvelle partie</span>
+                  <Play className="w-5 h-5 fill-[#140a02]" />
+                  <span>{canContinue ? 'CONTINUER' : 'JOUER'}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={onOpenSaves}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-xl bg-slate-900/85 hover:bg-slate-800/95 active:scale-[0.98] text-slate-100 ring-1 ring-slate-600/70 text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer"
+
+                {/* Secondary Crafted Actions */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleOpenNewGame}
+                    className={`${ICON_BTN_CLASS} min-h-[44px] px-3 gap-1.5 text-xs sm:text-sm font-semibold text-white whitespace-nowrap`}
+                  >
+                    <Plus className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span className="truncate">Nouvelle partie</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenSaves}
+                    className={`${ICON_BTN_CLASS} min-h-[44px] px-3 gap-1.5 text-xs sm:text-sm font-semibold text-white whitespace-nowrap`}
+                  >
+                    <FolderOpen className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span className="truncate tabular-nums">Sauvegardes ({saveSlotsCount})</span>
+                  </button>
+                </div>
+                {newGameError && <p className="text-xs text-rose-300">{newGameError}</p>}
+              </>
+            )}
+
+            {/* Mode / Difficulty / Decor Launcher */}
+            <button
+              type="button"
+              onClick={() => setShowModesDrawer(true)}
+              className="w-full p-3 rounded-xl bg-black/45 border border-white/15 hover:border-amber-400/60 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: `${modeMeta.accent}25`, color: modeMeta.accent }}
                 >
-                  <FolderOpen className="w-4 h-4 text-amber-300 shrink-0" />
-                  <span className="tabular-nums">Sauvegardes ({saveSlotsCount})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenProgress}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-xl bg-slate-900/85 hover:bg-slate-800/95 active:scale-[0.98] text-slate-100 ring-1 ring-slate-600/70 text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer"
-                >
-                  <Trophy className="w-4 h-4 text-amber-300 shrink-0" />
-                  <span>Progression</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenCharacters}
-                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 min-h-[44px] rounded-xl bg-slate-900/85 hover:bg-slate-800/95 active:scale-[0.98] text-slate-100 ring-1 ring-slate-600/70 text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer"
-                >
-                  <img
-                    src={activeProfile.image}
-                    alt={activeProfile.label}
-                    referrerPolicy="no-referrer"
-                    className="w-5 h-5 rounded-full object-cover object-top ring-1 ring-slate-400/60 shrink-0"
-                  />
-                  <span className="truncate">{activeProfile.label}</span>
-                  <Users className="w-3.5 h-3.5 text-slate-400 shrink-0 hidden sm:inline" />
-                </button>
+                  <modeMeta.icon className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-white truncate">
+                    {modeMeta.label} · {diffMeta.label}
+                  </div>
+                  <div className="text-[11px] text-slate-400 truncate">
+                    Décor : {themeMeta.label} ({modeMeta.bonus})
+                  </div>
+                </div>
               </div>
-            )}
-            {newGameError && !showNewGameForm && (
-              <p className="text-xs text-rose-300">{newGameError}</p>
-            )}
-          </div>
+              <span className="text-[11px] font-bold text-amber-300 shrink-0">Changer</span>
+            </button>
 
-          <div className="flex flex-col items-center gap-2 w-full max-w-2xl">
-            <div className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-lg bg-slate-900/80 ring-1 ring-slate-700/70 max-w-full">
-              {DIFFICULTIES.map((diff) => {
-                const active = diff.id === difficulty;
-                return (
-                  <button
-                    key={diff.id}
-                    type="button"
-                    onClick={() => onSelectDifficulty(diff.id)}
-                    className={`px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-slate-100 text-slate-950 shadow-sm'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    {diff.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-lg bg-slate-900/80 ring-1 ring-slate-700/70 max-w-full">
-              <button
-                type="button"
-                onClick={() => onSelectGameMode('classic')}
-                className={`px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  gameMode === 'classic'
-                    ? 'bg-amber-400 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Classique
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelectGameMode('echo')}
-                className={`px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  gameMode === 'echo'
-                    ? 'bg-cyan-400 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Écho · Nuit (+25%)
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelectGameMode('timed')}
-                className={`px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  gameMode === 'timed'
-                    ? 'bg-purple-400 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Contre-la-montre (+30%)
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelectGameMode('arena')}
-                className={`px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  gameMode === 'arena'
-                    ? 'bg-rose-400 text-slate-950 shadow-sm'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Arène · Survie
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-lg bg-slate-900/80 ring-1 ring-slate-700/70 max-w-full">
-              <span className="inline-flex items-center gap-1 px-2 text-[11px] font-medium text-slate-400">
-                <Palette className="w-3.5 h-3.5 text-amber-300" />
-                Décor :
-              </span>
-              {DECOR_THEMES.map((t) => {
-                const active = t.id === theme;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => onSelectTheme(t.id)}
-                    title={t.desc}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-slate-100 text-slate-950 shadow-sm'
-                        : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
-                    }`}
-                  >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-black/30"
-                      style={{ backgroundColor: t.swatch }}
-                      aria-hidden="true"
-                    />
-                    {t.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="w-full max-w-[300px] sm:max-w-[340px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950/75 ring-1 ring-slate-700/60 text-xs text-slate-300">
-              <Music className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            {/* Integrated Audio Bar with Equalizer */}
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-black/55 border border-amber-200/15 text-xs text-slate-200">
+              <EqualizerBars active={!muted} />
               <button
                 type="button"
                 onClick={onPrevTrack}
                 aria-label="Piste précédente"
-                className="p-1 hover:text-white cursor-pointer shrink-0"
+                className="p-1 text-slate-400 hover:text-amber-300 cursor-pointer shrink-0"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
-              <span className="flex-1 min-w-0 text-center truncate tabular-nums">
+              <span className="flex-1 min-w-0 truncate text-center font-medium tabular-nums">
                 {trackIndex + 1}/{trackCount} · {trackName}
               </span>
               <button
                 type="button"
                 onClick={onNextTrack}
                 aria-label="Piste suivante"
-                className="p-1 hover:text-white cursor-pointer shrink-0"
+                className="p-1 text-slate-400 hover:text-amber-300 cursor-pointer shrink-0"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -650,43 +864,188 @@ export function MenuOverlay({
                 onClick={onTogglePlaylistAuto}
                 aria-label={playlistAuto ? 'Désactiver la playlist auto' : 'Activer la playlist auto'}
                 title={playlistAuto ? 'Enchaînement auto activé' : 'Enchaînement auto désactivé'}
-                className={`p-1 cursor-pointer transition-colors shrink-0 ${playlistAuto ? 'text-amber-300' : 'text-slate-500 hover:text-slate-300'}`}
+                className={`p-1 cursor-pointer transition-colors shrink-0 ${
+                  playlistAuto ? 'text-amber-300' : 'text-slate-500 hover:text-slate-300'
+                }`}
               >
                 <Repeat className="w-3.5 h-3.5" />
               </button>
             </div>
-          </div>
+          </section>
         </div>
       </div>
 
-      <div
-        className="relative z-10 shrink-0 bg-gradient-to-t from-[#03050a]/92 via-[#050811]/60 to-transparent text-center text-[11px] sm:text-xs text-slate-300"
+      {/* Subtle Control Footer */}
+      <footer
+        className="relative z-10 shrink-0 text-center text-[11px] text-slate-400 px-4 bg-black/60 border-t border-white/10"
         style={{
-          paddingTop: '0.6rem',
-          paddingBottom: 'max(0.65rem, env(safe-area-inset-bottom))',
+          paddingTop: '0.45rem',
+          paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
           paddingLeft: 'max(1rem, env(safe-area-inset-left))',
           paddingRight: 'max(1rem, env(safe-area-inset-right))',
         }}
       >
-        <div className="hidden md:flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-          <span>Déplacement : Flèches / ZQSD / WASD</span>
-          <span aria-hidden="true">·</span>
-          <span>Tir : Espace / Clic</span>
-          <span aria-hidden="true">·</span>
-          <span>Piège : E</span>
-          <span aria-hidden="true">·</span>
-          <span>Pouvoir : F / Shift</span>
-          <span aria-hidden="true">·</span>
-          <span>Sonar : V</span>
-          <span aria-hidden="true">·</span>
-          <span>Carte : M</span>
-          <span aria-hidden="true">·</span>
-          <span>Pause : P / Échap</span>
+        <span className="hidden md:inline">
+          Déplacement : Flèches / ZQSD / WASD · Tir : Espace / Clic · Piège : E · Pouvoir : F / Shift · Sonar : V · Carte : M · Pause : P / Échap
+        </span>
+        <span className="md:hidden">
+          Joystick à gauche · Actions tactiles à droite · Tutoriel accessible en haut
+        </span>
+      </footer>
+
+      {/* Mode / Difficulty / Decor Modal Drawer */}
+      {showModesDrawer && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
+          onClick={() => setShowModesDrawer(false)}
+        >
+          <div
+            className={`w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl p-5 max-h-[86dvh] overflow-y-auto slim-scroll space-y-5 animate-modal-in ${PANEL_CLASS}`}
+            style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Paramètres de partie"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-amber-200/15 pb-3">
+              <div>
+                <h3 className="font-display text-lg font-bold text-amber-200">
+                  Paramètres de Partie
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Mode de jeu, difficulté et ambiance du labyrinthe
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowModesDrawer(false)}
+                aria-label="Fermer les paramètres de partie"
+                className={`${ICON_BTN_CLASS} w-9 h-9 text-slate-200`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-display tracking-wider text-amber-300/90">
+                MODE DE JEU
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {GAME_MODES.map((m) => {
+                  const active = m.id === gameMode;
+                  const Icon = m.icon;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => onSelectGameMode(m.id)}
+                      className={`flex items-start gap-3 p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        active
+                          ? 'bg-slate-800/95 border-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.18)]'
+                          : 'bg-slate-950/65 border-slate-700/60 hover:border-slate-500'
+                      }`}
+                    >
+                      <span
+                        className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border border-white/15"
+                        style={{ backgroundColor: `${m.accent}22`, color: m.accent }}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-white truncate">{m.label}</span>
+                          <span
+                            className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/50 shrink-0"
+                            style={{ color: m.accent }}
+                          >
+                            {m.bonus}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{m.desc}</p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-display tracking-wider text-amber-300/90">
+                DIFFICULTÉ
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {DIFFICULTIES.map((d) => {
+                  const active = d.id === difficulty;
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => onSelectDifficulty(d.id)}
+                      className={`py-2.5 px-2 rounded-xl border text-center transition-all cursor-pointer ${
+                        active
+                          ? 'bg-gradient-to-b from-amber-300/25 to-amber-500/15 border-amber-400 text-amber-200'
+                          : 'bg-slate-950/65 border-slate-700/60 text-slate-300 hover:border-slate-500'
+                      }`}
+                    >
+                      <div className="text-xs sm:text-sm font-bold">{d.label}</div>
+                      <div className="text-[10px] text-slate-400 tabular-nums mt-0.5">
+                        {d.cols}×{d.rows} · {d.baseEnemies} ennemis
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-display tracking-wider text-amber-300/90">
+                DÉCOR DU LABYRINTHE
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {DECOR_THEMES.map((t) => {
+                  const active = t.id === theme;
+                  const tex = THEME_TEXTURE_BG[t.id];
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => onSelectTheme(t.id)}
+                      title={t.desc}
+                      className={`relative overflow-hidden rounded-xl border p-2.5 h-16 flex items-end text-left transition-all cursor-pointer ${
+                        active
+                          ? 'border-amber-400 ring-1 ring-amber-400/60'
+                          : 'border-white/15 hover:border-white/35'
+                      }`}
+                    >
+                      <img
+                        src={tex.image}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="absolute inset-0 w-full h-full object-cover opacity-55"
+                      />
+                      <div className="absolute inset-0" style={{ background: tex.gradient }} />
+                      <div className="relative flex items-center justify-between w-full gap-1">
+                        <span className="text-xs font-bold text-white drop-shadow truncate">
+                          {t.label}
+                        </span>
+                        {active && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowModesDrawer(false)}
+              className={`w-full min-h-[46px] rounded-xl text-sm ${GOLD_BTN_CLASS}`}
+            >
+              VALIDER
+            </button>
+          </div>
         </div>
-        <div className="md:hidden text-slate-300/90">
-          Joystick tactile à gauche · Boutons d’action à droite
-        </div>
-      </div>
+      )}
     </div>
   );
 }

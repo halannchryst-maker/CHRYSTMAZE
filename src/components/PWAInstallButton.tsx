@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, Share, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -37,44 +38,51 @@ export function PWAInstallButton() {
           <span className="hidden sm:inline">Installer</span>
         </button>
 
-        {showIOSGuide && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#06080d]/80 backdrop-blur-sm p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="ios-install-title"
-          >
-            <div className="w-full max-w-sm rounded-2xl bg-slate-900 ring-1 ring-slate-700/80 p-6 text-slate-100 space-y-4 shadow-2xl">
-              <div className="flex items-center justify-between gap-2">
-                <h3 id="ios-install-title" className="font-display text-lg font-bold text-amber-300">
-                  Installer sur iPhone / iPad
-                </h3>
+        {showIOSGuide &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-[#04060c]/82 backdrop-blur-sm p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="ios-install-title"
+              onClick={() => setShowIOSGuide(false)}
+            >
+              <div
+                className="w-full max-w-sm rounded-2xl bg-gradient-to-b from-[#111827] to-[#090d16] border border-amber-200/25 p-6 text-slate-100 space-y-4 shadow-[0_24px_60px_rgba(0,0,0,0.8)] animate-modal-in"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-amber-200/15 pb-3">
+                  <h3 id="ios-install-title" className="font-display text-lg font-bold text-amber-200">
+                    Installer sur iPhone / iPad
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowIOSGuide(false)}
+                    aria-label="Fermer"
+                    className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-slate-800/80 text-slate-300 hover:text-white hover:bg-slate-700 cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <ol className="space-y-2.5 text-sm leading-relaxed text-slate-200 list-decimal list-inside">
+                  <li>
+                    Appuie sur le bouton <strong className="inline-flex items-center gap-1 text-white"><Share className="w-3.5 h-3.5 text-amber-300" /> Partager</strong> de Safari.
+                  </li>
+                  <li>Fais défiler et choisis <strong className="text-white">Sur l’écran d’accueil</strong>.</li>
+                  <li>Valide pour lancer <strong className="text-amber-300">ChrystMaze</strong> en plein écran.</li>
+                </ol>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
-                  aria-label="Fermer"
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                  className="w-full min-h-[44px] py-2.5 rounded-xl bg-gradient-to-b from-[#fcd34d] via-[#f59e0b] to-[#c26d07] text-[#140a02] font-display font-bold text-sm tracking-wide shadow-[0_4px_0_#78350f] hover:brightness-110 active:translate-y-0.5 transition-all cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  COMPRIS
                 </button>
               </div>
-              <ol className="space-y-2 text-sm text-slate-300 list-decimal list-inside">
-                <li>
-                  Appuie sur le bouton <strong className="inline-flex items-center gap-1 text-white"><Share className="w-3.5 h-3.5" /> Partager</strong> de Safari.
-                </li>
-                <li>Fais défiler et choisis <strong className="text-white">Sur l’écran d’accueil</strong>.</li>
-                <li>Valide pour lancer <strong className="text-amber-300">ChrystMaze</strong> en plein écran.</li>
-              </ol>
-              <button
-                type="button"
-                onClick={() => setShowIOSGuide(false)}
-                className="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
-              >
-                Compris
-              </button>
-            </div>
-          </div>
-        )}
+            </div>,
+            document.body,
+          )}
       </>
     );
   }
