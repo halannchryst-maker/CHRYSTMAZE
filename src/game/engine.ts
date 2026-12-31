@@ -482,6 +482,18 @@ export class LabyrintheEngine {
     this.emitHud();
   }
 
+  public toggleMusicMute() {
+    this.audio.unlock();
+    this.audio.toggleMusicMute();
+    this.emitHud();
+  }
+
+  public toggleSfxMute() {
+    this.audio.unlock();
+    this.audio.toggleSfxMute();
+    this.emitHud();
+  }
+
   /** Pauses loop rendering/audio cleanly on visibilitychange/pagehide and resumes safely. */
   public setBackgrounded(hidden: boolean) {
     this.backgrounded = hidden;
@@ -795,9 +807,17 @@ export class LabyrintheEngine {
   private syncMusic() {
     if (this.screen === 'TITLE_MENU' || this.screen === 'CHARACTER_SELECT' || this.screen === 'PAUSED') {
       this.audio.setMusicMode('menu');
+    } else if (this.screen === 'LEVEL_COMPLETE') {
+      this.audio.setMusicMode('victory');
+    } else if (this.screen === 'GAME_OVER') {
+      this.audio.setMusicMode('defeat');
     } else if (this.screen === 'PLAYING') {
       const hasBoss = this.enemies.some((e) => e.archetype === 'guardian');
-      this.audio.setMusicMode(hasBoss ? 'boss' : 'play');
+      const chasing = this.enemies.some((e) => e.state === 'chase');
+      if (hasBoss) this.audio.setMusicMode('boss');
+      else if (this.player.hp <= 1) this.audio.setMusicMode('danger');
+      else if (chasing) this.audio.setMusicMode('suspense');
+      else this.audio.setMusicMode('play');
     } else {
       this.audio.setMusicMode('menu');
     }
@@ -4193,6 +4213,8 @@ export class LabyrintheEngine {
       abilityProgress: Math.max(0, Math.min(1, 1 - this.player.abilityCooldown / profile.abilityCooldown)),
       abilityRemaining: this.player.abilityCooldown,
       muted: this.audio.isMuted(),
+      musicMuted: this.audio.isMusicMuted(),
+      sfxMuted: this.audio.isSfxMuted(),
       volume: this.audio.getVolume(),
       musicVolume: this.audio.getMusicVolume(),
       sfxVolume: this.audio.getSfxVolume(),

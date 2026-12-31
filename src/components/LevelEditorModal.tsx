@@ -129,7 +129,13 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClos
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 sm:p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm"
+      style={{
+        paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.5rem, env(safe-area-inset-left))',
+        paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
+      }}
       role="dialog"
       aria-modal="true"
       aria-label="Éditeur de niveaux"
@@ -314,7 +320,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClos
                 <>
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>
-                    Niveau valide (BFS OK · {validation.reachableCount} cases accessibles).
+                    Niveau valide (Chemin vérifié · {validation.reachableCount} cases accessibles).
                   </span>
                 </>
               ) : (

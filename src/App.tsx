@@ -77,6 +77,8 @@ const INITIAL_HUD: HudSnapshot = {
   abilityProgress: 1,
   abilityRemaining: 0,
   muted: false,
+  musicMuted: false,
+  sfxMuted: false,
   volume: 0.85,
   musicVolume: 0.65,
   sfxVolume: 0.85,
@@ -543,6 +545,8 @@ export default function App() {
             onMusicVolume={(v) => engineRef.current?.setMusicVolume(v)}
             onSfxVolume={(v) => engineRef.current?.setSfxVolume(v)}
             onToggleMute={() => engineRef.current?.toggleMute()}
+            onToggleMusicMute={() => engineRef.current?.toggleMusicMute()}
+            onToggleSfxMute={() => engineRef.current?.toggleSfxMute()}
             onGraphicsQuality={(q) => engineRef.current?.setGraphicsQuality(q)}
             onTouchConfigChange={setTouchConfig}
             onSaveImported={() => engineRef.current?.reloadFromSave()}

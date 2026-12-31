@@ -479,42 +479,42 @@ export function MenuOverlay({
 
       {/* Crafted Metallic Top Bar */}
       <header
-        className="relative z-20 shrink-0 flex items-center justify-between gap-2 bg-gradient-to-b from-black/85 to-black/35 border-b border-amber-300/20"
+        className="relative z-20 shrink-0 flex items-center justify-between gap-1.5 sm:gap-2 bg-gradient-to-b from-black/85 to-black/35 border-b border-amber-300/20"
         style={{
-          paddingTop: 'max(0.6rem, env(safe-area-inset-top))',
-          paddingBottom: '0.6rem',
-          paddingLeft: 'max(0.85rem, env(safe-area-inset-left))',
-          paddingRight: 'max(0.85rem, env(safe-area-inset-right))',
+          paddingTop: 'max(0.55rem, env(safe-area-inset-top))',
+          paddingBottom: '0.55rem',
+          paddingLeft: 'max(0.6rem, env(safe-area-inset-left))',
+          paddingRight: 'max(0.6rem, env(safe-area-inset-right))',
         }}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
           <div className="p-[2px] rounded-lg bg-gradient-to-br from-amber-200 via-amber-500 to-amber-900 shadow-lg shrink-0">
             <img
               src={ICON_URL}
               alt="Icône officielle ChrystMaze"
               referrerPolicy="no-referrer"
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-[6px] object-cover block"
+              className="w-7 h-7 xs:w-8 xs:h-8 sm:w-9 sm:h-9 rounded-[6px] object-cover block"
             />
           </div>
           <div className="min-w-0 leading-tight">
-            <h1 className="font-display text-base sm:text-xl font-bold bg-gradient-to-b from-amber-100 to-amber-400 bg-clip-text text-transparent truncate">
+            <h1 className="font-display text-sm xs:text-base sm:text-xl font-bold bg-gradient-to-b from-amber-100 to-amber-400 bg-clip-text text-transparent truncate">
               CHRYSTMAZE
             </h1>
             <div className="text-[10px] sm:text-[11px] text-amber-200/80 tabular-nums truncate">
               {bestScore > 0 ? `Record ${bestScore}` : 'Find the Way'}
-              {activeSaveSlot ? ` · Campagne ${completedCount}/${CAMPAIGN_LEVEL_COUNT}` : ''}
+              {activeSaveSlot ? ` · ${completedCount}/${CAMPAIGN_LEVEL_COUNT}` : ''}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <PWAInstallButton />
           <button
             type="button"
             onClick={onOpenGuide}
             aria-label="Ouvrir le guide du joueur"
             title="Guide du joueur"
-            className={`${ICON_BTN_CLASS} w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 text-xs font-semibold text-amber-200`}
+            className={`${ICON_BTN_CLASS} w-8 h-8 xs:w-9 xs:h-9 sm:w-auto sm:px-2.5 gap-1.5 text-xs font-semibold text-amber-200`}
           >
             <BookOpen className="w-4 h-4 shrink-0" />
             <span className="hidden lg:inline">Guide</span>
@@ -524,7 +524,7 @@ export function MenuOverlay({
             onClick={onStartTutorial}
             aria-label="Lancer le tutoriel interactif"
             title="Tutoriel interactif"
-            className={`${ICON_BTN_CLASS} w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 text-xs font-semibold text-emerald-300`}
+            className={`${ICON_BTN_CLASS} hidden xs:inline-flex w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 text-xs font-semibold text-emerald-300`}
           >
             <GraduationCap className="w-4 h-4 shrink-0" />
             <span className="hidden lg:inline">Tutoriel</span>
@@ -534,7 +534,7 @@ export function MenuOverlay({
             onClick={onOpenProgress}
             aria-label="Ouvrir la progression et les succès"
             title="Progression & Succès"
-            className={`${ICON_BTN_CLASS} w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 text-xs font-semibold text-amber-200`}
+            className={`${ICON_BTN_CLASS} w-8 h-8 xs:w-9 xs:h-9 sm:w-auto sm:px-2.5 gap-1.5 text-xs font-semibold text-amber-200`}
           >
             <Trophy className="w-4 h-4 shrink-0" />
             <span className="hidden lg:inline">Succès</span>
@@ -554,7 +554,7 @@ export function MenuOverlay({
             onClick={onToggleMute}
             aria-label={muted ? 'Activer le son' : 'Couper le son'}
             title={muted ? 'Activer le son' : 'Couper le son'}
-            className={`${ICON_BTN_CLASS} w-9 h-9 text-slate-200`}
+            className={`${ICON_BTN_CLASS} w-8 h-8 xs:w-9 xs:h-9 text-slate-200`}
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -563,7 +563,7 @@ export function MenuOverlay({
             onClick={onOpenSettings}
             aria-label="Ouvrir les paramètres"
             title="Paramètres"
-            className={`${ICON_BTN_CLASS} w-9 h-9 text-slate-200`}
+            className={`${ICON_BTN_CLASS} w-8 h-8 xs:w-9 xs:h-9 text-slate-200`}
           >
             <Settings className="w-4 h-4" />
           </button>
@@ -587,13 +587,13 @@ export function MenuOverlay({
             />
 
             <div className="relative flex flex-col sm:flex-row items-center gap-4">
-              {/* Framed Portrait with quick mobile prev/next */}
-              <div className="relative shrink-0">
+              {/* Framed Portrait with non-clipping mobile prev/next */}
+              <div className="flex items-center justify-center gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => cycleHero(-1)}
                   aria-label="Héros précédent"
-                  className={`${ICON_BTN_CLASS} sm:hidden absolute -left-10 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full text-amber-200`}
+                  className={`${ICON_BTN_CLASS} sm:hidden w-9 h-9 rounded-full text-amber-200 shrink-0`}
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -618,7 +618,7 @@ export function MenuOverlay({
                   type="button"
                   onClick={() => cycleHero(1)}
                   aria-label="Héros suivant"
-                  className={`${ICON_BTN_CLASS} sm:hidden absolute -right-10 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full text-amber-200`}
+                  className={`${ICON_BTN_CLASS} sm:hidden w-9 h-9 rounded-full text-amber-200 shrink-0`}
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -838,15 +838,15 @@ export function MenuOverlay({
             </button>
 
             {/* Integrated Audio Bar with Equalizer */}
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-black/55 border border-amber-200/15 text-xs text-slate-200">
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/55 border border-amber-200/15 text-xs text-slate-200">
               <EqualizerBars active={!muted} />
               <button
                 type="button"
                 onClick={onPrevTrack}
                 aria-label="Piste précédente"
-                className="p-1 text-slate-400 hover:text-amber-300 cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] text-slate-400 hover:text-amber-300 cursor-pointer shrink-0 rounded-md hover:bg-white/5"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
+                <ChevronLeft className="w-4 h-4" />
               </button>
               <span className="flex-1 min-w-0 truncate text-center font-medium tabular-nums">
                 {trackIndex + 1}/{trackCount} · {trackName}
@@ -855,16 +855,16 @@ export function MenuOverlay({
                 type="button"
                 onClick={onNextTrack}
                 aria-label="Piste suivante"
-                className="p-1 text-slate-400 hover:text-amber-300 cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] text-slate-400 hover:text-amber-300 cursor-pointer shrink-0 rounded-md hover:bg-white/5"
               >
-                <ChevronRight className="w-3.5 h-3.5" />
+                <ChevronRight className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={onTogglePlaylistAuto}
                 aria-label={playlistAuto ? 'Désactiver la playlist auto' : 'Activer la playlist auto'}
                 title={playlistAuto ? 'Enchaînement auto activé' : 'Enchaînement auto désactivé'}
-                className={`p-1 cursor-pointer transition-colors shrink-0 ${
+                className={`inline-flex items-center justify-center min-w-[32px] min-h-[32px] cursor-pointer transition-colors shrink-0 rounded-md hover:bg-white/5 ${
                   playlistAuto ? 'text-amber-300' : 'text-slate-500 hover:text-slate-300'
                 }`}
               >
@@ -973,7 +973,7 @@ export function MenuOverlay({
               <div className="text-xs font-display tracking-wider text-amber-300/90">
                 DIFFICULTÉ
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 xs:grid-cols-3 gap-2">
                 {DIFFICULTIES.map((d) => {
                   const active = d.id === difficulty;
                   return (

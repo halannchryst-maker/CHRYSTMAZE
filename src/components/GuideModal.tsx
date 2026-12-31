@@ -288,9 +288,9 @@ export function GuideModal({ onClose, onStartTutorial }: GuideModalProps) {
           {tab === 'ennemis' && (
             <div className="space-y-3">
               <div className="rounded-xl bg-slate-800/60 ring-1 ring-slate-700/60 p-4 space-y-1">
-                <div className="font-semibold text-rose-300">Patrouilleurs & Tireurs (IA A*)</div>
+                <div className="font-semibold text-rose-300">Patrouilleurs & Tireurs</div>
                 <p className="text-xs text-slate-300">
-                  Les ennemis patrouillent dans les couloirs à vitesse constante. Dès qu’ils t’aperçoivent en ligne de vue, ils calculent le plus court chemin avec l’algorithme <strong>A*</strong> pour te poursuivre et certains tirent des projectiles.
+                  Les ennemis patrouillent dans les couloirs à vitesse constante. Dès qu’ils t’aperçoivent, ils trouvent le chemin le plus court pour te poursuivre et certains tirent des projectiles.
                 </p>
               </div>
               <div className="rounded-xl bg-slate-800/60 ring-1 ring-slate-700/60 p-4 space-y-1">

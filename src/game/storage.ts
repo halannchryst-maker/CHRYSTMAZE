@@ -34,6 +34,8 @@ export interface SavePreferences {
   musicVolume: number;
   sfxVolume: number;
   muted: boolean;
+  musicMuted: boolean;
+  sfxMuted: boolean;
   trackIndex: number;
   playlistAuto: boolean;
   theme: DecorThemeId;
@@ -108,6 +110,8 @@ export function createDefaultSave(): SaveDataV2 {
       musicVolume: 0.65,
       sfxVolume: 0.85,
       muted: false,
+      musicMuted: false,
+      sfxMuted: false,
       trackIndex: 0,
       playlistAuto: true,
       theme: 'classic',
@@ -251,6 +255,8 @@ export function normalizeSave(raw: unknown): SaveDataV2 {
     base.preferences.musicVolume = clamp(p.musicVolume, 0, 1, base.preferences.musicVolume);
     base.preferences.sfxVolume = clamp(p.sfxVolume, 0, 1, base.preferences.sfxVolume);
     base.preferences.muted = Boolean(p.muted);
+    base.preferences.musicMuted = Boolean(p.musicMuted);
+    base.preferences.sfxMuted = Boolean(p.sfxMuted);
     base.preferences.trackIndex = Math.max(0, Math.floor(clamp(p.trackIndex, 0, 4, 0)));
     base.preferences.playlistAuto = p.playlistAuto !== false;
     if (p.theme && VALID_THEMES.has(p.theme)) base.preferences.theme = p.theme;

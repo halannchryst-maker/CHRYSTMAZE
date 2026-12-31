@@ -81,13 +81,13 @@ export function GameHud({
           paddingRight: 'max(0.85rem, env(safe-area-inset-right))',
         }}
       >
-        <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+        <div className="flex items-center gap-1.5 xs:gap-2.5 sm:gap-5 min-w-0">
           <div className="flex items-center gap-2 shrink-0">
             <img
               src={profile.image}
               alt={profile.label}
               referrerPolicy="no-referrer"
-              className="w-8 h-8 rounded-full object-cover object-top ring-2"
+              className="w-7 h-7 xs:w-8 xs:h-8 rounded-full object-cover object-top ring-2"
               style={{ borderColor: profile.accent }}
             />
             <span className="hidden sm:inline text-sm font-semibold text-white whitespace-nowrap">
@@ -95,16 +95,16 @@ export function GameHud({
             </span>
           </div>
 
-          <div className="flex items-center gap-1" aria-label={`Points de vie : ${hud.hp} sur ${hud.maxHp}`}>
+          <div className="flex items-center gap-0.5 xs:gap-1" aria-label={`Points de vie : ${hud.hp} sur ${hud.maxHp}`}>
             {Array.from({ length: hud.maxHp }).map((_, i) => (
               <Heart
                 key={i}
-                className={`w-4 h-4 ${
+                className={`w-3.5 h-3.5 xs:w-4 xs:h-4 ${
                   i < hud.hp ? 'fill-rose-500 text-rose-500' : 'text-slate-600'
                 }`}
               />
             ))}
-            <span className="ml-1 text-xs font-medium text-slate-300 tabular-nums">
+            <span className="ml-0.5 xs:ml-1 text-[11px] xs:text-xs font-medium text-slate-300 tabular-nums">
               {hud.hp}/{hud.maxHp}
             </span>
           </div>
@@ -180,12 +180,12 @@ export function GameHud({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-1.5 xs:gap-2 sm:gap-4 shrink-0">
           <div className="text-right tabular-nums whitespace-nowrap">
-            <div className="text-sm sm:text-base font-semibold text-white leading-tight">
+            <div className="text-xs xs:text-sm sm:text-base font-semibold text-white leading-tight">
               {hud.score} pts
             </div>
-            <div className="text-[11px] text-slate-400 leading-tight">
+            <div className="text-[10px] xs:text-[11px] text-slate-400 leading-tight">
               {formatTime(hud.elapsedSeconds)} · {diff.label}
               {hud.gameMode === 'echo'
                 ? ' · Écho'
@@ -203,7 +203,7 @@ export function GameHud({
               onClick={onOpenGuide}
               aria-label="Ouvrir le guide et les commandes"
               title="Guide et commandes"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-200 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+              className="hidden xs:inline-flex items-center justify-center w-8 h-8 xs:w-9 xs:h-9 rounded-lg text-slate-200 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
             >
               <HelpCircle className="w-4 h-4" />
             </button>
@@ -213,7 +213,7 @@ export function GameHud({
               aria-label={hud.minimapVisible ? 'Masquer la carte (M)' : 'Afficher la carte (M)'}
               aria-pressed={hud.minimapVisible}
               title={hud.minimapVisible ? 'Masquer la carte (M)' : 'Afficher la carte (M)'}
-              className={`inline-flex items-center justify-center w-9 h-9 rounded-lg transition-colors cursor-pointer ${
+              className={`inline-flex items-center justify-center w-8 h-8 xs:w-9 xs:h-9 rounded-lg transition-colors cursor-pointer ${
                 hud.minimapVisible
                   ? 'text-amber-300 hover:bg-slate-800/80'
                   : 'text-slate-500 hover:text-slate-200 hover:bg-slate-800/80'
@@ -225,7 +225,7 @@ export function GameHud({
               type="button"
               onClick={onToggleMute}
               aria-label={hud.muted ? 'Activer le son' : 'Couper le son'}
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center w-8 h-8 xs:w-9 xs:h-9 rounded-lg text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
             >
               {hud.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
             </button>
@@ -234,7 +234,7 @@ export function GameHud({
               onClick={onOpenSettings}
               aria-label="Paramètres"
               title="Paramètres"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-200 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center w-8 h-8 xs:w-9 xs:h-9 rounded-lg text-slate-200 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
             >
               <Settings className="w-4 h-4" />
             </button>
@@ -242,7 +242,7 @@ export function GameHud({
               type="button"
               onClick={onTogglePause}
               aria-label={hud.screen === 'PAUSED' ? 'Reprendre' : 'Pause'}
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center w-8 h-8 xs:w-9 xs:h-9 rounded-lg text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
             >
               {hud.screen === 'PAUSED' ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
             </button>

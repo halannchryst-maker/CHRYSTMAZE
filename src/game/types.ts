@@ -369,6 +369,8 @@ export interface HudSnapshot {
   abilityProgress: number;
   abilityRemaining: number;
   muted: boolean;
+  musicMuted: boolean;
+  sfxMuted: boolean;
   volume: number;
   musicVolume: number;
   sfxVolume: number;

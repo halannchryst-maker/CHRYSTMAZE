@@ -12,6 +12,8 @@ interface SettingsModalProps {
   onMusicVolume: (v: number) => void;
   onSfxVolume: (v: number) => void;
   onToggleMute: () => void;
+  onToggleMusicMute: () => void;
+  onToggleSfxMute: () => void;
   onGraphicsQuality: (q: GraphicsQuality) => void;
   onTouchConfigChange: (next: TouchControlsConfig) => void;
   onSaveImported: () => void;
@@ -34,6 +36,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onMusicVolume,
   onSfxVolume,
   onToggleMute,
+  onToggleMusicMute,
+  onToggleSfxMute,
   onGraphicsQuality,
   onTouchConfigChange,
   onSaveImported,
@@ -108,7 +112,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-5 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm"
+      style={{
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
+        paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
+      }}
       role="dialog"
       aria-modal="true"
       aria-label="Paramètres"
@@ -123,16 +133,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fermer les paramètres"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-200 transition hover:bg-white/15 active:scale-95"
+            className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-200 transition hover:bg-white/15 active:scale-95 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-5">
+        <div className="flex-1 space-y-5 overflow-y-auto slim-scroll px-4 py-4 sm:px-5">
           {/* Audio */}
           <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-semibold text-amber-200">
                 {hud.muted ? <VolumeX className="h-4 w-4 text-rose-400" /> : <Volume2 className="h-4 w-4" />}
                 <span>Audio</span>
@@ -140,47 +150,81 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <button
                 type="button"
                 onClick={onToggleMute}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                className={`min-h-[34px] rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer ${
                   hud.muted
                     ? 'border-rose-400/40 bg-rose-500/20 text-rose-200'
                     : 'border-emerald-400/30 bg-emerald-500/15 text-emerald-200'
                 }`}
               >
-                {hud.muted ? 'Coupé' : 'Actif'}
+                {hud.muted ? 'Tout coupé' : 'Son actif'}
               </button>
             </div>
 
-            <label className="block space-y-1">
-              <div className="flex justify-between text-xs text-slate-300">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
                 <span>Musique</span>
-                <span className="font-mono text-amber-200">{Math.round(hud.musicVolume * 100)}%</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-amber-200 tabular-nums">
+                    {hud.musicMuted ? 'Coupée' : `${Math.round(hud.musicVolume * 100)}%`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onToggleMusicMute}
+                    aria-pressed={hud.musicMuted}
+                    className={`min-h-[30px] rounded-md border px-2 text-[11px] font-semibold transition cursor-pointer ${
+                      hud.musicMuted
+                        ? 'border-rose-400/40 bg-rose-500/15 text-rose-200'
+                        : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
+                    }`}
+                  >
+                    {hud.musicMuted ? 'Activer' : 'Couper'}
+                  </button>
+                </div>
               </div>
               <input
                 type="range"
                 min={0}
                 max={1}
                 step={0.05}
-                value={hud.musicVolume}
+                value={hud.musicMuted ? 0 : hud.musicVolume}
+                aria-label="Volume de la musique"
                 onChange={(e) => onMusicVolume(Number.parseFloat(e.target.value))}
-                className="w-full accent-amber-400"
+                className="w-full min-h-[28px] accent-amber-400 cursor-pointer"
               />
-            </label>
+            </div>
 
-            <label className="block space-y-1">
-              <div className="flex justify-between text-xs text-slate-300">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs text-slate-300">
                 <span>Effets sonores</span>
-                <span className="font-mono text-amber-200">{Math.round(hud.sfxVolume * 100)}%</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-amber-200 tabular-nums">
+                    {hud.sfxMuted ? 'Coupés' : `${Math.round(hud.sfxVolume * 100)}%`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onToggleSfxMute}
+                    aria-pressed={hud.sfxMuted}
+                    className={`min-h-[30px] rounded-md border px-2 text-[11px] font-semibold transition cursor-pointer ${
+                      hud.sfxMuted
+                        ? 'border-rose-400/40 bg-rose-500/15 text-rose-200'
+                        : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
+                    }`}
+                  >
+                    {hud.sfxMuted ? 'Activer' : 'Couper'}
+                  </button>
+                </div>
               </div>
               <input
                 type="range"
                 min={0}
                 max={1}
                 step={0.05}
-                value={hud.sfxVolume}
+                value={hud.sfxMuted ? 0 : hud.sfxVolume}
+                aria-label="Volume des effets sonores"
                 onChange={(e) => onSfxVolume(Number.parseFloat(e.target.value))}
-                className="w-full accent-sky-400"
+                className="w-full min-h-[28px] accent-sky-400 cursor-pointer"
               />
-            </label>
+            </div>
           </section>
 
           {/* Qualité graphique */}

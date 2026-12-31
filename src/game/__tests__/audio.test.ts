@@ -90,4 +90,31 @@ describe('SoundManager lifecycle & volume controls', () => {
     audio.destroy();
     expect(clearedIntervals).toBeGreaterThan(beforeResume);
   });
+
+  it('supports independent music/SFX mute toggles and adaptive mood modes', () => {
+    const audio = new SoundManager();
+    expect(audio.isMusicMuted()).toBe(false);
+    expect(audio.isSfxMuted()).toBe(false);
+
+    expect(audio.toggleMusicMute()).toBe(true);
+    expect(audio.isMusicMuted()).toBe(true);
+    expect(audio.isSfxMuted()).toBe(false);
+
+    expect(audio.toggleSfxMute()).toBe(true);
+    expect(audio.isSfxMuted()).toBe(true);
+
+    audio.setMusicVolume(0.5);
+    expect(audio.isMusicMuted()).toBe(false);
+    expect(audio.isSfxMuted()).toBe(true);
+
+    audio.setMusicMode('suspense');
+    expect(audio.getMusicMode()).toBe('suspense');
+    audio.setMusicMode('danger');
+    expect(audio.getMusicMode()).toBe('danger');
+    audio.setMusicMode('victory');
+    expect(audio.getMusicMode()).toBe('victory');
+    audio.setMusicMode('defeat');
+    expect(audio.getMusicMode()).toBe('defeat');
+    audio.destroy();
+  });
 });

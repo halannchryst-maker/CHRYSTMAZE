@@ -95,13 +95,27 @@ export const MUSIC_TRACKS: MusicTrackDef[] = [
   },
 ];
 
+export type MusicMode =
+  | 'menu'
+  | 'play'
+  | 'calm'
+  | 'suspense'
+  | 'danger'
+  | 'boss'
+  | 'victory'
+  | 'defeat'
+  | 'stopped';
+
 const MAX_ACTIVE_CLONES = 8;
 
 export class SoundManager {
   private muted = false;
+  private musicMuted = false;
+  private sfxMuted = false;
   private musicVolume = 0.65;
   private sfxVolume = 0.85;
   private trackIndex = 0;
+  private lastAutoTrackIndex = -1;
   private playlistAuto = true;
   private sounds = new Map<string, HTMLAudioElement>();
   private lastPlayedAt = new Map<string, number>();
@@ -111,13 +125,15 @@ export class SoundManager {
   private musicTimer: number | null = null;
   private autoAdvanceTimer: number | null = null;
   private pendingSfxTimers = new Set<number>();
-  private musicMode: 'menu' | 'play' | 'boss' | 'stopped' = 'stopped';
+  private musicMode: MusicMode = 'stopped';
   private chordStep = 0;
   private suspended = false;
 
   constructor() {
     const save = loadSave();
     this.muted = save.preferences.muted;
+    this.musicMuted = Boolean(save.preferences.musicMuted);
+    this.sfxMuted = Boolean(save.preferences.sfxMuted);
     this.musicVolume = save.preferences.musicVolume;
     this.sfxVolume = save.preferences.sfxVolume;
     this.trackIndex = Math.max(0, Math.min(MUSIC_TRACKS.length - 1, save.preferences.trackIndex));
@@ -141,6 +157,18 @@ export class SoundManager {
 
   public isMuted(): boolean {
     return this.muted;
+  }
+
+  public isMusicMuted(): boolean {
+    return this.muted || this.musicMuted;
+  }
+
+  public isSfxMuted(): boolean {
+    return this.muted || this.sfxMuted;
+  }
+
+  public getMusicMode(): MusicMode {
+    return this.musicMode;
   }
 
   /** Legacy combined getter representing the higher active volume. */
@@ -206,9 +234,11 @@ export class SoundManager {
   public setMusicVolume(next: number) {
     this.musicVolume = Math.max(0, Math.min(1, next));
     if (this.musicVolume > 0 && this.muted) this.muted = false;
+    if (this.musicVolume > 0 && this.musicMuted) this.musicMuted = false;
     updateSave((s) => {
       s.preferences.musicVolume = this.musicVolume;
       s.preferences.muted = this.muted;
+      s.preferences.musicMuted = this.musicMuted;
     });
     this.updateMusicGain();
   }
@@ -216,9 +246,11 @@ export class SoundManager {
   public setSfxVolume(next: number) {
     this.sfxVolume = Math.max(0, Math.min(1, next));
     if (this.sfxVolume > 0 && this.muted) this.muted = false;
+    if (this.sfxVolume > 0 && this.sfxMuted) this.sfxMuted = false;
     updateSave((s) => {
       s.preferences.sfxVolume = this.sfxVolume;
       s.preferences.muted = this.muted;
+      s.preferences.sfxMuted = this.sfxMuted;
     });
   }
 
@@ -229,6 +261,23 @@ export class SoundManager {
     });
     this.updateMusicGain();
     return this.muted;
+  }
+
+  public toggleMusicMute(): boolean {
+    this.musicMuted = !this.musicMuted;
+    updateSave((s) => {
+      s.preferences.musicMuted = this.musicMuted;
+    });
+    this.updateMusicGain();
+    return this.musicMuted;
+  }
+
+  public toggleSfxMute(): boolean {
+    this.sfxMuted = !this.sfxMuted;
+    updateSave((s) => {
+      s.preferences.sfxMuted = this.sfxMuted;
+    });
+    return this.sfxMuted;
   }
 
   public unlock() {
@@ -297,19 +346,58 @@ export class SoundManager {
     this.pendingSfxTimers.add(id);
   }
 
-  public setMusicMode(mode: 'menu' | 'play' | 'boss' | 'stopped') {
+  public setMusicMode(mode: MusicMode) {
     if (this.musicMode === mode) return;
     this.musicMode = mode;
 
     if (mode === 'stopped') {
+      this.updateMusicGain(0.18);
       this.clearMusicTimers();
-      this.updateMusicGain();
       return;
     }
 
-    this.updateMusicGain();
+    this.updateMusicGain(0.35);
     if (!this.suspended) {
       this.restartMusicLoop();
+    }
+  }
+
+  private getModeTempoMult(): number {
+    switch (this.musicMode) {
+      case 'boss':
+        return 0.78;
+      case 'danger':
+        return 0.85;
+      case 'suspense':
+        return 0.94;
+      case 'calm':
+      case 'victory':
+        return 1.22;
+      case 'defeat':
+        return 1.3;
+      case 'menu':
+        return 1.12;
+      default:
+        return 1;
+    }
+  }
+
+  private getModeGainMult(): number {
+    switch (this.musicMode) {
+      case 'boss':
+        return 0.23;
+      case 'danger':
+        return 0.21;
+      case 'suspense':
+        return 0.195;
+      case 'calm':
+      case 'victory':
+      case 'defeat':
+        return 0.13;
+      case 'menu':
+        return 0.14;
+      default:
+        return 0.19;
     }
   }
 
@@ -317,7 +405,7 @@ export class SoundManager {
     this.clearMusicTimers();
     if (this.musicMode === 'stopped' || this.suspended) return;
     const track = MUSIC_TRACKS[this.trackIndex];
-    const tempoMult = this.musicMode === 'boss' ? 0.8 : this.musicMode === 'menu' ? 1.12 : 1;
+    const tempoMult = this.getModeTempoMult();
     this.scheduleStep();
     this.musicTimer = window.setInterval(
       () => this.scheduleStep(),
@@ -338,7 +426,10 @@ export class SoundManager {
       if (Ctx) {
         this.audioCtx = new Ctx();
         this.musicGain = this.audioCtx.createGain();
-        this.musicGain.gain.value = this.muted ? 0 : this.musicVolume * 0.19;
+        this.musicGain.gain.value =
+          this.isMusicMuted() || this.musicMode === 'stopped'
+            ? 0
+            : this.musicVolume * this.getModeGainMult();
         this.musicGain.connect(this.audioCtx.destination);
       }
     }
@@ -348,32 +439,41 @@ export class SoundManager {
     return this.audioCtx;
   }
 
-  private updateMusicGain() {
+  private updateMusicGain(fadeSec = 0.28) {
     if (!this.musicGain || !this.audioCtx) return;
     const target =
-      this.muted || this.musicMode === 'stopped'
+      this.isMusicMuted() || this.musicMode === 'stopped'
         ? 0
-        : this.musicVolume *
-          (this.musicMode === 'menu' ? 0.14 : this.musicMode === 'boss' ? 0.23 : 0.19);
-    this.musicGain.gain.setTargetAtTime(target, this.audioCtx.currentTime, 0.2);
+        : this.musicVolume * this.getModeGainMult();
+    this.musicGain.gain.setTargetAtTime(target, this.audioCtx.currentTime, fadeSec);
   }
 
-  /** Royalty-free dark tension procedural soundtrack playlist synthesized via Web Audio API. */
+  private pickNextTrackIndex(): number {
+    if (MUSIC_TRACKS.length <= 1) return 0;
+    let next = (this.trackIndex + 1) % MUSIC_TRACKS.length;
+    if (next === this.lastAutoTrackIndex) {
+      next = (next + 1) % MUSIC_TRACKS.length;
+    }
+    this.lastAutoTrackIndex = this.trackIndex;
+    return next;
+  }
+
+  /** Dark ambient soundtrack playlist synthesized via Web Audio API. */
   private scheduleStep() {
-    if (this.muted || this.musicVolume <= 0 || this.musicMode === 'stopped' || this.suspended) return;
+    if (this.isMusicMuted() || this.musicVolume <= 0 || this.musicMode === 'stopped' || this.suspended) return;
     const ctx = this.audioCtx;
     if (!ctx || ctx.state !== 'running' || !this.musicGain) return;
 
     const track = MUSIC_TRACKS[this.trackIndex];
     const now = ctx.currentTime;
     const chord = track.chords[this.chordStep % track.chords.length];
-    const stepSec = (track.stepMs * (this.musicMode === 'boss' ? 0.8 : 1)) / 1000;
+    const stepSec = (track.stepMs * this.getModeTempoMult()) / 1000;
     this.chordStep += 1;
 
-    // Auto-advance seamlessly with tracked timer so stopping/backgrounding cancels it cleanly
+    // Auto-advance seamlessly without repeating the same track back-to-back
     if (this.playlistAuto && this.chordStep >= track.stepsPerCycle) {
       this.chordStep = 0;
-      this.trackIndex = (this.trackIndex + 1) % MUSIC_TRACKS.length;
+      this.trackIndex = this.pickNextTrackIndex();
       if (this.autoAdvanceTimer !== null) {
         window.clearTimeout(this.autoAdvanceTimer);
       }
@@ -462,7 +562,7 @@ export class SoundManager {
     type: OscillatorType = 'sine',
     gainLevel = 0.08,
   ) {
-    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
     const ctx = this.ensureCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -493,7 +593,7 @@ export class SoundManager {
       | 'shield'
       | 'trap',
   ) {
-    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
 
     // Throttle very rapid identical sounds to avoid audio distortion/leaks
     const now = performance.now();
@@ -556,7 +656,7 @@ export class SoundManager {
   }
 
   public playKeyFragment(collected: number, total: number) {
-    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
     const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
     const ratio = total > 1 ? (collected - 1) / (total - 1) : 0;
     const idx = Math.min(pentatonic.length - 1, Math.round(ratio * (pentatonic.length - 1)));
@@ -566,7 +666,7 @@ export class SoundManager {
   }
 
   public playKeyComplete() {
-    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
       this.scheduleSfxTimeout(() => {
@@ -576,7 +676,7 @@ export class SoundManager {
   }
 
   public playSonar() {
-    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
     this.playTone(880, 520, 0.52, 'sine', 0.095);
     this.scheduleSfxTimeout(() => {
       this.playTone(1320, 780, 0.36, 'sine', 0.045);
@@ -584,25 +684,25 @@ export class SoundManager {
   }
 
   public playCompanionShot() {
-    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
     this.playTone(760, 1180, 0.08, 'sine', 0.042);
   }
 
   public playCompanionBorn() {
-    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
     [392, 523.25, 659.25, 1046.5].forEach((f, i) => {
       this.scheduleSfxTimeout(() => this.playTone(f, f * 1.04, 0.26, 'sine', 0.1), i * 75);
     });
   }
 
   public playCompanionSave() {
-    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
     this.playTone(980, 320, 0.38, 'triangle', 0.13);
     this.scheduleSfxTimeout(() => this.playTone(660, 990, 0.26, 'sine', 0.09), 90);
   }
 
   public playWaveStart() {
-    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
     const notes = [293.66, 369.99, 440.0, 587.33];
     notes.forEach((n, idx) => {
       this.scheduleSfxTimeout(() => {
@@ -612,14 +712,14 @@ export class SoundManager {
   }
 
   public playAchievement() {
-    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
     [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
       this.scheduleSfxTimeout(() => this.playTone(f, f * 1.02, 0.22, 'triangle', 0.1), i * 70);
     });
   }
 
   public playEvent(kind: 'golden_rain' | 'torch_dim' | 'guardian_frenzy') {
-    if (this.muted || this.sfxVolume <= 0 || this.suspended) return;
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
     if (kind === 'golden_rain') {
       [659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
         this.scheduleSfxTimeout(() => this.playTone(f, f * 1.08, 0.2, 'sine', 0.08), i * 65);

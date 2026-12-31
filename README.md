@@ -38,8 +38,8 @@ src/
     ├── engine.ts                 # Moteur Canvas 2D, boucle rAF, physique, caméra, rendu, overlays debug
     ├── maze.ts                   # Génération DFS reproductible par seed, validation BFS, buildMazeFromGrid
     ├── pathfinding.ts            # A* optimisé par tas binaire (Min-Heap) + ligne de vue
-    ├── audio.ts                  # Web Audio API, volumes séparés, playlist, suspend/resume/destroy
-    ├── storage.ts                # Sauvegarde versionnée v2, migration v1 sans perte, export/import JSON
+    ├── audio.ts                  # Web Audio API, volumes/coupure séparés, playlist, transitions, suspend/resume
+    ├── storage.ts                # Sauvegarde versionnée v3 multi-slots, migration v2/v1 sans perte, export/import JSON
     ├── achievements.ts           # Catalogue & évaluateur des 10 succès
     ├── customLevel.ts            # Schéma, validation partagée & import/export de niveaux personnalisés
     ├── config.ts                 # Héros, difficultés, thèmes, bulles
