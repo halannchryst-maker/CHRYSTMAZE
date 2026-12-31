@@ -1140,9 +1140,8 @@ export function MenuOverlay({
               <button
                 type="button"
                 onClick={() => setShowQuitConfirm(true)}
-                className="w-full min-h-[40px] px-3 rounded-xl border border-rose-400/25 bg-rose-500/[0.06] hover:bg-rose-500/[0.14] hover:border-rose-400/50 text-rose-200/90 text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className="w-full min-h-[40px] px-3 rounded-xl border border-rose-400/25 bg-rose-500/[0.06] hover:bg-rose-500/[0.14] hover:border-rose-400/50 text-rose-200/90 text-xs font-semibold inline-flex items-center justify-center transition-colors cursor-pointer"
               >
-                <LogOut className="w-3.5 h-3.5 shrink-0" />
                 <span>Quitter le jeu</span>
               </button>
             </div>
