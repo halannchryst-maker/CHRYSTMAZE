@@ -172,7 +172,10 @@ export function GameHud({
                   src={getStageImage(hud.character, hud.evolutionStage ?? 1)}
                   alt={profile.label}
                   referrerPolicy="no-referrer"
-                  className="w-9 h-9 xs:w-10 xs:h-10 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
+                  className="w-9 h-9 xs:w-10 xs:h-10 object-contain"
+                  style={{
+                    filter: 'brightness(1.24) contrast(1.06) saturate(1.1) drop-shadow(0 2px 4px rgba(0,0,0,0.75))',
+                  }}
                 />
               </div>
               {(hud.evolutionStage ?? 1) > 1 && (

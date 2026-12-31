@@ -298,7 +298,7 @@ export function MenuOverlay({
           <div className="w-full max-w-5xl my-auto flex flex-col items-center gap-5 sm:gap-7 shrink-0 animate-stage-enter">
             {/* Hero Roster Grid */}
             <div className="w-full grid grid-cols-2 xs:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3">
-              {CHARACTERS.map((hero) => {
+              {CHARACTERS.map((hero, idx) => {
                 const isSelected = hero.id === character;
                 const heroEvo = getCharacterEvolutionState(activeSaveSlot?.evolution, hero.id);
                 const heroReady = checkEvolutionEligibility(activeSaveSlot?.evolution, hero.id).canEvolve;
@@ -310,8 +310,8 @@ export function MenuOverlay({
                     onClick={() => onSelectCharacter(hero.id)}
                     className={`relative group flex flex-col items-center gap-2 p-3 rounded-xl border transition-[background-color,border-color,transform] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                       isSelected
-                        ? 'bg-white/[0.08] border-amber-300/75 -translate-y-0.5'
-                        : 'bg-white/[0.02] hover:bg-white/[0.055] border-white/[0.07] hover:border-white/20'
+                        ? 'bg-white/[0.11] border-amber-300/85 -translate-y-0.5 shadow-[0_0_24px_rgba(251,191,36,0.22)]'
+                        : 'bg-white/[0.035] hover:bg-white/[0.075] border-white/[0.1] hover:border-white/25'
                     }`}
                   >
                     {heroReady && (
@@ -321,23 +321,45 @@ export function MenuOverlay({
                       />
                     )}
                     <div className="relative w-16 h-16 sm:w-20 sm:h-20 flex items-end justify-center shrink-0">
+                      <div
+                        className={`absolute inset-1 rounded-full blur-xl pointer-events-none transition-opacity duration-300 ${
+                          isSelected ? 'opacity-80 animate-hero-halo' : 'opacity-25 group-hover:opacity-50'
+                        }`}
+                        style={{ backgroundColor: hero.accent }}
+                      />
                       <img
                         src={getStageImage(hero.id, heroEvo.stage)}
                         alt={hero.label}
                         referrerPolicy="no-referrer"
-                        className="relative z-10 w-16 h-16 sm:w-20 sm:h-20 object-contain object-bottom drop-shadow-[0_6px_12px_rgba(0,0,0,0.8)] transition-transform duration-200 group-hover:scale-105"
+                        className={`relative z-10 w-16 h-16 sm:w-20 sm:h-20 object-contain object-bottom transition-transform duration-200 ${
+                          isSelected
+                            ? 'animate-hero-selected-mini'
+                            : 'animate-hero-idle group-hover:scale-105'
+                        }`}
+                        style={{
+                          animationDelay: isSelected ? '0s' : `${(idx * 0.28).toFixed(2)}s`,
+                          filter: isSelected
+                            ? `brightness(1.34) contrast(1.08) saturate(1.14) drop-shadow(0 0 12px ${hero.accent}bb) drop-shadow(0 6px 12px rgba(0,0,0,0.75))`
+                            : 'brightness(1.22) contrast(1.06) saturate(1.08) drop-shadow(0 6px 12px rgba(0,0,0,0.75))',
+                        }}
                       />
                     </div>
                     <div className="text-center min-w-0 max-w-full space-y-0.5">
-                      <div className="text-xs sm:text-sm font-semibold text-white truncate">
+                      <div className={`text-xs sm:text-sm font-semibold truncate ${isSelected ? 'text-amber-100' : 'text-white'}`}>
                         {hero.label}
                       </div>
-                      <div className="text-[10px] font-medium tracking-wide text-slate-400 truncate">
+                      <div className="text-[10px] font-medium tracking-wide text-slate-300/85 truncate">
                         {hero.role} · {roman}
                       </div>
                     </div>
                     {isSelected && (
-                      <span className="absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-amber-300" />
+                      <span
+                        className="absolute inset-x-3 bottom-0 h-[2.5px] rounded-full"
+                        style={{
+                          backgroundColor: '#fcd34d',
+                          boxShadow: `0 0 10px ${hero.accent}`,
+                        }}
+                      />
                     )}
                   </button>
                 );
@@ -351,31 +373,58 @@ export function MenuOverlay({
                 style={{ backgroundColor: activeProfile.accent }}
               />
               <div
+                key={activeProfile.id}
                 className={`relative w-36 h-40 sm:w-44 sm:h-48 flex items-end justify-center shrink-0 ${
-                  confirming === activeProfile.id ? 'animate-confirm-pop' : ''
+                  confirming === activeProfile.id ? 'animate-confirm-pop' : 'animate-hero-switch'
                 }`}
               >
                 <div
-                  className="absolute inset-3 rounded-full blur-2xl opacity-55 pointer-events-none"
+                  className="absolute inset-1 rounded-full blur-2xl pointer-events-none animate-hero-halo"
                   style={{
-                    background: activeEvoStage === 3 ? 'rgba(253,224,71,0.45)' : activeProfile.auraColor,
+                    background:
+                      activeEvoStage === 3
+                        ? `radial-gradient(circle, rgba(253,224,71,0.62), ${activeProfile.auraColor}, transparent 72%)`
+                        : `radial-gradient(circle, ${activeProfile.accent}78, ${activeProfile.auraColor}, transparent 74%)`,
                   }}
+                />
+                {/* Orbital pedestal ring */}
+                <div
+                  className="absolute bottom-0 left-1/2 -translate-x-1/2 w-36 h-36 sm:w-40 sm:h-40 rounded-full border-2 border-dashed pointer-events-none animate-hero-orbit"
+                  style={{ borderColor: `${activeProfile.accent}aa` }}
                 />
                 <div
-                  className="absolute bottom-1 left-1/2 -translate-x-1/2 w-4/5 h-3 rounded-full pointer-events-none"
+                  className="absolute bottom-1 left-1/2 -translate-x-1/2 w-4/5 h-3.5 rounded-full pointer-events-none"
                   style={{
-                    background: `radial-gradient(ellipse, ${activeProfile.accent}66, transparent 78%)`,
+                    background: `radial-gradient(ellipse, ${activeProfile.accent}99, transparent 78%)`,
                   }}
                 />
+                {[0, 1, 2, 3, 4, 5].map((sp) => (
+                  <span
+                    key={sp}
+                    aria-hidden="true"
+                    className="absolute rounded-full pointer-events-none animate-hero-sparkle"
+                    style={{
+                      left: `${18 + sp * 13}%`,
+                      bottom: `${10 + (sp % 3) * 14}%`,
+                      width: `${3 + (sp % 2) * 1.5}px`,
+                      height: `${3 + (sp % 2) * 1.5}px`,
+                      backgroundColor: sp % 2 === 0 ? '#fef08a' : activeProfile.accent,
+                      boxShadow: `0 0 8px ${activeProfile.accent}`,
+                      animationDelay: `${(sp * 0.38).toFixed(2)}s`,
+                      ['--spark-dx' as string]: `${sp % 2 === 0 ? 10 : -10}px`,
+                    }}
+                  />
+                ))}
                 <img
                   src={getStageImage(activeProfile.id, activeEvoStage)}
                   alt={activeProfile.label}
                   referrerPolicy="no-referrer"
-                  className={`relative z-10 w-full h-full object-contain object-bottom mb-1.5 ${
-                    activeEvoStage === 3 ? 'animate-evo-float' : ''
-                  }`}
+                  className="relative z-10 w-full h-full object-contain object-bottom mb-2 animate-hero-selected"
                   style={{
-                    filter: `drop-shadow(0 12px 20px rgba(0,0,0,0.85))`,
+                    filter:
+                      activeEvoStage === 3
+                        ? `brightness(1.32) contrast(1.08) saturate(1.14) drop-shadow(0 12px 22px rgba(0,0,0,0.82)) drop-shadow(0 0 22px rgba(253,224,71,0.58))`
+                        : `brightness(1.3) contrast(1.07) saturate(1.12) drop-shadow(0 12px 22px rgba(0,0,0,0.8)) drop-shadow(0 0 18px ${activeProfile.accent}88)`,
                   }}
                 />
               </div>
@@ -577,40 +626,65 @@ export function MenuOverlay({
                   <ChevronLeft className="w-4 h-4" />
                 </button>
                 <button
+                  key={activeProfile.id}
                   type="button"
                   onClick={onOpenCharacters}
                   aria-label={`Ouvrir la sélection des héros (${activeProfile.label})`}
-                  className="group relative w-36 h-40 sm:w-48 sm:h-56 flex items-end justify-center cursor-pointer transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded-2xl"
+                  className="group relative w-36 h-40 sm:w-48 sm:h-56 flex items-end justify-center cursor-pointer transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded-2xl animate-hero-switch"
                 >
+                  {/* Pulsing spotlight halo behind selected hero */}
                   <div
-                    className="absolute inset-2 rounded-full blur-3xl pointer-events-none transition-all duration-500"
+                    className="absolute inset-0 rounded-full blur-3xl pointer-events-none animate-hero-halo"
                     style={{
                       background:
                         activeEvoStage === 3
-                          ? `radial-gradient(circle, rgba(253,224,71,0.48), ${activeProfile.auraColor}, transparent 72%)`
-                          : activeEvoStage === 2
-                            ? `radial-gradient(circle, ${activeProfile.auraColor}, transparent 72%)`
-                            : `radial-gradient(circle, ${activeProfile.accent}2c, transparent 70%)`,
+                          ? `radial-gradient(circle, rgba(253,224,71,0.68), ${activeProfile.auraColor}, transparent 72%)`
+                          : `radial-gradient(circle, ${activeProfile.accent}7a, ${activeProfile.auraColor}, transparent 72%)`,
                     }}
                   />
+                  {/* Subtle rotating pedestal arcane ring */}
                   <div
-                    className="absolute bottom-2 left-1/2 -translate-x-1/2 w-4/5 h-3.5 rounded-full pointer-events-none"
+                    className="absolute bottom-0 left-1/2 -translate-x-1/2 w-36 h-36 sm:w-44 sm:h-44 rounded-full border-2 border-dashed pointer-events-none animate-hero-orbit"
                     style={{
-                      background: `radial-gradient(ellipse, ${activeProfile.accent}5c, transparent 78%)`,
+                      borderColor: `${activeProfile.accent}aa`,
+                      boxShadow: `0 0 18px ${activeProfile.accent}44`,
                     }}
                   />
+                  {/* Bright ground reflection pool */}
+                  <div
+                    className="absolute bottom-2 left-1/2 -translate-x-1/2 w-4/5 h-4 rounded-full pointer-events-none"
+                    style={{
+                      background: `radial-gradient(ellipse, ${activeProfile.accent}a6, transparent 78%)`,
+                    }}
+                  />
+                  {/* Rising sparkles unique to the selected hero */}
+                  {[0, 1, 2, 3, 4, 5, 6].map((sp) => (
+                    <span
+                      key={sp}
+                      aria-hidden="true"
+                      className="absolute rounded-full pointer-events-none animate-hero-sparkle"
+                      style={{
+                        left: `${14 + sp * 11.5}%`,
+                        bottom: `${10 + (sp % 3) * 14}%`,
+                        width: `${3 + (sp % 2) * 1.5}px`,
+                        height: `${3 + (sp % 2) * 1.5}px`,
+                        backgroundColor: sp % 2 === 0 ? '#fef08a' : activeProfile.accent,
+                        boxShadow: `0 0 9px ${activeProfile.accent}`,
+                        animationDelay: `${(sp * 0.34).toFixed(2)}s`,
+                        ['--spark-dx' as string]: `${sp % 2 === 0 ? 12 : -12}px`,
+                      }}
+                    />
+                  ))}
                   <img
                     src={getStageImage(activeProfile.id, activeEvoStage)}
                     alt={activeProfile.label}
                     referrerPolicy="no-referrer"
-                    className={`relative z-10 max-h-full max-w-full object-contain object-bottom mb-2 block ${
-                      activeEvoStage === 3 ? 'animate-evo-float' : ''
-                    }`}
+                    className="relative z-10 max-h-full max-w-full object-contain object-bottom mb-2.5 block animate-hero-selected"
                     style={{
                       filter:
                         activeEvoStage === 3
-                          ? 'drop-shadow(0 14px 24px rgba(0,0,0,0.88)) drop-shadow(0 0 18px rgba(253,224,71,0.42))'
-                          : 'drop-shadow(0 12px 20px rgba(0,0,0,0.85))',
+                          ? 'brightness(1.32) contrast(1.08) saturate(1.14) drop-shadow(0 14px 24px rgba(0,0,0,0.8)) drop-shadow(0 0 24px rgba(253,224,71,0.62))'
+                          : `brightness(1.3) contrast(1.07) saturate(1.12) drop-shadow(0 14px 22px rgba(0,0,0,0.78)) drop-shadow(0 0 20px ${activeProfile.accent}8c)`,
                     }}
                   />
                 </button>
@@ -686,7 +760,7 @@ export function MenuOverlay({
             {/* Minimal Bottom Hero Roster Strip */}
             <div className="pt-3 border-t border-white/[0.08]">
               <div className="flex items-center justify-between gap-1 sm:gap-2 overflow-x-auto pb-1 slim-scroll">
-                {CHARACTERS.map((hero) => {
+                {CHARACTERS.map((hero, idx) => {
                   const active = hero.id === character;
                   const heroEvo = getCharacterEvolutionState(activeSaveSlot?.evolution, hero.id);
                   const heroReady = checkEvolutionEligibility(activeSaveSlot?.evolution, hero.id).canEvolve;
@@ -695,10 +769,10 @@ export function MenuOverlay({
                       key={hero.id}
                       type="button"
                       onClick={() => onSelectCharacter(hero.id)}
-                      className={`relative flex flex-col items-center gap-1.5 px-2 pt-1.5 pb-2 rounded-lg shrink-0 transition-[background-color,opacity] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                      className={`group relative flex flex-col items-center gap-1.5 px-2 pt-2 pb-2 rounded-lg shrink-0 transition-[background-color,opacity,transform] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                         active
-                          ? 'bg-white/[0.07] opacity-100'
-                          : 'opacity-60 hover:opacity-95 hover:bg-white/[0.03]'
+                          ? 'bg-white/[0.11] opacity-100 shadow-[0_0_18px_rgba(251,191,36,0.18)]'
+                          : 'opacity-90 hover:opacity-100 hover:bg-white/[0.06]'
                       }`}
                     >
                       {heroReady && (
@@ -708,22 +782,42 @@ export function MenuOverlay({
                         />
                       )}
                       <div className="relative w-11 h-11 sm:w-12 sm:h-12 flex items-end justify-center">
+                        <div
+                          className={`absolute inset-0.5 rounded-full blur-lg pointer-events-none transition-opacity duration-300 ${
+                            active ? 'opacity-85 animate-hero-halo' : 'opacity-25 group-hover:opacity-55'
+                          }`}
+                          style={{ backgroundColor: hero.accent }}
+                        />
                         <img
                           src={getStageImage(hero.id, heroEvo.stage)}
                           alt={hero.label}
                           referrerPolicy="no-referrer"
-                          className="w-11 h-11 sm:w-12 sm:h-12 object-contain object-bottom drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)]"
+                          className={`relative z-10 w-11 h-11 sm:w-12 sm:h-12 object-contain object-bottom ${
+                            active ? 'animate-hero-selected-mini' : 'animate-hero-idle'
+                          }`}
+                          style={{
+                            animationDelay: active ? '0s' : `${(idx * 0.31).toFixed(2)}s`,
+                            filter: active
+                              ? `brightness(1.34) contrast(1.08) saturate(1.14) drop-shadow(0 0 10px ${hero.accent}c4) drop-shadow(0 4px 8px rgba(0,0,0,0.72))`
+                              : 'brightness(1.22) contrast(1.06) saturate(1.08) drop-shadow(0 4px 8px rgba(0,0,0,0.72))',
+                          }}
                         />
                       </div>
                       <span
                         className={`text-[10px] font-medium leading-none ${
-                          active ? 'text-amber-100' : 'text-slate-300'
+                          active ? 'text-amber-100 font-semibold' : 'text-slate-200'
                         }`}
                       >
                         {hero.label}
                       </span>
                       {active && (
-                        <span className="absolute inset-x-2.5 bottom-0 h-[2px] rounded-full bg-amber-300" />
+                        <span
+                          className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-full"
+                          style={{
+                            backgroundColor: '#fcd34d',
+                            boxShadow: `0 0 8px ${hero.accent}`,
+                          }}
+                        />
                       )}
                     </button>
                   );
