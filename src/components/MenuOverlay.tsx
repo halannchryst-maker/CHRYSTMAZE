@@ -951,42 +951,6 @@ export function MenuOverlay({
                 </>
               )}
 
-              {/* Quick Access Row: Guide, Tutoriel, Progression, Paramètres */}
-              <div className="grid grid-cols-2 xs:grid-cols-4 gap-2">
-                <button
-                  type="button"
-                  onClick={onOpenGuide}
-                  className={`${GHOST_BTN_CLASS} min-h-[40px] px-2 gap-1.5 text-[11px] whitespace-nowrap`}
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-amber-200/90 shrink-0" />
-                  <span className="truncate">Guide</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onStartTutorial}
-                  className={`${GHOST_BTN_CLASS} min-h-[40px] px-2 gap-1.5 text-[11px] whitespace-nowrap`}
-                >
-                  <GraduationCap className="w-3.5 h-3.5 text-amber-200/90 shrink-0" />
-                  <span className="truncate">Tutoriel</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenProgress}
-                  className={`${GHOST_BTN_CLASS} min-h-[40px] px-2 gap-1.5 text-[11px] whitespace-nowrap`}
-                >
-                  <Trophy className="w-3.5 h-3.5 text-amber-200/90 shrink-0" />
-                  <span className="truncate">Progression</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  className={`${GHOST_BTN_CLASS} min-h-[40px] px-2 gap-1.5 text-[11px] whitespace-nowrap`}
-                >
-                  <Settings className="w-3.5 h-3.5 text-amber-200/90 shrink-0" />
-                  <span className="truncate">Paramètres</span>
-                </button>
-              </div>
-
               {/* Daily Challenge */}
               {onStartDailyChallenge && (
                 <button
