@@ -3,6 +3,7 @@ package com.chryst.maze;
 import android.content.pm.ActivityInfo;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Process;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
@@ -10,6 +11,38 @@ import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+
+    private boolean nativeBridgeAttached = false;
+
+    public static final class NativeBridge {
+        private final MainActivity activity;
+
+        NativeBridge(MainActivity activity) {
+            this.activity = activity;
+        }
+
+        @JavascriptInterface
+        public void exitApp() {
+            activity.runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    activity.finishAndRemoveTask();
+                } else {
+                    activity.finishAffinity();
+                }
+                Process.killProcess(Process.myPid());
+                System.exit(0);
+            });
+        }
+    }
+
+    private void attachNativeBridge() {
+        if (nativeBridgeAttached) return;
+        WebView bridgeWebView = getBridge() != null ? getBridge().getWebView() : null;
+        if (bridgeWebView != null) {
+            bridgeWebView.addJavascriptInterface(new NativeBridge(this), "ChrystMazeNative");
+            nativeBridgeAttached = true;
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -39,21 +72,12 @@ public class MainActivity extends BridgeActivity {
                 );
             }
         });
-        WebView bridgeWebView = getBridge() != null ? getBridge().getWebView() : null;
-        if (bridgeWebView != null) {
-            bridgeWebView.addJavascriptInterface(new Object() {
-                @JavascriptInterface
-                public void exitApp() {
-                    runOnUiThread(() -> {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                            finishAndRemoveTask();
-                        } else {
-                            finishAffinity();
-                        }
-                        System.exit(0);
-                    });
-                }
-            }, "ChrystMazeNative");
-        }
+        attachNativeBridge();
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        attachNativeBridge();
     }
 }

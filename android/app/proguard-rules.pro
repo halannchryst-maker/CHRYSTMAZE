@@ -15,6 +15,7 @@
 -keep class * extends com.getcapacitor.Plugin { *; }
 -keep class * extends com.getcapacitor.BridgeActivity { *; }
 -keep class com.chryst.maze.MainActivity { *; }
+-keep class com.chryst.maze.MainActivity$NativeBridge { *; }
 
 # Conserver AndroidX SplashScreen
 -keep class androidx.core.splashscreen.** { *; }
