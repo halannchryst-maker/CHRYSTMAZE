@@ -26,6 +26,7 @@ import {
   KeyRound,
   Shield,
   DoorOpen,
+  LogOut,
 } from 'lucide-react';
 import { CHARACTER_BY_ID, CHARACTERS, DIFFICULTIES, DIFFICULTY_BY_ID } from '../game/config';
 import {
@@ -174,6 +175,30 @@ export function MenuOverlay({
   const [draftGameMode, setDraftGameMode] = useState<GameModeId>(gameMode === 'arena' ? 'classic' : gameMode);
   const [newGameName, setNewGameName] = useState<string>(() => generateUniqueSaveName(character));
   const [newGameError, setNewGameError] = useState<string | null>(null);
+  const [showQuitConfirm, setShowQuitConfirm] = useState(false);
+  const [exitedOnWeb, setExitedOnWeb] = useState(false);
+
+  const handleConfirmExit = () => {
+    setShowQuitConfirm(false);
+    const win = window as Window & {
+      ChrystMazeNative?: { exitApp?: () => void };
+      Capacitor?: { Plugins?: { App?: { exitApp?: () => void } } };
+    };
+    if (win.ChrystMazeNative?.exitApp) {
+      win.ChrystMazeNative.exitApp();
+      return;
+    }
+    if (win.Capacitor?.Plugins?.App?.exitApp) {
+      win.Capacitor.Plugins.App.exitApp();
+      return;
+    }
+    try {
+      window.close();
+    } catch {
+      // Browser security may prevent closing tabs not opened via script
+    }
+    setExitedOnWeb(true);
+  };
 
   // Reset draft cleanly whenever entering the New Game page
   useEffect(() => {
@@ -1110,6 +1135,16 @@ export function MenuOverlay({
                   <Repeat className="w-3.5 h-3.5" />
                 </button>
               </div>
+
+              {/* Quit App Button */}
+              <button
+                type="button"
+                onClick={() => setShowQuitConfirm(true)}
+                className="w-full min-h-[40px] px-3 rounded-xl border border-rose-400/25 bg-rose-500/[0.06] hover:bg-rose-500/[0.14] hover:border-rose-400/50 text-rose-200/90 text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
+                <span>Quitter le jeu</span>
+              </button>
             </div>
           </section>
         </div>
@@ -1188,6 +1223,72 @@ export function MenuOverlay({
               className={`w-full min-h-[44px] rounded-xl text-sm font-bold ${GOLD_BTN_CLASS}`}
             >
               Continuer
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Quit Confirmation Modal */}
+      {showQuitConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm animate-screen-fade p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quitter le jeu"
+          onClick={() => setShowQuitConfirm(false)}
+        >
+          <div
+            className={`relative w-full max-w-sm rounded-2xl p-6 space-y-4 text-center animate-modal-in ${PANEL_CLASS}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-12 mx-auto rounded-2xl border border-rose-400/35 bg-rose-500/10 flex items-center justify-center text-rose-300">
+              <LogOut className="w-6 h-6" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="font-display text-xl font-bold text-white">Quitter ChrystMaze ?</h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Ta progression et tes sauvegardes sont déjà enregistrées automatiquement.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowQuitConfirm(false)}
+                className={`${GHOST_BTN_CLASS} min-h-[44px] px-3 text-sm`}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmExit}
+                className="min-h-[44px] px-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-sm font-bold transition-colors cursor-pointer"
+              >
+                Quitter
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Web Fallback Goodbye Screen (when browser blocks window.close) */}
+      {exitedOnWeb && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#080c17]/95 backdrop-blur-md animate-screen-fade p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Application fermée"
+        >
+          <div className="max-w-sm text-center space-y-4">
+            <h2 className="font-display text-2xl font-bold text-amber-200">À bientôt !</h2>
+            <p className="text-sm text-slate-300 leading-relaxed">
+              Tu peux fermer cet onglet en toute sécurité. Ta progression est sauvegardée.
+            </p>
+            <button
+              type="button"
+              onClick={() => setExitedOnWeb(false)}
+              className={`${GOLD_BTN_CLASS} min-h-[44px] px-6 rounded-xl text-sm`}
+            >
+              Revenir au menu
             </button>
           </div>
         </div>

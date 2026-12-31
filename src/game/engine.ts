@@ -14,6 +14,11 @@ import {
 import { evaluateBonusGoal } from './bonusGoals';
 import { getDailyChallenge, getDailyDateKey } from './dailyChallenge';
 import {
+  renderHeroAmbientFloorProps,
+  renderHeroFloorTile,
+  renderHeroWallTile,
+} from './decorRenderer';
+import {
   countReadyEvolutions,
   getCharacterEvolutionState,
   getEffectiveCharacterStats,
@@ -4043,7 +4048,9 @@ export class LabyrintheEngine {
         if (this.maze.grid[r][c] === 1) continue;
         const x = c * TILE_SIZE;
         const y = r * TILE_SIZE;
-        if (activeFloorImg) {
+        if (useHeroDecor) {
+          renderHeroFloorTile(ctx, heroDecor, x, y, r, c, this.tileHash(r, c), TILE_SIZE, this.runTime);
+        } else if (activeFloorImg) {
           ctx.drawImage(activeFloorImg, x, y, TILE_SIZE, TILE_SIZE);
           ctx.fillStyle = biome.floorOverlay;
           ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
@@ -4051,29 +4058,50 @@ export class LabyrintheEngine {
           ctx.fillStyle = (r + c) % 2 === 0 ? '#1b2230' : '#171d29';
           ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
         }
-        if (useHeroDecor) {
-          this.drawHeroDecorFloorTile(ctx, heroDecor, x, y, r, c, this.tileHash(r, c));
-        }
       }
     }
 
-    // 2. Walls with brick texture, bevel depth & distinct per-hero procedural architecture
+    // 2. Walls with completely distinct per-hero materials & environmental props
+    //    (trees, bushes, tombstones, cacti, pyramids, server racks, towers, fairy mushrooms)
     for (let r = startRow; r <= endRow; r++) {
       for (let c = startCol; c <= endCol; c++) {
         if (this.maze.grid[r][c] !== 1) continue;
         const x = c * TILE_SIZE;
         const y = r * TILE_SIZE;
-        if (activeWallImg) {
+        if (useHeroDecor) {
+          const isBorder = r === 0 || c === 0 || r === this.maze.rows - 1 || c === this.maze.cols - 1;
+          renderHeroWallTile(
+            ctx,
+            heroDecor,
+            x,
+            y,
+            r,
+            c,
+            this.tileHash(r, c),
+            TILE_SIZE,
+            isBorder,
+            {
+              up: r > 0 && this.maze.grid[r - 1][c] === 1,
+              down: r < this.maze.rows - 1 && this.maze.grid[r + 1][c] === 1,
+              left: c > 0 && this.maze.grid[r][c - 1] === 1,
+              right: c < this.maze.cols - 1 && this.maze.grid[r][c + 1] === 1,
+            },
+            decorIntensity,
+            this.runTime,
+          );
+        } else if (activeWallImg) {
           ctx.drawImage(activeWallImg, x, y, TILE_SIZE, TILE_SIZE);
           ctx.fillStyle = biome.wallOverlay;
           ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+          ctx.fillStyle = biome.wallCap;
+          ctx.globalAlpha = 0.25 + decorIntensity * 0.1;
+          ctx.fillRect(x, y, TILE_SIZE, 4);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = 'rgba(0,0,0,0.3)';
+          ctx.fillRect(x, y + TILE_SIZE - 4, TILE_SIZE, 4);
         } else {
           ctx.fillStyle = '#334155';
           ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
-        }
-        if (useHeroDecor) {
-          this.drawHeroDecorWallTile(ctx, heroDecor, x, y, r, c, this.tileHash(r, c), decorIntensity);
-        } else {
           ctx.fillStyle = biome.wallCap;
           ctx.globalAlpha = 0.25 + decorIntensity * 0.1;
           ctx.fillRect(x, y, TILE_SIZE, 4);
@@ -4101,7 +4129,26 @@ export class LabyrintheEngine {
           const nearWallLeft = c > 0 && this.maze.grid[r][c - 1] === 1;
           const nearWallRight = c < this.maze.cols - 1 && this.maze.grid[r][c + 1] === 1;
 
-          if (theme === 'classic') {
+          if (useHeroDecor) {
+            renderHeroAmbientFloorProps(
+              ctx,
+              heroDecor,
+              x,
+              y,
+              r,
+              c,
+              seed,
+              TILE_SIZE,
+              {
+                up: nearWallUp,
+                down: nearWallDown,
+                left: nearWallLeft,
+                right: nearWallRight,
+              },
+              lightPockets,
+              this.runTime,
+            );
+          } else if (theme === 'classic') {
             // Enriched Sanctuaire de Pierre: weathered cracks, flagstone accents & warm wall sconces
             if (mod < Math.round(9 * decorIntensity)) {
               ctx.fillStyle = 'rgba(226, 232, 240, 0.06)';
@@ -4163,7 +4210,7 @@ export class LabyrintheEngine {
               lightPockets.push({ x: gx, y: gy, radius: 46, seed });
             }
           }
-        } else {
+        } else if (!useHeroDecor) {
           if (theme === 'classic' && mod < 9) {
             // Subtle chiseled stone cornice on sanctuary walls
             ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
@@ -6433,269 +6480,6 @@ export class LabyrintheEngine {
       heroDecorOverrideId: this.heroDecorOverrideId,
       chapterBanner: this.chapterBanner,
     });
-  }
-
-  private drawHeroDecorFloorTile(
-    ctx: CanvasRenderingContext2D,
-    decor: HeroDecor,
-    x: number,
-    y: number,
-    r: number,
-    c: number,
-    seed: number,
-  ) {
-    const s = TILE_SIZE;
-    const alt = (r + c) % 2 === 0;
-    const mod = seed % 100;
-
-    // Subtle per-decor color wash so each of the 7 decors per hero reads unmistakably
-    ctx.fillStyle = alt ? `rgba(${decor.ambientRgb}, 0.09)` : `rgba(${decor.ambientAltRgb}, 0.04)`;
-    ctx.fillRect(x, y, s, s);
-
-    // Distinct tile grout border matched to the decor palette
-    ctx.strokeStyle = `rgba(${decor.ambientRgb}, 0.16)`;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
-
-    switch (decor.ambientStyle) {
-      case 'astral': {
-        // Sorcier: arcane rune flagstones & inlaid diamond stars
-        if (mod < 36) {
-          ctx.strokeStyle = `rgba(${decor.ambientRgb}, 0.28)`;
-          ctx.beginPath();
-          ctx.moveTo(x + s * 0.5, y + 8);
-          ctx.lineTo(x + s - 8, y + s * 0.5);
-          ctx.lineTo(x + s * 0.5, y + s - 8);
-          ctx.lineTo(x + 8, y + s * 0.5);
-          ctx.closePath();
-          ctx.stroke();
-        }
-        if (mod < 16) {
-          ctx.fillStyle = `rgba(${decor.ambientAltRgb}, 0.5)`;
-          ctx.beginPath();
-          ctx.arc(x + s * 0.5, y + s * 0.5, 2.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        break;
-      }
-      case 'leaves': {
-        // Archer: organic woodland mossy flagstones & leaf silhouettes
-        if (mod < 28) {
-          ctx.fillStyle = `rgba(${decor.ambientRgb}, 0.18)`;
-          ctx.beginPath();
-          ctx.ellipse(x + 14 + (seed % 18), y + 14 + ((seed >>> 4) % 18), 7, 3.5, (seed % 5) * 0.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        if (mod >= 28 && mod < 46) {
-          ctx.fillStyle = `rgba(${decor.ambientAltRgb}, 0.28)`;
-          ctx.fillRect(x + 4, y + 4, 4, 4);
-          ctx.fillRect(x + s - 8, y + s - 8, 3, 3);
-        }
-        break;
-      }
-      case 'embers': {
-        // Mercenaire: riveted iron floor plates & glowing slag cracks
-        ctx.fillStyle = `rgba(${decor.ambientRgb}, 0.28)`;
-        ctx.fillRect(x + 4, y + 4, 2.5, 2.5);
-        ctx.fillRect(x + s - 6.5, y + 4, 2.5, 2.5);
-        ctx.fillRect(x + 4, y + s - 6.5, 2.5, 2.5);
-        ctx.fillRect(x + s - 6.5, y + s - 6.5, 2.5, 2.5);
-        if (mod < 24) {
-          ctx.strokeStyle = `rgba(${decor.ambientRgb}, 0.42)`;
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.moveTo(x + 8, y + s - 10);
-          ctx.lineTo(x + s * 0.48, y + s * 0.45);
-          ctx.lineTo(x + s - 10, y + 12);
-          ctx.stroke();
-        }
-        break;
-      }
-      case 'shards': {
-        // Sorciere: faceted crystal/ice floor sheen & hex corner glints
-        ctx.fillStyle = alt ? `rgba(${decor.ambientRgb}, 0.12)` : 'rgba(255,255,255,0.03)';
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + s * 0.65, y);
-        ctx.lineTo(x, y + s * 0.65);
-        ctx.closePath();
-        ctx.fill();
-        if (mod < 26) {
-          ctx.strokeStyle = `rgba(${decor.ambientAltRgb}, 0.42)`;
-          ctx.beginPath();
-          ctx.moveTo(x + s * 0.5, y + 10);
-          ctx.lineTo(x + s * 0.5, y + s - 10);
-          ctx.moveTo(x + 12, y + s * 0.5);
-          ctx.lineTo(x + s - 12, y + s * 0.5);
-          ctx.stroke();
-        }
-        break;
-      }
-      case 'sparks': {
-        // Robot: PCB circuit board traces & glowing terminal nodes
-        ctx.strokeStyle = `rgba(${decor.ambientRgb}, 0.28)`;
-        ctx.lineWidth = 1.2;
-        if (alt) {
-          ctx.beginPath();
-          ctx.moveTo(x, y + s * 0.3);
-          ctx.lineTo(x + s * 0.5, y + s * 0.3);
-          ctx.lineTo(x + s * 0.5, y + s * 0.72);
-          ctx.lineTo(x + s, y + s * 0.72);
-          ctx.stroke();
-          ctx.fillStyle = `rgba(${decor.ambientAltRgb}, 0.58)`;
-          ctx.beginPath();
-          ctx.arc(x + s * 0.5, y + s * 0.3, 2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        break;
-      }
-      case 'banners': {
-        // Chevalier: grand checkerboard cathedral marble & gilded corner crosses
-        ctx.fillStyle = alt ? `rgba(${decor.ambientRgb}, 0.14)` : 'rgba(15, 23, 42, 0.24)';
-        ctx.fillRect(x + 2, y + 2, s - 4, s - 4);
-        ctx.strokeStyle = `rgba(${decor.ambientAltRgb}, 0.22)`;
-        ctx.strokeRect(x + 5, y + 5, s - 10, s - 10);
-        if (mod < 18) {
-          ctx.strokeStyle = `rgba(${decor.ambientRgb}, 0.42)`;
-          ctx.beginPath();
-          ctx.moveTo(x + s * 0.5, y + 10);
-          ctx.lineTo(x + s * 0.5, y + s - 10);
-          ctx.moveTo(x + 12, y + s * 0.42);
-          ctx.lineTo(x + s - 12, y + s * 0.42);
-          ctx.stroke();
-        }
-        break;
-      }
-      case 'pearls': {
-        // Magicienne: luminous opalescent medallion mosaic
-        ctx.strokeStyle = `rgba(${decor.ambientRgb}, 0.26)`;
-        ctx.beginPath();
-        ctx.arc(x + s * 0.5, y + s * 0.5, s * 0.32, 0, Math.PI * 2);
-        ctx.stroke();
-        if (mod < 30) {
-          ctx.fillStyle = `rgba(${decor.ambientAltRgb}, 0.28)`;
-          ctx.beginPath();
-          ctx.arc(x + s * 0.5, y + s * 0.5, 4.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        break;
-      }
-    }
-  }
-
-  private drawHeroDecorWallTile(
-    ctx: CanvasRenderingContext2D,
-    decor: HeroDecor,
-    x: number,
-    y: number,
-    _r: number,
-    _c: number,
-    seed: number,
-    decorIntensity: number,
-  ) {
-    const s = TILE_SIZE;
-    // Rich tinted wall body so every decor family pops visibly even in shadows
-    ctx.fillStyle = decor.stoneDark;
-    ctx.globalAlpha = 0.52;
-    ctx.fillRect(x, y, s, s);
-
-    // Inner stone slab face
-    ctx.fillStyle = decor.stoneBase;
-    ctx.globalAlpha = 0.48;
-    ctx.fillRect(x + 3, y + 5, s - 6, s - 10);
-
-    // Signature colored top crown & trim line
-    ctx.globalAlpha = 0.72 + decorIntensity * 0.22;
-    ctx.fillStyle = decor.wallCap;
-    ctx.fillRect(x, y, s, 5);
-    ctx.fillStyle = decor.stoneTrim;
-    ctx.globalAlpha = 0.55;
-    ctx.fillRect(x + 2, y + 5, s - 4, 2);
-
-    // Bottom shadow edge for crisp depth
-    ctx.globalAlpha = 0.45;
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(x, y + s - 4, s, 4);
-
-    ctx.globalAlpha = 1;
-    // Distinct hero wall ornamentation
-    switch (decor.ambientStyle) {
-      case 'sparks': {
-        // Horizontal neon LED bar across robot walls
-        ctx.fillStyle = decor.wallCap;
-        ctx.fillRect(x + 8, y + s * 0.5 - 1.5, s - 16, 3);
-        break;
-      }
-      case 'embers': {
-        // Glowing molten vertical mortar seam & rivets
-        ctx.fillStyle = decor.torchColor;
-        ctx.globalAlpha = 0.6;
-        ctx.fillRect(x + s * 0.5 - 1, y + 9, 2, s - 18);
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = decor.stoneTrim;
-        ctx.fillRect(x + 5, y + 9, 3, 3);
-        ctx.fillRect(x + s - 8, y + 9, 3, 3);
-        break;
-      }
-      case 'shards': {
-        // Diagonal ice crystal bevel highlight
-        ctx.strokeStyle = decor.stoneTrim;
-        ctx.globalAlpha = 0.5;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(x + 6, y + s - 9);
-        ctx.lineTo(x + s - 6, y + 10);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-        break;
-      }
-      case 'astral': {
-        // Glowing arcane rune pip centered on wall face
-        if (seed % 3 === 0) {
-          ctx.fillStyle = decor.stoneTrim;
-          ctx.beginPath();
-          ctx.moveTo(x + s * 0.5, y + s * 0.5 - 5);
-          ctx.lineTo(x + s * 0.5 + 5, y + s * 0.5);
-          ctx.lineTo(x + s * 0.5, y + s * 0.5 + 5);
-          ctx.lineTo(x + s * 0.5 - 5, y + s * 0.5);
-          ctx.closePath();
-          ctx.fill();
-        }
-        break;
-      }
-      case 'leaves': {
-        // Draped moss/vine crest along top edge
-        ctx.fillStyle = decor.wallCap;
-        ctx.beginPath();
-        ctx.arc(x + 12, y + 6, 4.5, 0, Math.PI * 2);
-        ctx.arc(x + s - 12, y + 7, 4, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-      }
-      case 'banners': {
-        // Heraldic gold studs & noble recessed frame
-        ctx.strokeStyle = decor.stoneTrim;
-        ctx.globalAlpha = 0.55;
-        ctx.strokeRect(x + 6, y + 10, s - 12, s - 18);
-        ctx.globalAlpha = 1;
-        if (seed % 2 === 0) {
-          ctx.fillStyle = decor.wallCap;
-          ctx.fillRect(x + s * 0.5 - 3, y + 10, 6, s - 18);
-        }
-        break;
-      }
-      case 'pearls': {
-        // Opalescent arched prism accent
-        ctx.strokeStyle = decor.stoneTrim;
-        ctx.globalAlpha = 0.6;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(x + s * 0.5, y + s * 0.58, 9, Math.PI, 0);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-        break;
-      }
-    }
   }
 
   private tileHash(r: number, c: number): number {

@@ -1,7 +1,9 @@
 package com.chryst.maze;
 
 import android.content.pm.ActivityInfo;
+import android.os.Build;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
@@ -37,5 +39,21 @@ public class MainActivity extends BridgeActivity {
                 );
             }
         });
+        WebView bridgeWebView = getBridge() != null ? getBridge().getWebView() : null;
+        if (bridgeWebView != null) {
+            bridgeWebView.addJavascriptInterface(new Object() {
+                @JavascriptInterface
+                public void exitApp() {
+                    runOnUiThread(() -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                            finishAndRemoveTask();
+                        } else {
+                            finishAffinity();
+                        }
+                        System.exit(0);
+                    });
+                }
+            }, "ChrystMazeNative");
+        }
     }
 }
