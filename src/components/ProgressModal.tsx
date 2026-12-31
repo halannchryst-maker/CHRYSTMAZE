@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Award, CheckCircle2, Crown, Lock, Play, RotateCcw, Shield, Star, Trophy, X } from 'lucide-react';
 import { ACHIEVEMENTS } from '../game/achievements';
 import { DIFFICULTIES, DIFFICULTY_BY_ID } from '../game/config';
@@ -50,7 +50,11 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
   const [diff, setDiff] = useState<DifficultyId>(currentDifficulty);
   const [selectedChapterId, setSelectedChapterId] = useState<ChapterId>('stone');
 
-  const save = useMemo(() => (open ? loadSave() : loadSave()), [open]);
+  useEffect(() => {
+    if (open) setDiff(currentDifficulty);
+  }, [open, currentDifficulty]);
+
+  const save = useMemo(() => loadSave(), [open]);
   const activeSlot = useMemo(() => (open ? getActiveSaveSlot() : null), [open]);
 
   if (!open) return null;
@@ -83,8 +87,12 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Progression et chapitres"
+      onClick={onClose}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700/75 bg-[#0d1322] text-slate-100 shadow-2xl animate-modal-in">
+      <div
+        className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700/75 bg-[#0d1322] text-slate-100 shadow-2xl animate-modal-in"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5 min-w-0">
             <Trophy className="h-5 w-5 text-amber-300 shrink-0" />

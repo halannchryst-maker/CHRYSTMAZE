@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Download, RotateCcw, Sliders, Smartphone, Sparkles, Upload, Volume2, VolumeX, X } from 'lucide-react';
-import { DEFAULT_TOUCH_CONTROLS, exportSaveJson, importSaveJson, loadSave, updateSave } from '../game/storage';
+import { DEFAULT_TOUCH_CONTROLS, exportSaveJson, getLastStorageError, importSaveJson, loadSave, updateSave } from '../game/storage';
 import type { GraphicsQuality, HudSnapshot, TouchControlsConfig } from '../game/types';
 
 interface SettingsModalProps {
@@ -79,6 +79,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (file.size > 2_000_000) {
+      setFeedback({ kind: 'err', text: 'Fichier trop volumineux (max. 2 Mo).' });
+      return;
+    }
     try {
       const text = await file.text();
       const res = importSaveJson(text);
@@ -122,8 +126,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Paramètres"
+      onClick={onClose}
     >
-      <div className="relative flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-amber-400/30 bg-[#0d1322] text-slate-100 shadow-2xl">
+      <div
+        className="relative flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-amber-400/30 bg-[#0d1322] text-slate-100 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-5">
           <div className="flex items-center gap-2.5">
             <Sliders className="h-5 w-5 text-amber-300" />
@@ -388,6 +396,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               />
             </div>
           </section>
+
+          {getLastStorageError() && (
+            <div className="rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-200">
+              {getLastStorageError()}
+            </div>
+          )}
 
           {feedback && (
             <div

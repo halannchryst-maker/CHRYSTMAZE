@@ -1,9 +1,21 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download, Play, Save, Trash2, Upload, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Play,
+  Redo2,
+  Save,
+  Trash2,
+  Undo2,
+  Upload,
+  X,
+} from 'lucide-react';
 import {
   createEmptyCustomLevel,
   exportCustomLevelJson,
   importCustomLevelJson,
+  MAX_CUSTOM_JSON_BYTES,
   validateCustomLevel,
 } from '../game/customLevel';
 import { loadSave, updateSave } from '../game/storage';
@@ -28,21 +40,138 @@ const TOOLS: Array<{ id: CustomCellType; label: string; color: string }> = [
 
 const sameCoord = (a: GridCoord, b: GridCoord) => a.row === b.row && a.col === b.col;
 
+function cloneLevel(l: CustomLevelData): CustomLevelData {
+  return {
+    ...l,
+    grid: l.grid.map((r) => r.slice()),
+    entrance: { ...l.entrance },
+    exitTiles: l.exitTiles.map((c) => ({ ...c })),
+    keys: l.keys.map((c) => ({ ...c })),
+    bubbles: l.bubbles.map((c) => ({ ...c })),
+    enemies: l.enemies.map((c) => ({ ...c })),
+    boss: l.boss ? { ...l.boss } : null,
+  };
+}
+
+function resizeLevelGrid(prev: CustomLevelData, newCols: number, newRows: number): CustomLevelData {
+  const cols = Math.max(7, Math.min(27, Math.floor(newCols)));
+  const rows = Math.max(7, Math.min(21, Math.floor(newRows)));
+  const nextGrid: number[][] = Array.from({ length: rows }, (_, r) =>
+    Array.from({ length: cols }, (_, c) => {
+      if (r === 0 || c === 0 || r === rows - 1 || c === cols - 1) return 1;
+      if (r < prev.rows - 1 && c < prev.cols - 1 && prev.grid[r]?.[c] === 1) return 1;
+      return 0;
+    }),
+  );
+  const clampIn = (g: GridCoord): GridCoord => ({
+    row: Math.max(1, Math.min(rows - 2, g.row)),
+    col: Math.max(1, Math.min(cols - 2, g.col)),
+  });
+  const entrance = clampIn(prev.entrance);
+  nextGrid[entrance.row][entrance.col] = 0;
+
+  let exitTiles = prev.exitTiles
+    .map((e) => ({
+      row: Math.max(1, Math.min(rows - 2, e.row)),
+      col: Math.max(1, Math.min(cols - 1, e.col === prev.cols - 1 ? cols - 1 : e.col)),
+    }))
+    .filter((e, i, arr) => arr.findIndex((o) => sameCoord(o, e)) === i);
+  if (exitTiles.length === 0) {
+    exitTiles = [{ row: Math.floor(rows / 2), col: cols - 1 }];
+  }
+  for (const ex of exitTiles) nextGrid[ex.row][ex.col] = 2;
+
+  const insideOnly = (c: GridCoord) => c.row > 0 && c.row < rows - 1 && c.col > 0 && c.col < cols - 1;
+  return {
+    ...prev,
+    cols,
+    rows,
+    grid: nextGrid,
+    entrance,
+    exitTiles,
+    keys: prev.keys.filter(insideOnly),
+    bubbles: prev.bubbles.filter(insideOnly),
+    enemies: prev.enemies.filter(insideOnly),
+    boss: prev.boss && insideOnly(prev.boss) ? prev.boss : null,
+    updatedAt: Date.now(),
+  };
+}
+
 export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClose, onTestLevel }) => {
   const [level, setLevel] = useState<CustomLevelData>(() => {
     const saved = loadSave().customLevels;
     return saved[0] ?? createEmptyCustomLevel('Niveau Perso 1', 15, 11);
   });
+  const [undoStack, setUndoStack] = useState<CustomLevelData[]>([]);
+  const [redoStack, setRedoStack] = useState<CustomLevelData[]>([]);
   const [tool, setTool] = useState<CustomCellType>('wall');
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [savedList, setSavedList] = useState<CustomLevelData[]>(() => loadSave().customLevels);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const isPaintingRef = useRef(false);
+  const strokePushedRef = useRef(false);
 
   const validation = useMemo(() => validateCustomLevel(level), [level]);
 
+  const handleUndo = useCallback(() => {
+    setUndoStack((u) => {
+      if (u.length === 0) return u;
+      const previous = u[u.length - 1];
+      setRedoStack((r) => [...r.slice(-29), cloneLevel(level)]);
+      setLevel(previous);
+      return u.slice(0, -1);
+    });
+  }, [level]);
+
+  const handleRedo = useCallback(() => {
+    setRedoStack((r) => {
+      if (r.length === 0) return r;
+      const next = r[r.length - 1];
+      setUndoStack((u) => [...u.slice(-29), cloneLevel(level)]);
+      setLevel(next);
+      return r.slice(0, -1);
+    });
+  }, [level]);
+
+  useEffect(() => {
+    if (!open) return;
+    const stopPaint = () => {
+      isPaintingRef.current = false;
+      strokePushedRef.current = false;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener('pointerup', stopPaint);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerup', stopPaint);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, handleUndo, handleRedo]);
+
   if (!open) return null;
 
-  const paintCell = (row: number, col: number) => {
+  const pushHistoryOnce = (snapshot: CustomLevelData) => {
+    setUndoStack((u) => [...u.slice(-29), cloneLevel(snapshot)]);
+    setRedoStack([]);
+  };
+
+  const paintCell = (row: number, col: number, recordUndo = false) => {
+    if (recordUndo && !strokePushedRef.current) {
+      pushHistoryOnce(level);
+      strokePushedRef.current = true;
+    }
     setLevel((prev) => {
       const nextGrid = prev.grid.map((r) => r.slice());
       let entrance = prev.entrance;
@@ -84,6 +213,11 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClos
     });
   };
 
+  const handleResize = (cols: number, rows: number) => {
+    pushHistoryOnce(level);
+    setLevel((prev) => resizeLevelGrid(prev, cols, rows));
+  };
+
   const handleSave = () => {
     const updated = { ...level, updatedAt: Date.now() };
     const nextSave = updateSave((s) => {
@@ -100,6 +234,8 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClos
       s.customLevels = s.customLevels.filter((l) => l.id !== id);
     });
     setSavedList([...nextSave.customLevels]);
+    setConfirmDeleteId(null);
+    setMsg({ kind: 'ok', text: 'Niveau supprimé.' });
   };
 
   const handleExport = () => {
@@ -117,13 +253,22 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClos
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const text = await file.text();
-    const res = importCustomLevelJson(text);
-    if (res.ok) {
-      setLevel(res.level);
-      setMsg({ kind: 'ok', text: `Niveau « ${res.level.name} » importé.` });
-    } else {
-      setMsg({ kind: 'err', text: res.error });
+    if (file.size > MAX_CUSTOM_JSON_BYTES) {
+      setMsg({ kind: 'err', text: 'Fichier trop volumineux (max. 500 Ko).' });
+      return;
+    }
+    try {
+      const text = await file.text();
+      const res = importCustomLevelJson(text);
+      if (res.ok) {
+        pushHistoryOnce(level);
+        setLevel(res.level);
+        setMsg({ kind: 'ok', text: `Niveau « ${res.level.name} » importé.` });
+      } else {
+        setMsg({ kind: 'err', text: res.error });
+      }
+    } catch {
+      setMsg({ kind: 'err', text: 'Impossible de lire le fichier sélectionné.' });
     }
   };
 
@@ -139,39 +284,66 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClos
       role="dialog"
       aria-modal="true"
       aria-label="Éditeur de niveaux"
+      onClick={onClose}
     >
-      <div className="flex max-h-[94dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-violet-400/35 bg-[#0d1322] text-slate-100 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-          <div className="flex items-center gap-3">
+      <div
+        className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-violet-400/35 bg-[#0d1322] text-slate-100 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-base font-bold">Éditeur de niveaux</h2>
             <input
               type="text"
               value={level.name}
+              maxLength={40}
               onChange={(e) => setLevel((p) => ({ ...p, name: e.target.value }))}
               className="w-40 rounded-lg border border-white/15 bg-black/40 px-2.5 py-1 text-xs text-white sm:w-52"
               placeholder="Nom du niveau"
             />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer l’éditeur"
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/5 hover:bg-white/15"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={undoStack.length === 0}
+              onClick={handleUndo}
+              title="Annuler (Ctrl+Z)"
+              aria-label="Annuler"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/5 text-slate-200 hover:bg-white/15 disabled:opacity-35 cursor-pointer"
+            >
+              <Undo2 className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              disabled={redoStack.length === 0}
+              onClick={handleRedo}
+              title="Rétablir (Ctrl+Y)"
+              aria-label="Rétablir"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/5 text-slate-200 hover:bg-white/15 disabled:opacity-35 cursor-pointer"
+            >
+              <Redo2 className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fermer l’éditeur"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/5 hover:bg-white/15 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3 sm:flex-row sm:p-4">
           {/* Palette */}
-          <div className="flex flex-col gap-2 sm:w-44 sm:shrink-0">
+          <div className="flex flex-col gap-2 sm:w-48 sm:shrink-0">
             <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-2">
               {TOOLS.map((t) => (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => setTool(t.id)}
-                  className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition ${
+                  className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
                     tool === t.id
                       ? 'border-amber-400 bg-amber-400/20 text-amber-100'
                       : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
@@ -183,11 +355,56 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClos
               ))}
             </div>
 
+            {/* Grid resize */}
+            <div className="rounded-lg border border-white/10 bg-black/25 p-2 space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Taille ({level.cols} × {level.rows})
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                <div className="flex items-center justify-between gap-1 rounded bg-white/5 px-1.5 py-0.5">
+                  <span className="text-slate-400">L</span>
+                  <button
+                    type="button"
+                    onClick={() => handleResize(level.cols - 2, level.rows)}
+                    className="px-1 font-bold hover:text-amber-300 cursor-pointer"
+                  >
+                    −
+                  </button>
+                  <span className="font-mono">{level.cols}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleResize(level.cols + 2, level.rows)}
+                    className="px-1 font-bold hover:text-amber-300 cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-1 rounded bg-white/5 px-1.5 py-0.5">
+                  <span className="text-slate-400">H</span>
+                  <button
+                    type="button"
+                    onClick={() => handleResize(level.cols, level.rows - 2)}
+                    className="px-1 font-bold hover:text-amber-300 cursor-pointer"
+                  >
+                    −
+                  </button>
+                  <span className="font-mono">{level.rows}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleResize(level.cols, level.rows + 2)}
+                    className="px-1 font-bold hover:text-amber-300 cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <div className="space-y-1.5 pt-1">
               <button
                 type="button"
                 onClick={handleSave}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500/20 px-2 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/30"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500/20 px-2 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/30 cursor-pointer"
               >
                 <Save className="h-3.5 w-3.5" /> Sauvegarder
               </button>
@@ -195,7 +412,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClos
                 type="button"
                 disabled={!validation.valid}
                 onClick={() => onTestLevel(level)}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-2 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-2 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
               >
                 <Play className="h-3.5 w-3.5" /> Tester en jeu
               </button>
@@ -203,14 +420,14 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClos
                 <button
                   type="button"
                   onClick={handleExport}
-                  className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/5 py-1.5 text-[11px] hover:bg-white/10"
+                  className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/5 py-1.5 text-[11px] hover:bg-white/10 cursor-pointer"
                 >
                   <Download className="h-3 w-3" /> Export
                 </button>
                 <button
                   type="button"
                   onClick={() => fileRef.current?.click()}
-                  className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/5 py-1.5 text-[11px] hover:bg-white/10"
+                  className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/5 py-1.5 text-[11px] hover:bg-white/10 cursor-pointer"
                 >
                   <Upload className="h-3 w-3" /> Import
                 </button>
@@ -218,8 +435,11 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClos
               </div>
               <button
                 type="button"
-                onClick={() => setLevel(createEmptyCustomLevel(`Niveau ${savedList.length + 1}`, 15, 11))}
-                className="w-full rounded-lg border border-white/10 bg-white/5 py-1 text-[11px] text-slate-300 hover:bg-white/10"
+                onClick={() => {
+                  pushHistoryOnce(level);
+                  setLevel(createEmptyCustomLevel(`Niveau ${savedList.length + 1}`, level.cols, level.rows));
+                }}
+                className="w-full rounded-lg border border-white/10 bg-white/5 py-1 text-[11px] text-slate-300 hover:bg-white/10 cursor-pointer"
               >
                 Nouveau vierge
               </button>
@@ -228,33 +448,61 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClos
             {savedList.length > 0 && (
               <div className="space-y-1 border-t border-white/10 pt-2">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Sauvegardés
+                  Sauvegardés ({savedList.length})
                 </div>
-                {savedList.slice(0, 5).map((item) => (
-                  <div key={item.id} className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setLevel(item)}
-                      className="flex-1 truncate rounded bg-white/5 px-2 py-1 text-left text-[11px] hover:bg-white/15"
-                    >
-                      {item.name}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(item.id)}
-                      className="rounded p-1 text-rose-400 hover:bg-rose-500/20"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                ))}
+                <div className="max-h-40 space-y-1 overflow-y-auto slim-scroll pr-0.5">
+                  {savedList.map((item) => (
+                    <div key={item.id} className="flex items-center gap-1">
+                      {confirmDeleteId === item.id ? (
+                        <>
+                          <span className="flex-1 truncate text-[10px] text-rose-300">Supprimer ?</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(item.id)}
+                            className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white cursor-pointer"
+                          >
+                            Oui
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] text-slate-200 cursor-pointer"
+                          >
+                            Non
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              pushHistoryOnce(level);
+                              setLevel(cloneLevel(item));
+                            }}
+                            className="flex-1 truncate rounded bg-white/5 px-2 py-1 text-left text-[11px] hover:bg-white/15 cursor-pointer"
+                          >
+                            {item.name}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(item.id)}
+                            aria-label={`Supprimer ${item.name}`}
+                            className="rounded p-1 text-rose-400 hover:bg-rose-500/20 cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
 
           {/* Grid + validation */}
-          <div className="flex flex-1 flex-col gap-2">
-            <div className="overflow-auto rounded-xl border border-white/10 bg-black/40 p-2">
+          <div className="flex flex-1 flex-col gap-2 min-w-0">
+            <div className="overflow-auto rounded-xl border border-white/10 bg-black/40 p-2 select-none">
               <div
                 className="mx-auto grid gap-[1px]"
                 style={{
@@ -298,8 +546,18 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClos
                       <button
                         key={`${r}-${c}`}
                         type="button"
-                        onClick={() => paintCell(r, c)}
-                        className={`flex aspect-square items-center justify-center rounded-[2px] text-[10px] font-bold transition hover:brightness-125 ${cls}`}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          isPaintingRef.current = true;
+                          strokePushedRef.current = false;
+                          paintCell(r, c, true);
+                        }}
+                        onPointerEnter={() => {
+                          if (isPaintingRef.current && (tool === 'wall' || tool === 'floor' || tool === 'bubble')) {
+                            paintCell(r, c, false);
+                          }
+                        }}
+                        className={`flex aspect-square items-center justify-center rounded-[2px] text-[10px] font-bold transition hover:brightness-125 cursor-crosshair ${cls}`}
                       >
                         {glyph}
                       </button>
@@ -307,6 +565,10 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClos
                   }),
                 )}
               </div>
+            </div>
+
+            <div className="text-[11px] text-slate-400">
+              Astuce : clique et glisse pour tracer rapidement des murs, sols ou bulles. Utilise <kbd className="rounded bg-white/10 px-1 text-slate-200">Ctrl+Z</kbd> pour annuler.
             </div>
 
             <div

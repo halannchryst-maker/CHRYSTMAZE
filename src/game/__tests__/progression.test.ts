@@ -128,4 +128,18 @@ describe('Campaign chapters, pacing curve & validated maze generation', () => {
     expect(prog.stars).toBe(13);
     expect(prog.maxStars).toBe(18);
   });
+
+  it('uses corrected French spelling and grammatical guardian boss names', () => {
+    for (const lvl of CAMPAIGN_LEVELS) {
+      expect(lvl.name).not.toContain('Mirroir');
+    }
+    expect(CAMPAIGN_LEVELS.some((l) => l.name.includes('Miroir de Glace'))).toBe(true);
+
+    const bossNames = CAMPAIGN_LEVELS.map((l) => getLevelSpec(l.level).bossName);
+    expect(bossNames).toContain('Gardien de la Crypte');
+    expect(bossNames).toContain('Gardien de la Forge');
+    for (const name of bossNames) {
+      expect(name).not.toMatch(/Gardien du (Forge|Crypte)\b/);
+    }
+  });
 });

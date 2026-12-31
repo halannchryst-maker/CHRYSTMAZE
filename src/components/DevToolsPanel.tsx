@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Bug, Grid3X3, RefreshCw, Shield, Skull, Trophy, Unlock, Waypoints, X } from 'lucide-react';
 import type { DevFlags, HudSnapshot } from '../game/types';
 
@@ -32,6 +32,14 @@ export const DevToolsPanel: React.FC<DevToolsPanelProps> = ({
   const [minimized, setMinimized] = useState(false);
   const [targetLvl, setTargetLvl] = useState(String(hud.level));
   const [seedInput, setSeedInput] = useState(String(hud.runSeed));
+
+  useEffect(() => {
+    setTargetLvl(String(hud.level));
+  }, [hud.level]);
+
+  useEffect(() => {
+    setSeedInput(String(hud.runSeed));
+  }, [hud.runSeed]);
 
   if (!flags.enabled) return null;
 
@@ -84,7 +92,7 @@ export const DevToolsPanel: React.FC<DevToolsPanelProps> = ({
           <input
             type="number"
             min={1}
-            max={50}
+            max={99}
             value={targetLvl}
             onChange={(e) => setTargetLvl(e.target.value)}
             className="w-16 rounded-lg border border-white/15 bg-black/40 px-2 py-1 font-mono text-xs text-white"

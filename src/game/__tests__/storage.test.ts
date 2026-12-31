@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clearLastStorageError,
   clearSavedRun,
   exportSaveJson,
   getHighestUnlockedLevel,
+  getLastStorageError,
   getSavedRun,
   importSaveJson,
   levelKey,
@@ -326,5 +328,88 @@ describe('Versioned storage & migration', () => {
     );
     expect(overflow.ok).toBe(false);
     expect(listSaveSlots(store).length).toBe(MAX_SAVE_SLOTS);
+  });
+
+  it('enforces MAX_SAVE_SLOTS in saveActiveRun and reports quota errors cleanly', async () => {
+    const { MAX_SAVE_SLOTS, createSaveSlot, listSaveSlots } = await import('../storage');
+    const store = createMemoryStorage();
+
+    for (let i = 1; i <= MAX_SAVE_SLOTS; i++) {
+      const res = createSaveSlot(
+        { name: `Slot ${i}`, character: 'Sorcier', difficulty: 'normale', gameMode: 'classic', theme: 'classic', runSeed: i },
+        store,
+      );
+      expect(res.ok).toBe(true);
+    }
+
+    // Attempt to save a new active run without an existing active slot
+    const save = loadSave(store);
+    save.activeSlotId = null;
+    persistSave(save, store);
+
+    saveActiveRun(
+      {
+        level: 4,
+        score: 500,
+        elapsedSeconds: 60,
+        enemiesDefeated: 5,
+        character: 'Sorcier',
+        difficulty: 'normale',
+        gameMode: 'classic',
+        theme: 'classic',
+        runSeed: 9999,
+        trapCharges: 3,
+        updatedAt: Date.now(),
+      },
+      store,
+    );
+    expect(listSaveSlots(store).length).toBe(MAX_SAVE_SLOTS);
+
+    // Simulate quota exceeded error through the real browser storage path
+    clearLastStorageError();
+    expect(getLastStorageError()).toBeNull();
+    const { resetSaveCache } = await import('../storage');
+    const prevLocalStorage = (globalThis as { localStorage?: Storage }).localStorage;
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    const failingStore: Storage = {
+      ...store,
+      setItem: () => {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      },
+    };
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: failingStore,
+      configurable: true,
+      writable: true,
+    });
+    if (prevWindow === undefined) {
+      Object.defineProperty(globalThis, 'window', {
+        value: { localStorage: failingStore },
+        configurable: true,
+        writable: true,
+      });
+    }
+    try {
+      persistSave(save);
+      expect(getLastStorageError()).not.toBeNull();
+      clearLastStorageError();
+      expect(getLastStorageError()).toBeNull();
+    } finally {
+      if (prevLocalStorage === undefined) {
+        delete (globalThis as { localStorage?: Storage }).localStorage;
+      } else {
+        Object.defineProperty(globalThis, 'localStorage', {
+          value: prevLocalStorage,
+          configurable: true,
+          writable: true,
+        });
+      }
+      if (prevWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      }
+      resetSaveCache();
+    }
   });
 });

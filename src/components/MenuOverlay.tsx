@@ -25,6 +25,7 @@ import {
   Swords,
   Sparkles,
   GraduationCap,
+  Wrench,
 } from 'lucide-react';
 import { CHARACTER_BY_ID, CHARACTERS, DECOR_THEMES, DIFFICULTIES, DIFFICULTY_BY_ID } from '../game/config';
 import {
@@ -75,6 +76,7 @@ interface MenuOverlayProps {
   onStartTutorial: () => void;
   onOpenProgress: () => void;
   onOpenEvolution?: () => void;
+  onOpenEditor?: () => void;
   onOpenSettings: () => void;
   onSelectCharacter: (id: CharacterId) => void;
   onSelectDifficulty: (id: DifficultyId) => void;
@@ -124,7 +126,7 @@ const GAME_MODES: {
   accent: string;
   icon: typeof Compass;
 }[] = [
-  { id: 'classic', label: 'Classique', bonus: 'Campagne', desc: 'Explore et débloque les 12 portes', accent: '#f59e0b', icon: Compass },
+  { id: 'classic', label: 'Classique', bonus: 'Campagne', desc: 'Explore et débloque les 30 portes', accent: '#f59e0b', icon: Compass },
   { id: 'echo', label: 'Écho · Nuit', bonus: '+25%', desc: 'Obscurité profonde, sonar actif', accent: '#38bdf8', icon: Moon },
   { id: 'timed', label: 'Contre-la-montre', bonus: '+30%', desc: 'Brume montante et score accéléré', accent: '#c084fc', icon: Clock },
   { id: 'arena', label: 'Arène · Survie', bonus: 'Vagues', desc: 'Survis face aux assauts continus', accent: '#fb7185', icon: Swords },
@@ -216,6 +218,7 @@ export function MenuOverlay({
   onStartTutorial,
   onOpenProgress,
   onOpenEvolution,
+  onOpenEditor,
   onOpenSettings,
   onSelectCharacter,
   onSelectDifficulty,
@@ -612,6 +615,18 @@ export function MenuOverlay({
             <GraduationCap className="w-4 h-4 shrink-0" />
             <span className="hidden lg:inline">Tutoriel</span>
           </button>
+          {onOpenEditor && (
+            <button
+              type="button"
+              onClick={onOpenEditor}
+              aria-label="Ouvrir l’éditeur de niveaux"
+              title="Éditeur de niveaux"
+              className={`${ICON_BTN_CLASS} hidden xs:inline-flex w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 text-xs font-semibold text-violet-300`}
+            >
+              <Wrench className="w-4 h-4 shrink-0" />
+              <span className="hidden xl:inline">Éditeur</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenProgress}

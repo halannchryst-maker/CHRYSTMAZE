@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildMazeFromGrid,
+  createRng,
   generateMaze,
   generateRunSeed,
   getReachableFloorCells,
   hashLevelSeed,
   isExitReachable,
+  shuffleWithRng,
   validateMaze,
 } from '../maze';
 
@@ -82,5 +84,24 @@ describe('Maze generation & BFS validation', () => {
     expect(res.valid).toBe(false);
     expect(res.unreachablePoints).toHaveLength(1);
     expect(res.errors.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('provides deterministic createRng and non-mutating shuffleWithRng', () => {
+    const r1 = createRng(424242);
+    const r2 = createRng(424242);
+    const r3 = createRng(1337);
+    const seq1 = [r1(), r1(), r1(), r1(), r1()];
+    const seq2 = [r2(), r2(), r2(), r2(), r2()];
+    const seq3 = [r3(), r3(), r3(), r3(), r3()];
+    expect(seq1).toEqual(seq2);
+    expect(seq1).not.toEqual(seq3);
+
+    const input = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const snapshot = [...input];
+    const sh1 = shuffleWithRng(input, createRng(99));
+    const sh2 = shuffleWithRng(input, createRng(99));
+    expect(sh1).toEqual(sh2);
+    expect(input).toEqual(snapshot);
+    expect([...sh1].sort((a, b) => a - b)).toEqual(snapshot);
   });
 });

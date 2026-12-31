@@ -23,7 +23,7 @@ import {
   type LevelSpec,
 } from './levels';
 import { customLevelToMaze } from './customLevel';
-import { generateRunSeed, generateValidatedMaze, getFloorCells, isWallAtWorld } from './maze';
+import { createRng, generateRunSeed, generateValidatedMaze, getFloorCells, isWallAtWorld, shuffleWithRng } from './maze';
 import { findPathAStar, hasLineOfSight } from './pathfinding';
 import {
   awardEvolutionProgress,
@@ -260,10 +260,17 @@ export class LabyrintheEngine {
 
   private charImages = new Map<CharacterId, HTMLImageElement>();
   private evoImages = new Map<string, HTMLImageElement>();
+  private evoImageFailed = new Set<string>();
   private wallImg: HTMLImageElement | null = null;
   private floorImg: HTMLImageElement | null = null;
   private horrorWallImg: HTMLImageElement | null = null;
   private horrorFloorImg: HTMLImageElement | null = null;
+  private levelRng: () => number = Math.random;
+  private hitstopTimer = 0;
+  private dashTrail: Array<{ x: number; y: number; color: string; life: number; maxLife: number }> = [];
+  private cachedVignetteKey = '';
+  private cachedVignette: CanvasGradient | null = null;
+  private lastHudEmitAt = 0;
 
   constructor(canvas: HTMLCanvasElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
     this.canvas = canvas;
@@ -311,9 +318,13 @@ export class LabyrintheEngine {
       img.src = c.image;
       this.charImages.set(c.id, img);
       for (const stage of [1, 2, 3] as const) {
+        const key = `${c.id}_${stage}`;
         const evoImg = new Image();
-        evoImg.src = `/assets/characters/evo/${c.id}_${stage}.png`;
-        this.evoImages.set(`${c.id}_${stage}`, evoImg);
+        evoImg.onerror = () => {
+          this.evoImageFailed.add(key);
+        };
+        evoImg.src = `/assets/characters/evo/${key}.png`;
+        this.evoImages.set(key, evoImg);
       }
     }
     const wall = new Image();
@@ -364,7 +375,11 @@ export class LabyrintheEngine {
       this.runTime += dt;
       if (!this.backgrounded) {
         if (this.screen === 'PLAYING') {
-          this.update(dt);
+          if (this.hitstopTimer > 0) {
+            this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+          } else {
+            this.update(dt);
+          }
         } else if (this.screen === 'TITLE_MENU' || this.screen === 'CHARACTER_SELECT') {
           // Gentle idle camera drift on background canvas
           const worldW = this.maze.cols * this.maze.tileSize;
@@ -382,8 +397,10 @@ export class LabyrintheEngine {
         this.hudEmitAccum = 0;
         if (!this.backgrounded && this.screen === 'PLAYING') {
           this.syncMusic();
+          this.emitHud();
+        } else if (this.runTime - this.lastHudEmitAt >= 0.45) {
+          this.emitHud();
         }
-        this.emitHud();
       }
       this.rafId = requestAnimationFrame(tick);
     };
@@ -685,15 +702,17 @@ export class LabyrintheEngine {
       } else {
         updateSaveSlot(this.activeSaveSlotId, (slot) => {
           slot.currentLevel = targetLevel;
-          slot.difficulty = this.difficultyId;
-          slot.character = this.characterId;
-          slot.gameMode = this.gameMode as Exclude<GameModeId, 'arena'>;
-          slot.theme = this.themeId;
+          if (options?.slotId) {
+            slot.difficulty = this.difficultyId;
+            slot.character = this.characterId;
+            slot.gameMode = this.gameMode as Exclude<GameModeId, 'arena'>;
+            slot.theme = this.themeId;
+            slot.totalScore = 0;
+            slot.elapsedSeconds = 0;
+            slot.enemiesDefeated = 0;
+            slot.trapCharges = 2;
+          }
           slot.runSeed = this.runSeed;
-          slot.totalScore = 0;
-          slot.elapsedSeconds = 0;
-          slot.enemiesDefeated = 0;
-          slot.trapCharges = 2;
         });
       }
       this.captureCheckpoint(0, 0, 0, 2);
@@ -1022,6 +1041,9 @@ export class LabyrintheEngine {
         return { ok: false, error: created.error };
       }
       this.activeSaveSlotId = created.slot.id;
+    } else {
+      // Keep Arena runs strictly isolated from campaign save slots
+      this.activeSaveSlotId = null;
     }
 
     this.audio.unlock();
@@ -1029,6 +1051,9 @@ export class LabyrintheEngine {
     this.mouse.active = false;
     this.activeCustomLevel = null;
     this.isReplayMode = false;
+    this.lastBannerChapter = -1;
+    this.chapterBanner = null;
+    this.chapterBannerTimer = 0;
     this.level = 1;
     this.score = 0;
     this.elapsedSeconds = 0;
@@ -1084,6 +1109,8 @@ export class LabyrintheEngine {
   public returnToMenu() {
     this.audio.unlock();
     this.clearInputs();
+    this.chapterBanner = null;
+    this.chapterBannerTimer = 0;
     this.screen = 'TITLE_MENU';
     this.audio.transitionToMenuMusic(340, 820);
     this.audio.play('nav');
@@ -1232,9 +1259,6 @@ export class LabyrintheEngine {
     const py = this.player.y + this.player.size / 2;
 
     this.player.abilityCooldown = profile.abilityCooldown;
-    if (this.characterId !== 'Archer' && this.characterId !== 'Robot') {
-      this.audio.play('trap');
-    }
 
     switch (this.characterId) {
       case 'Sorcier': {
@@ -1244,13 +1268,15 @@ export class LabyrintheEngine {
         this.revealFogOfWar(Math.round(360 * evoScale));
         this.rings.push({ x: px, y: py, radius: 16, maxRadius: flashR, color: evoStage === 3 ? '#fef08a' : '#fbbf24', life: 0.65, maxLife: 0.65 });
         this.spawnParticles(px, py, '#fbbf24', 18 + evoStage * 4, 175);
+        this.audio.playAbility('solar');
         break;
       }
       case 'Archer': {
         // Piercing Arrow: 2 dmg base, 3 dmg at Stage 3
         let dx = this.player.aimX;
         let dy = this.player.aimY;
-        if (this.mouse.active) {
+        const recentMouse = this.mouse.active && this.runTime - this.mouse.lastMoveTime < 2.5;
+        if (recentMouse) {
           const mdx = this.mouse.x + this.camera.x - px;
           const mdy = this.mouse.y + this.camera.y - py;
           const mlen = Math.hypot(mdx, mdy);
@@ -1279,13 +1305,13 @@ export class LabyrintheEngine {
       }
       case 'Mercenaire': {
         // Flash Dash: longer safe dash & invulnerability with evolution
-        let dx = 0;
-        let dy = 0;
+        let dx = this.touchMove.x;
+        let dy = this.touchMove.y;
         if (this.keys.has('arrowleft') || this.keys.has('a') || this.keys.has('q')) dx -= 1;
         if (this.keys.has('arrowright') || this.keys.has('d')) dx += 1;
         if (this.keys.has('arrowup') || this.keys.has('w') || this.keys.has('z')) dy -= 1;
         if (this.keys.has('arrowdown') || this.keys.has('s')) dy += 1;
-        if (dx === 0 && dy === 0) {
+        if (Math.hypot(dx, dy) < 0.05) {
           dx = this.player.aimX;
           dy = this.player.aimY;
         }
@@ -1293,12 +1319,17 @@ export class LabyrintheEngine {
         const stepDx = (dx / len) * 18;
         const stepDy = (dy / len) * 18;
         const steps = 8 + (evoStage - 1) * 2;
+        const trailColor = evoStage === 3 ? '#fef08a' : '#fbbf24';
         for (let s = 0; s < steps; s++) {
-          this.spawnParticles(this.player.x + this.player.size / 2, this.player.y + this.player.size / 2, evoStage === 3 ? '#fef08a' : '#fbbf24', 2, 55);
-          this.moveWithWallSlide(this.player, stepDx, stepDy);
+          const cx = this.player.x + this.player.size / 2;
+          const cy = this.player.y + this.player.size / 2;
+          this.dashTrail.push({ x: cx, y: cy, color: trailColor, life: 0.24 + s * 0.015, maxLife: 0.24 + s * 0.015 });
+          this.spawnParticles(cx, cy, trailColor, 2, 55);
+          this.moveWithWallSlide(this.player, stepDx, stepDy, true);
           this.clampPlayerToMazeAndDoor();
         }
         this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.45 + (evoStage - 1) * 0.14);
+        this.audio.playAbility('dash');
         break;
       }
       case 'Sorciere': {
@@ -1319,6 +1350,7 @@ export class LabyrintheEngine {
           }
         }
         this.spawnParticles(px, py, '#c084fc', 16 + evoStage * 4, 150);
+        this.audio.playAbility('frost');
         break;
       }
       case 'Robot': {
@@ -1346,25 +1378,33 @@ export class LabyrintheEngine {
       }
       case 'Chevalier': {
         // Valiant Charge: 2 dmg base, 3 dmg at Stage 3
-        let dx = 0;
-        let dy = 0;
+        let dx = this.touchMove.x;
+        let dy = this.touchMove.y;
         if (this.keys.has('arrowleft') || this.keys.has('a') || this.keys.has('q')) dx -= 1;
         if (this.keys.has('arrowright') || this.keys.has('d')) dx += 1;
         if (this.keys.has('arrowup') || this.keys.has('w') || this.keys.has('z')) dy -= 1;
         if (this.keys.has('arrowdown') || this.keys.has('s')) dy += 1;
-        if (dx === 0 && dy === 0) {
+        if (Math.hypot(dx, dy) < 0.05) {
           dx = this.player.aimX;
           dy = this.player.aimY;
         }
         const len = Math.hypot(dx, dy) || 1;
         const struck = new Set<number>();
+        const trailColor = evoStage === 3 ? '#fde047' : '#f87171';
         this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.55 + (evoStage - 1) * 0.14);
         for (let s = 0; s < 8 + (evoStage - 1); s++) {
-          this.moveWithWallSlide(this.player, (dx / len) * 16, (dy / len) * 16);
+          this.dashTrail.push({
+            x: this.player.x + this.player.size / 2,
+            y: this.player.y + this.player.size / 2,
+            color: trailColor,
+            life: 0.28 + s * 0.015,
+            maxLife: 0.28 + s * 0.015,
+          });
+          this.moveWithWallSlide(this.player, (dx / len) * 16, (dy / len) * 16, true);
           this.clampPlayerToMazeAndDoor();
           const cx = this.player.x + this.player.size / 2;
           const cy = this.player.y + this.player.size / 2;
-          this.spawnParticles(cx, cy, evoStage === 3 ? '#fde047' : '#f87171', 2, 70);
+          this.spawnParticles(cx, cy, trailColor, 2, 70);
           for (let j = this.enemies.length - 1; j >= 0; j--) {
             const e = this.enemies[j];
             if (struck.has(e.id)) continue;
@@ -1379,7 +1419,9 @@ export class LabyrintheEngine {
             }
           }
         }
+        if (struck.size > 0) this.hitstopTimer = Math.max(this.hitstopTimer, 0.04);
         this.screenShake = 5;
+        this.audio.playAbility('charge');
         break;
       }
       case 'Magicienne': {
@@ -1388,6 +1430,7 @@ export class LabyrintheEngine {
         this.player.speedTimer = Math.max(this.player.speedTimer, 2.5 + (evoStage - 1) * 0.6);
         this.rings.push({ x: px, y: py, radius: Math.round(220 * evoScale), maxRadius: 24, color: evoStage === 3 ? '#fef08a' : '#2dd4bf', life: 0.55, maxLife: 0.55 });
         this.spawnParticles(px, py, '#2dd4bf', 16 + evoStage * 4, 150);
+        this.audio.playAbility('vortex');
         break;
       }
     }
@@ -1415,7 +1458,7 @@ export class LabyrintheEngine {
       s.stats.totalEnemiesDefeated += 1;
       if (isBoss) s.stats.totalBossesDefeated += 1;
     });
-    if (!this.activeCustomLevel) {
+    if (!this.activeCustomLevel && this.gameMode !== 'arena' && this.activeSaveSlotId) {
       awardEvolutionProgress(this.activeSaveSlotId, this.characterId, {
         enemiesDefeated: 1,
         xp: isBoss ? 65 : 10,
@@ -1423,6 +1466,7 @@ export class LabyrintheEngine {
         bossesDefeated: isBoss ? 1 : 0,
       });
     }
+    this.hitstopTimer = Math.max(this.hitstopTimer, isBoss ? 0.045 : 0.025);
     this.checkAchievements({ justKilledBoss: isBoss });
     this.addScore(reward);
     if (this.currentLevelSpec.objective === 'purge' && this.levelEnemiesKilled === this.purgeTarget) {
@@ -1439,17 +1483,35 @@ export class LabyrintheEngine {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
       this.syncMusic();
       this.spawnParticles(eCx, eCy, '#f59e0b', 26, 185);
-      // Drop the Guardian's golden key fragment onto a safe open tile
+      // Drop the Guardian's golden key fragment onto a guaranteed open floor tile
       if (e.carriesKey) {
         const dropTileCol = Math.max(1, Math.min(this.maze.cols - 2, Math.floor(eCx / TILE_SIZE)));
         const dropTileRow = Math.max(1, Math.min(this.maze.rows - 2, Math.floor(eCy / TILE_SIZE)));
-        let dropX = dropTileCol * TILE_SIZE + TILE_SIZE / 2;
-        let dropY = dropTileRow * TILE_SIZE + TILE_SIZE / 2;
-        if (this.maze.grid[dropTileRow][dropTileCol] !== 0) {
-          const fallback = this.maze.exitTiles[0];
-          dropX = Math.max(1, fallback.col - 2) * TILE_SIZE + TILE_SIZE / 2;
-          dropY = fallback.row * TILE_SIZE + TILE_SIZE / 2;
+        let dropR = dropTileRow;
+        let dropC = dropTileCol;
+        if (this.maze.grid[dropR][dropC] !== 0) {
+          let found = false;
+          const fallback = this.maze.exitTiles[0] ?? { row: dropTileRow, col: dropTileCol };
+          for (let radius = 1; radius <= 5 && !found; radius++) {
+            for (let dr = -radius; dr <= radius && !found; dr++) {
+              for (let dc = -radius; dc <= radius && !found; dc++) {
+                const nr = Math.max(1, Math.min(this.maze.rows - 2, fallback.row + dr));
+                const nc = Math.max(1, Math.min(this.maze.cols - 2, fallback.col + dc));
+                if (this.maze.grid[nr][nc] === 0) {
+                  dropR = nr;
+                  dropC = nc;
+                  found = true;
+                }
+              }
+            }
+          }
+          if (!found && this.floorCellsCache.length > 0) {
+            dropR = this.floorCellsCache[0].row;
+            dropC = this.floorCellsCache[0].col;
+          }
         }
+        const dropX = dropC * TILE_SIZE + TILE_SIZE / 2;
+        const dropY = dropR * TILE_SIZE + TILE_SIZE / 2;
         this.bubbles.push({
           id: 9000 + this.level,
           x: dropX,
@@ -1553,6 +1615,7 @@ export class LabyrintheEngine {
       this.levelSeed = this.maze.seed ?? this.runSeed;
     }
     this.floorCellsCache = getFloorCells(this.maze);
+    this.levelRng = createRng((this.levelSeed || this.runSeed || 1) ^ 0x5f3759df);
     this.levelDamageTaken = 0;
     this.levelStartElapsed = this.elapsedSeconds;
     this.levelStartScore = this.score;
@@ -1560,6 +1623,8 @@ export class LabyrintheEngine {
     this.bubbles = [];
     this.traps = [];
     this.rings = [];
+    this.dashTrail = [];
+    this.hitstopTimer = 0;
     this.sonarWaves = [];
     this.echoPings = [];
     this.sonarCooldown = 0;
@@ -1573,7 +1638,7 @@ export class LabyrintheEngine {
     this.arenaWaveBannerTimer = this.gameMode === 'arena' ? 2.4 : 0;
     this.arenaBubbleAccum = 0;
     this.activeEvent = null;
-    this.nextEventTimer = 14 + Math.random() * 6;
+    this.nextEventTimer = 14 + this.levelRng() * 6;
     this.goldenRainSpawnAccum = 0;
     this.bubblesCollected = 0;
     this.keysCollected = 0;
@@ -1694,6 +1759,12 @@ export class LabyrintheEngine {
           imageKey: otherChars[0].id,
           archetype: 'guardian',
           carriesKey: false,
+          bossVariant: 'stone',
+          bossName: 'Gardien du Sanctuaire',
+          bossMaxPhases: 2,
+          bossPhase: 1,
+          bossTelegraphTimer: 0,
+          bossRecoverTimer: 0,
         });
       }
       this.revealFogOfWar();
@@ -1702,7 +1773,7 @@ export class LabyrintheEngine {
 
     // Regular bubbles (score & bonus/malus effects) tuned by chapter pacing
     const totalBubbles = Math.max(8, Math.min(floorCells.length - 12, 12 + spec.bubbleCountBonus + Math.floor(level * 0.9)));
-    const shuffled = [...floorCells].sort(() => Math.random() - 0.5);
+    const shuffled = shuffleWithRng(floorCells, this.levelRng);
     const usedKeys = new Set<string>();
 
     const specialPool: BubbleType[] =
@@ -1725,7 +1796,7 @@ export class LabyrintheEngine {
         baseY: cy,
         radius: 13,
         type,
-        phase: Math.random() * Math.PI * 2,
+        phase: this.levelRng() * Math.PI * 2,
         collected: false,
       });
     }
@@ -1810,12 +1881,12 @@ export class LabyrintheEngine {
         maxHp: baseHp,
         vision: diff.enemyVision + (archetype === 'shooter' ? 55 : 0),
         state: 'patrol',
-        dirX: Math.random() > 0.5 ? 1 : -1,
-        dirY: Math.random() > 0.5 ? 1 : -1,
+        dirX: this.levelRng() > 0.5 ? 1 : -1,
+        dirY: this.levelRng() > 0.5 ? 1 : -1,
         path: [],
-        recalcTimer: Math.random() * 0.25,
+        recalcTimer: this.levelRng() * 0.25,
         lastTargetCellKey: -1,
-        shootTimer: 0.9 + Math.random() * diff.enemyShootCooldown,
+        shootTimer: 0.9 + this.levelRng() * diff.enemyShootCooldown,
         frozenTimer: 0,
         trappedTimer: 0,
         hitFlash: 0,
@@ -2070,7 +2141,12 @@ export class LabyrintheEngine {
     }
   }
 
-  private moveWithWallSlide(entity: { x: number; y: number; size: number }, dx: number, dy: number): { hitX: boolean; hitY: boolean } {
+  private moveWithWallSlide(
+    entity: { x: number; y: number; size: number },
+    dx: number,
+    dy: number,
+    cornerAssist = false,
+  ): { hitX: boolean; hitY: boolean } {
     let hitX = false;
     let hitY = false;
 
@@ -2116,11 +2192,47 @@ export class LabyrintheEngine {
       }
     }
 
+    // Gentle corridor corner rounding for the player so near-misses slide cleanly into doorways
+    if (cornerAssist) {
+      const maxOverlap = 10;
+      if (hitX && !hitY && Math.abs(dy) < 0.01) {
+        const probeCol = dx > 0 ? Math.floor((entity.x + entity.size + 2) / TILE_SIZE) : Math.floor((entity.x - 2) / TILE_SIZE);
+        const topRow = Math.floor(entity.y / TILE_SIZE);
+        const botRow = Math.floor((entity.y + entity.size - 1) / TILE_SIZE);
+        if (probeCol >= 0 && probeCol < this.maze.cols && topRow !== botRow && topRow >= 0 && botRow < this.maze.rows) {
+          const topWall = this.maze.grid[topRow][probeCol] === 1;
+          const botWall = this.maze.grid[botRow][probeCol] === 1;
+          if (topWall && !botWall) {
+            const overlap = (topRow + 1) * TILE_SIZE - entity.y;
+            if (overlap > 0 && overlap <= maxOverlap) entity.y += Math.min(overlap, Math.abs(dx) * 0.85);
+          } else if (botWall && !topWall) {
+            const overlap = entity.y + entity.size - botRow * TILE_SIZE;
+            if (overlap > 0 && overlap <= maxOverlap) entity.y -= Math.min(overlap, Math.abs(dx) * 0.85);
+          }
+        }
+      } else if (hitY && !hitX && Math.abs(dx) < 0.01) {
+        const probeRow = dy > 0 ? Math.floor((entity.y + entity.size + 2) / TILE_SIZE) : Math.floor((entity.y - 2) / TILE_SIZE);
+        const leftCol = Math.floor(entity.x / TILE_SIZE);
+        const rightCol = Math.floor((entity.x + entity.size - 1) / TILE_SIZE);
+        if (probeRow >= 0 && probeRow < this.maze.rows && leftCol !== rightCol && leftCol >= 0 && rightCol < this.maze.cols) {
+          const leftWall = this.maze.grid[probeRow][leftCol] === 1;
+          const rightWall = this.maze.grid[probeRow][rightCol] === 1;
+          if (leftWall && !rightWall) {
+            const overlap = (leftCol + 1) * TILE_SIZE - entity.x;
+            if (overlap > 0 && overlap <= maxOverlap) entity.x += Math.min(overlap, Math.abs(dy) * 0.85);
+          } else if (rightWall && !leftWall) {
+            const overlap = entity.x + entity.size - rightCol * TILE_SIZE;
+            if (overlap > 0 && overlap <= maxOverlap) entity.x -= Math.min(overlap, Math.abs(dy) * 0.85);
+          }
+        }
+      }
+    }
+
     return { hitX, hitY };
   }
 
   private clampPlayerToMazeAndDoor() {
-    const portalUnlockedNow = this.keysCollected >= this.keysTotal;
+    const portalUnlockedNow = this.isExitUnlocked();
     const exitDoor = this.maze.exitRect;
     const worldW = this.maze.cols * TILE_SIZE;
     const worldH = this.maze.rows * TILE_SIZE;
@@ -2172,6 +2284,7 @@ export class LabyrintheEngine {
       color: profile.projectileColor,
       life: 1.8,
       slowsEnemy: profile.freezeHit,
+      damage: profile.projectileDamage,
     });
 
     this.player.fireCooldown = profile.fireCooldown;
@@ -2251,8 +2364,19 @@ export class LabyrintheEngine {
     if (this.player.speedTimer > 0) speed *= 1.38;
     if (this.player.slowTimer > 0) speed *= 0.65;
 
-    this.moveWithWallSlide(this.player, ix * speed * dt, iy * speed * dt);
+    this.moveWithWallSlide(this.player, ix * speed * dt, iy * speed * dt, true);
     this.clampPlayerToMazeAndDoor();
+
+    // Hold-to-shoot on Spacebar for smooth responsive combat
+    if (this.keys.has(' ') && this.player.fireCooldown <= 0) {
+      this.tryPlayerShoot();
+    }
+
+    // Decay dash/charge afterimage trails
+    for (let i = this.dashTrail.length - 1; i >= 0; i--) {
+      this.dashTrail[i].life -= dt;
+      if (this.dashTrail[i].life <= 0) this.dashTrail.splice(i, 1);
+    }
 
     // Smoothly swing double doors open once all key fragments are collected (locked in Arena mode)
     const portalUnlockedNow = this.isExitUnlocked();
@@ -2358,7 +2482,7 @@ export class LabyrintheEngine {
       if (this.mistDamageTimer > 0) this.mistDamageTimer = Math.max(0, this.mistDamageTimer - dt);
       if (pCx < this.mistFrontX && this.mistDamageTimer <= 0) {
         this.mistDamageTimer = 1.25;
-        this.damagePlayer();
+        this.damagePlayer({ ignoreShield: true, ignoreCompanion: true });
         this.floatingTexts.push({
           x: pCx,
           y: pCy - 24,
@@ -2497,7 +2621,10 @@ export class LabyrintheEngine {
           e.state = 'patrol';
         }
 
-        if (e.state === 'chase') {
+        // Boss recovery window after a salvo: pause movement and attacks cleanly
+        if (e.archetype === 'guardian' && (e.bossRecoverTimer ?? 0) > 0) {
+          e.bossRecoverTimer = Math.max(0, (e.bossRecoverTimer ?? 0) - dt);
+        } else if (e.state === 'chase') {
           e.recalcTimer += dt;
           const targetCellKey = playerCell.row * this.maze.cols + playerCell.col;
           const recalcInterval = dist < 240 ? 0.28 : 0.55;
@@ -2531,6 +2658,8 @@ export class LabyrintheEngine {
               maxPh >= 3 && hpRatio <= 0.34 ? 3 : maxPh >= 2 && hpRatio <= 0.67 ? 2 : 1;
             if ((e.bossPhase ?? 1) < nextPhase) {
               e.bossPhase = nextPhase;
+              this.screenShake = Math.max(this.screenShake, 5);
+              this.audio.playBossPhase(nextPhase);
               this.rings.push({
                 x: eCx,
                 y: eCy,
@@ -2548,9 +2677,6 @@ export class LabyrintheEngine {
                 life: 1.2,
                 maxLife: 1.2,
               });
-            }
-            if ((e.bossRecoverTimer ?? 0) > 0) {
-              e.bossRecoverTimer = Math.max(0, (e.bossRecoverTimer ?? 0) - dt);
             }
           }
 
@@ -2650,6 +2776,31 @@ export class LabyrintheEngine {
       // Enemy-player contact damage
       if (this.player.invulnTimer <= 0 && rectsOverlap(e.x, e.y, e.size, e.size, this.player.x, this.player.y, this.player.size, this.player.size)) {
         this.damagePlayer();
+      }
+    }
+
+    // Light pairwise separation so chasing enemies do not stack on identical pixels
+    for (let i = 0; i < this.enemies.length; i++) {
+      const a = this.enemies[i];
+      if (a.trappedTimer > 0) continue;
+      for (let j = i + 1; j < this.enemies.length; j++) {
+        const b = this.enemies[j];
+        if (b.trappedTimer > 0) continue;
+        const ax = a.x + a.size / 2;
+        const ay = a.y + a.size / 2;
+        const bx = b.x + b.size / 2;
+        const by = b.y + b.size / 2;
+        const dx = bx - ax;
+        const dy = by - ay;
+        const dist = Math.hypot(dx, dy);
+        const minDist = (a.size + b.size) * 0.44;
+        if (dist < minDist) {
+          const nx = dist > 0.01 ? dx / dist : 1;
+          const ny = dist > 0.01 ? dy / dist : 0;
+          const push = Math.min(40 * dt, (minDist - dist) * 0.5);
+          this.moveWithWallSlide(a, -nx * push, -ny * push);
+          this.moveWithWallSlide(b, nx * push, ny * push);
+        }
       }
     }
 
@@ -2774,7 +2925,7 @@ export class LabyrintheEngine {
 
         for (const b of this.bubbles) {
           if (b.type !== 'cle') continue;
-          const keyId = `${Math.round(b.x)}_${Math.round(b.y)}`;
+          const keyId = String(b.id);
           if (w.detectedKeys.has(keyId)) continue;
           if (Math.abs(Math.hypot(b.x - w.x, b.y - w.y) - w.radius) <= 30) {
             w.detectedKeys.add(keyId);
@@ -2835,10 +2986,10 @@ export class LabyrintheEngine {
     this.addScore(this.levelBonus);
 
     const levelTimeSec = Math.max(0, this.elapsedSeconds - this.levelStartElapsed);
-    const levelScore = Math.max(0, this.score - this.levelStartScore);
-    const stars = this.levelDamageTaken === 0 ? (levelTimeSec <= 75 ? 3 : 2) : this.levelDamageTaken <= 1 ? 2 : 1;
+    const threeStarSec = Math.round(60 + this.maze.cols * this.maze.rows * 0.055);
+    const stars = this.levelDamageTaken === 0 ? (levelTimeSec <= threeStarSec ? 3 : 2) : this.levelDamageTaken <= 1 ? 2 : 1;
+    let levelScore = Math.max(0, this.score - this.levelStartScore);
     this.lastLevelStars = stars;
-    this.lastLevelScore = levelScore;
 
     if (!this.activeCustomLevel) {
       updateSave((s) => {
@@ -2846,6 +2997,51 @@ export class LabyrintheEngine {
         s.stats.totalPlayTimeSec += levelTimeSec;
         if (this.levelDamageTaken === 0) s.stats.perfectLevels += 1;
       });
+
+      // Compute newly completed chapter bonuses BEFORE recording level score so records include them
+      const preSave = loadSave();
+      const projectedLevels = {
+        ...preSave.levels,
+        [levelKey(this.difficultyId, this.level)]: {
+          ...(preSave.levels[levelKey(this.difficultyId, this.level)] ?? {
+            bestScore: 0,
+            bestTimeSec: levelTimeSec,
+            stars: 0,
+            completed: true,
+            attempts: 1,
+          }),
+          completed: true,
+        },
+      };
+      const completedChapterIds: AchievementId[] = [];
+      let chapterShards = 0;
+      let chapterXp = 0;
+      const newlyClaimedKeys: string[] = [];
+      for (const ch of CHAPTERS) {
+        if (isChapterComplete(projectedLevels, this.difficultyId, ch)) {
+          completedChapterIds.push(ch.achievementId);
+          const rewardKey = `${this.difficultyId}:${ch.id}`;
+          if (this.activeSaveSlotId && this.gameMode !== 'arena') {
+            const slot = preSave.saveSlots.find((s) => s.id === this.activeSaveSlotId);
+            if (slot && !(slot.claimedChapterRewards ?? []).includes(rewardKey) && !newlyClaimedKeys.includes(rewardKey)) {
+              this.addScore(ch.rewardBonusScore);
+              this.levelBonus += ch.rewardBonusScore;
+              newlyClaimedKeys.push(rewardKey);
+              chapterShards += 8;
+              chapterXp += 100;
+            }
+          }
+        }
+      }
+      if (newlyClaimedKeys.length > 0 && this.activeSaveSlotId) {
+        updateSaveSlot(this.activeSaveSlotId, (draft) => {
+          draft.claimedChapterRewards = [...(draft.claimedChapterRewards ?? []), ...newlyClaimedKeys];
+          draft.totalScore = this.score;
+        });
+      }
+
+      levelScore = Math.max(0, this.score - this.levelStartScore);
+      this.lastLevelScore = levelScore;
 
       const recResult = recordLevelCompletion({
         difficulty: this.difficultyId,
@@ -2865,36 +3061,14 @@ export class LabyrintheEngine {
       this.lastLevelBestScore = recResult.newBestScore;
       this.isNewLevelRecord = recResult.isNewRecord;
 
-      // Grant evolution shards & hero XP for completing the level
-      awardEvolutionProgress(this.activeSaveSlotId, this.characterId, {
-        shards: stars,
-        xp: 45 + stars * 20 + (this.isReplayMode ? 0 : 25),
-        levelsCompleted: this.isReplayMode ? 0 : 1,
-      });
-
-      // Detect newly completed chapters & grant chapter bonus + shards + achievement once per difficulty
-      const latestSave = loadSave();
-      const completedChapterIds: AchievementId[] = [];
-      for (const ch of CHAPTERS) {
-        if (isChapterComplete(latestSave.levels, this.difficultyId, ch)) {
-          completedChapterIds.push(ch.achievementId);
-          const rewardKey = `${this.difficultyId}:${ch.id}`;
-          if (this.activeSaveSlotId) {
-            const slot = latestSave.saveSlots.find((s) => s.id === this.activeSaveSlotId);
-            if (slot && !(slot.claimedChapterRewards ?? []).includes(rewardKey)) {
-              this.addScore(ch.rewardBonusScore);
-              this.levelBonus += ch.rewardBonusScore;
-              updateSaveSlot(this.activeSaveSlotId, (draft) => {
-                draft.claimedChapterRewards = [...(draft.claimedChapterRewards ?? []), rewardKey];
-                draft.totalScore = this.score;
-              });
-              awardEvolutionProgress(this.activeSaveSlotId, this.characterId, {
-                shards: 8,
-                xp: 100,
-              });
-            }
-          }
-        }
+      // Grant evolution shards & hero XP (diminishing shards in replay mode to avoid L1 farming)
+      if (this.gameMode !== 'arena' && this.activeSaveSlotId) {
+        const replayShards = stars === 3 ? 1 : 0;
+        awardEvolutionProgress(this.activeSaveSlotId, this.characterId, {
+          shards: (this.isReplayMode ? replayShards : stars) + chapterShards,
+          xp: 45 + stars * 20 + (this.isReplayMode ? 0 : 25) + chapterXp,
+          levelsCompleted: this.isReplayMode ? 0 : 1,
+        });
       }
 
       this.checkAchievements({
@@ -2908,6 +3082,7 @@ export class LabyrintheEngine {
         this.captureCheckpoint(this.score, this.elapsedSeconds, this.totalEnemiesDefeated, this.player.trapCharges);
       }
     } else {
+      this.lastLevelScore = levelScore;
       this.lastLevelBestScore = levelScore;
       this.isNewLevelRecord = false;
     }
@@ -2950,7 +3125,7 @@ export class LabyrintheEngine {
       updateSave((s) => {
         s.stats.totalKeysCollected += 1;
       });
-      if (!this.activeCustomLevel) {
+      if (!this.activeCustomLevel && this.gameMode !== 'arena' && this.activeSaveSlotId) {
         awardEvolutionProgress(this.activeSaveSlotId, this.characterId, {
           shards: 1,
           xp: 12,
@@ -3069,12 +3244,12 @@ export class LabyrintheEngine {
     }
   }
 
-  private damagePlayer() {
+  private damagePlayer(options?: { ignoreShield?: boolean; ignoreCompanion?: boolean }) {
     if (this.player.invulnTimer > 0 || this.devFlags.invincible) return;
 
-    // Rechargeable shield absorbs the hit before HP is lost
-    if (this.player.shieldActive) {
-      const profile = CHARACTER_BY_ID[this.characterId];
+    // Rechargeable shield absorbs the hit before HP is lost (bypassed by Timed mode mist)
+    if (this.player.shieldActive && !options?.ignoreShield) {
+      const profile = this.getActiveProfile();
       this.player.shieldActive = false;
       this.player.shieldCooldown = profile.shieldRecharge;
       this.player.invulnTimer = 1.0;
@@ -3094,8 +3269,8 @@ export class LabyrintheEngine {
       return;
     }
 
-    // Emergency sacrifice rescue (Option C): awakened companion absorbs the fatal hit!
-    if (this.companion.active) {
+    // Emergency sacrifice rescue (Option C): awakened companion absorbs the fatal hit (bypassed by mist)
+    if (this.companion.active && !options?.ignoreCompanion) {
       this.companion.active = false;
       this.companion.charges = 0;
       this.player.invulnTimer = 1.65;
@@ -3546,8 +3721,21 @@ export class LabyrintheEngine {
     drawSconce(ex.y + 2);
     drawSconce(ex.y + ex.h - 2);
 
-    // Subtle crisp slate crest above the doorway showing key-fragment progress (never covering the door)
-    const labelText = portalUnlocked ? 'SORTIE →' : `🔑 ${this.keysCollected}/${this.keysTotal}`;
+    // Subtle crisp slate crest above the doorway synced with current mode & objective
+    let labelText: string;
+    if (this.gameMode === 'arena') {
+      labelText = 'ARÈNE';
+    } else if (portalUnlocked) {
+      labelText = 'SORTIE →';
+    } else if (this.keysCollected < this.keysTotal) {
+      labelText = `🔑 ${this.keysCollected}/${this.keysTotal}`;
+    } else if (!this.activeCustomLevel && this.currentLevelSpec.objective === 'bubbles') {
+      labelText = `◎ ${this.bubblesCollected}/${this.bubblesQuota}`;
+    } else if (!this.activeCustomLevel && this.currentLevelSpec.objective === 'purge') {
+      labelText = `⚔ ${this.levelEnemiesKilled}/${this.purgeTarget}`;
+    } else {
+      labelText = `🔑 ${this.keysCollected}/${this.keysTotal}`;
+    }
     ctx.font = '700 10.5px "Plus Jakarta Sans", sans-serif';
     const labelW = ctx.measureText(labelText).width + 12;
     const labelX = ex.x + ex.w / 2 - labelW / 2 - 4;
@@ -3617,25 +3805,6 @@ export class LabyrintheEngine {
         continue;
       }
 
-      const haloR = b.radius + 7 + Math.sin(b.phase * 1.4) * 2;
-      const g = ctx.createRadialGradient(b.x, b.y, b.radius * 0.2, b.x, b.y, haloR);
-      g.addColorStop(0, meta.glow);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, haloR, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = meta.color;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = 'rgba(255,255,255,0.45)';
-      ctx.beginPath();
-      ctx.arc(b.x - b.radius * 0.3, b.y - b.radius * 0.32, b.radius * 0.28, 0, Math.PI * 2);
-      ctx.fill();
-
       if (b.goldRain) {
         const gPulse = 0.5 + 0.5 * Math.sin(this.runTime * 8 + b.phase);
         const halo = ctx.createRadialGradient(b.x, b.y, 2, b.x, b.y, b.radius + 10 + gPulse * 5);
@@ -3655,6 +3824,24 @@ export class LabyrintheEngine {
         ctx.fill();
         ctx.strokeStyle = '#fef08a';
       } else {
+        const haloR = b.radius + 7 + Math.sin(b.phase * 1.4) * 2;
+        const g = ctx.createRadialGradient(b.x, b.y, b.radius * 0.2, b.x, b.y, haloR);
+        g.addColorStop(0, meta.glow);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, haloR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = meta.color;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.beginPath();
+        ctx.arc(b.x - b.radius * 0.3, b.y - b.radius * 0.32, b.radius * 0.28, 0, Math.PI * 2);
+        ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,0.65)';
       }
       ctx.lineWidth = 1.2;
@@ -3741,6 +3928,54 @@ export class LabyrintheEngine {
 
       this.drawToken(e.imageKey, eCx, eCy, e.size / 2, ring, e.state === 'chase' || isBoss ? 0.98 : 0.76);
 
+      // Distinct hostile silhouette overlay so enemies read instantly against friendly heroes
+      ctx.save();
+      ctx.fillStyle = isBoss ? 'rgba(20, 8, 18, 0.36)' : 'rgba(69, 10, 10, 0.34)';
+      ctx.beginPath();
+      ctx.arc(eCx, eCy, e.size / 2, 0, Math.PI * 2);
+      ctx.fill();
+      if (isBoss) {
+        // Jagged crown spikes around Guardian boss
+        ctx.strokeStyle = bossPalette.ring;
+        ctx.lineWidth = 2;
+        for (let k = 0; k < 6; k++) {
+          const ang = this.runTime * 0.8 + (k * Math.PI * 2) / 6;
+          ctx.beginPath();
+          ctx.moveTo(eCx + Math.cos(ang) * (e.size * 0.48), eCy + Math.sin(ang) * (e.size * 0.48));
+          ctx.lineTo(eCx + Math.cos(ang) * (e.size * 0.66), eCy + Math.sin(ang) * (e.size * 0.66));
+          ctx.stroke();
+        }
+      } else if (e.archetype === 'shooter') {
+        // Crimson diamond badge for ranged enemies
+        ctx.fillStyle = '#f43f5e';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(eCx + e.size * 0.38, eCy + e.size * 0.16);
+        ctx.lineTo(eCx + e.size * 0.56, eCy + e.size * 0.34);
+        ctx.lineTo(eCx + e.size * 0.38, eCy + e.size * 0.52);
+        ctx.lineTo(eCx + e.size * 0.2, eCy + e.size * 0.34);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Hostile jagged corner horns for scout enemies
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.moveTo(eCx - e.size * 0.36, eCy - e.size * 0.28);
+        ctx.lineTo(eCx - e.size * 0.48, eCy - e.size * 0.52);
+        ctx.lineTo(eCx - e.size * 0.18, eCy - e.size * 0.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(eCx + e.size * 0.36, eCy - e.size * 0.28);
+        ctx.lineTo(eCx + e.size * 0.48, eCy - e.size * 0.52);
+        ctx.lineTo(eCx + e.size * 0.18, eCy - e.size * 0.4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
       // Bubble cage when trapped
       if (e.trappedTimer > 0) {
         ctx.save();
@@ -3759,14 +3994,15 @@ export class LabyrintheEngine {
         const bw = isBoss ? 52 : 28;
         ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
         ctx.fillRect(eCx - bw / 2, e.y - (isBoss ? 12 : 9), bw, isBoss ? 5 : 4);
-        ctx.fillStyle = isBoss ? '#f59e0b' : '#f43f5e';
+        ctx.fillStyle = isBoss ? bossPalette.bar : '#f43f5e';
         ctx.fillRect(eCx - bw / 2, e.y - (isBoss ? 12 : 9), bw * (e.hp / e.maxHp), isBoss ? 5 : 4);
         if (isBoss) {
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillStyle = '#fde68a';
           ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
-          ctx.fillText(e.carriesKey ? 'Gardien 🔑' : 'Gardien', eCx, e.y - 20);
+          const bLabel = e.bossName ?? 'Gardien';
+          ctx.fillText(e.carriesKey ? `${bLabel} 🔑` : bLabel, eCx, e.y - 20);
         }
       }
 
@@ -3873,6 +4109,18 @@ export class LabyrintheEngine {
         ctx.beginPath();
         ctx.arc(pCx, pCy, this.player.size / 2 + (evoStage === 3 ? 16 : 9), 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
+      }
+
+      // Dash & Charge afterimage silhouettes
+      for (const tr of this.dashTrail) {
+        const tAlpha = Math.max(0, (tr.life / tr.maxLife) * 0.48);
+        ctx.save();
+        ctx.globalAlpha = tAlpha;
+        ctx.fillStyle = tr.color;
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y, this.player.size * 0.44, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
 
@@ -4264,28 +4512,33 @@ export class LabyrintheEngine {
         ctx.restore();
       }
 
-      // Subtle atmospheric edge framing matching selected theme
+      // Subtle atmospheric edge framing matching selected theme (cached per viewport/theme)
       if (theme !== 'classic') {
-        const vig = ctx.createRadialGradient(
-          this.viewW / 2,
-          this.viewH / 2,
-          Math.min(this.viewW, this.viewH) * 0.34,
-          this.viewW / 2,
-          this.viewH / 2,
-          Math.max(this.viewW, this.viewH) * 0.78,
-        );
-        vig.addColorStop(0, 'rgba(0,0,0,0)');
-        vig.addColorStop(
-          1,
-          theme === 'horror'
-            ? 'rgba(18,6,14,0.24)'
-            : theme === 'ice'
-              ? 'rgba(8,36,68,0.2)'
-              : theme === 'magma'
-                ? 'rgba(42,10,4,0.22)'
-                : 'rgba(6,36,24,0.2)',
-        );
-        ctx.fillStyle = vig;
+        const vKey = `${this.viewW}x${this.viewH}x${theme}`;
+        if (this.cachedVignetteKey !== vKey || !this.cachedVignette) {
+          const vig = ctx.createRadialGradient(
+            this.viewW / 2,
+            this.viewH / 2,
+            Math.min(this.viewW, this.viewH) * 0.34,
+            this.viewW / 2,
+            this.viewH / 2,
+            Math.max(this.viewW, this.viewH) * 0.78,
+          );
+          vig.addColorStop(0, 'rgba(0,0,0,0)');
+          vig.addColorStop(
+            1,
+            theme === 'horror'
+              ? 'rgba(18,6,14,0.24)'
+              : theme === 'ice'
+                ? 'rgba(8,36,68,0.2)'
+                : theme === 'magma'
+                  ? 'rgba(42,10,4,0.22)'
+                  : 'rgba(6,36,24,0.2)',
+          );
+          this.cachedVignetteKey = vKey;
+          this.cachedVignette = vig;
+        }
+        ctx.fillStyle = this.cachedVignette;
         ctx.fillRect(0, 0, this.viewW, this.viewH);
       }
 
@@ -4375,7 +4628,7 @@ export class LabyrintheEngine {
           targetX = ex.x + ex.w / 2;
           targetY = ex.y + ex.h / 2;
           pointerColor = '#10b981';
-        } else {
+        } else if (this.keysCollected < this.keysTotal) {
           // Point gently toward nearest remaining key fragment (without drawing any path)
           let bestDist = Infinity;
           for (const b of this.bubbles) {
@@ -4398,6 +4651,31 @@ export class LabyrintheEngine {
             }
           }
           pointerColor = '#facc15';
+        } else if (!this.activeCustomLevel && this.currentLevelSpec.objective === 'bubbles' && this.bubblesCollected < this.bubblesQuota) {
+          let bestDist = Infinity;
+          for (const b of this.bubbles) {
+            if (b.type === 'cle') continue;
+            const d = Math.hypot(b.x - pCx, b.y - pCy);
+            if (d < bestDist) {
+              bestDist = d;
+              targetX = b.x;
+              targetY = b.y;
+            }
+          }
+          pointerColor = '#38bdf8';
+        } else if (!this.activeCustomLevel && this.currentLevelSpec.objective === 'purge' && this.levelEnemiesKilled < this.purgeTarget) {
+          let bestDist = Infinity;
+          for (const e of this.enemies) {
+            const bx = e.x + e.size / 2;
+            const by = e.y + e.size / 2;
+            const d = Math.hypot(bx - pCx, by - pCy);
+            if (d < bestDist) {
+              bestDist = d;
+              targetX = bx;
+              targetY = by;
+            }
+          }
+          pointerColor = '#fb7185';
         }
 
         if (targetX !== null && targetY !== null) {
@@ -4478,14 +4756,15 @@ export class LabyrintheEngine {
     auraColor: string,
   ) {
     const ctx = this.ctx;
-    const evoImg = this.evoImages.get(`${id}_${stage}`);
+    const key = `${id}_${stage}`;
+    const evoImg = this.evoImageFailed.has(key) ? undefined : this.evoImages.get(key);
     if (!evoImg || !evoImg.complete || evoImg.naturalWidth <= 0) {
-      // Fallback to circular token while evolved sprites finish loading
+      // Fallback to circular token while evolved sprites finish loading or if missing
       this.drawToken(id, cx, cy, hitboxSize / 2, accentColor, 1);
       return;
     }
 
-    const targetH = stage === 3 ? 68 : stage === 2 ? 56 : 46;
+    const targetH = stage === 3 ? 54 : stage === 2 ? 48 : 44;
     const aspect = evoImg.naturalWidth / Math.max(1, evoImg.naturalHeight);
     let drawH = targetH;
     let drawW = drawH * aspect;
@@ -4717,7 +4996,9 @@ export class LabyrintheEngine {
   }
 
   private emitHud() {
+    this.lastHudEmitAt = this.runTime;
     const activeSlot = getSaveSlotById(this.activeSaveSlotId) ?? getActiveSaveSlot();
+    const saveSlotsCount = listSaveSlots().length;
     const profile = this.getActiveProfile();
     const effTheme = this.getEffectiveTheme();
     const effects: ActiveEffectView[] = [];
@@ -4821,9 +5102,9 @@ export class LabyrintheEngine {
       isNewLevelRecord: this.isNewLevelRecord,
       isReplayMode: this.isReplayMode,
       activeSaveSlotId: this.activeSaveSlotId,
-      activeSaveSlotName: getSaveSlotById(this.activeSaveSlotId)?.name ?? null,
-      saveSlotsCount: listSaveSlots().length,
-      activeSaveSlot: getActiveSaveSlot(),
+      activeSaveSlotName: activeSlot?.name ?? null,
+      saveSlotsCount,
+      activeSaveSlot: activeSlot,
       isCustomLevel: Boolean(this.activeCustomLevel),
       customLevelName: this.activeCustomLevel?.name ?? null,
       invincible: this.devFlags.invincible,

@@ -44,7 +44,7 @@ const INITIAL_HUD: HudSnapshot = {
   enemiesRemaining: 0,
   enemiesDefeated: 0,
   elapsedSeconds: 0,
-  character: 'Mercenaire',
+  character: 'Sorcier',
   difficulty: 'normale',
   gameMode: 'classic',
   theme: 'classic',
@@ -73,7 +73,7 @@ const INITIAL_HUD: HudSnapshot = {
   bossAlive: false,
   bossHp: 0,
   bossMaxHp: 0,
-  abilityName: 'Dash éclair',
+  abilityName: 'Éclat solaire',
   abilityReady: true,
   abilityProgress: 1,
   abilityRemaining: 0,
@@ -129,6 +129,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
   const [savesOpen, setSavesOpen] = useState(false);
+  const [savesNewGameError, setSavesNewGameError] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [evolutionOpen, setEvolutionOpen] = useState(false);
   const [touchConfig, setTouchConfig] = useState<TouchControlsConfig>(() => loadSave().preferences.touchControls);
@@ -273,14 +274,14 @@ export default function App() {
     const engine = engineRef.current;
     if (!engine) return { ok: false, error: 'Moteur de jeu indisponible.' };
     const result = engine.startNewGame(name ? { name } : undefined);
-    if (result.ok && !readTutorialDone()) {
+    if (result.ok && hud.gameMode !== 'arena' && !readTutorialDone()) {
       setTutorialSteps(INITIAL_STEPS);
       setTutorialCompletedBanner(false);
       setTutorialActive(true);
       tutorialActiveRef.current = true;
     }
     return result;
-  }, []);
+  }, [hud.gameMode]);
 
   const openGuide = useCallback(() => {
     if (hud.screen === 'PLAYING') {
@@ -355,17 +356,23 @@ export default function App() {
         toggleDevMode();
         return;
       }
+      const target = e.target as HTMLElement | null;
+      const isTypingField = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
       if (modalOpenRef.current) {
         if (e.key === 'Escape') {
           setGuideOpen(false);
           setSettingsOpen(false);
           setProgressOpen(false);
           setSavesOpen(false);
+          setSavesNewGameError(null);
           setEditorOpen(false);
           setEvolutionOpen(false);
+        } else if (!isTypingField && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+          e.preventDefault();
         }
         return;
       }
+      if (isTypingField) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
         e.preventDefault();
       }
@@ -491,6 +498,10 @@ export default function App() {
           onOpenEvolution={() => {
             engineRef.current?.playNav();
             setEvolutionOpen(true);
+          }}
+          onOpenEditor={() => {
+            engineRef.current?.playNav();
+            setEditorOpen(true);
           }}
           onOpenSettings={() => {
             engineRef.current?.playNav();
@@ -618,26 +629,31 @@ export default function App() {
           <SavesModal
             open={savesOpen}
             activeSlotId={hud.activeSaveSlotId}
+            newGameError={savesNewGameError}
             onClose={() => {
               engineRef.current?.playNav();
+              setSavesNewGameError(null);
               setSavesOpen(false);
             }}
             onContinueSlot={(slotId) => {
+              setSavesNewGameError(null);
               setSavesOpen(false);
               engineRef.current?.continueSavedRun(slotId);
             }}
-            onNewGame={() => {
-              setSavesOpen(false);
-              const res = startGame();
-              if (!res.ok) {
-                setSavesOpen(true);
+            onNewGame={(customName?: string) => {
+              setSavesNewGameError(null);
+              const res = startGame(customName);
+              if (res.ok) {
+                setSavesOpen(false);
+              } else {
+                setSavesNewGameError(res.error ?? 'Impossible de créer une nouvelle partie.');
               }
             }}
             onSlotsChanged={() => engineRef.current?.syncSaveSlots()}
           />
         )}
 
-        {devFlags.enabled && (
+        {devFlags.enabled && !editorOpen && (
           <DevToolsPanel
             flags={devFlags}
             hud={hud}

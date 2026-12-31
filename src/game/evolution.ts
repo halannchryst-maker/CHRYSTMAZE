@@ -175,7 +175,7 @@ export const EVOLUTION_TREES: Record<CharacterId, CharacterEvolutionTree> = {
         passiveDesc: '+10 % vitesse, +1 PV max et projectiles surpuissants.',
         abilityUpgradeNote: 'Flèche perforante (3 dégâts), recharge -22 %.',
         stageImageOverride: '/assets/characters/evo/Archer_3.png',
-        deltas: { speedMultDelta: 0.1, maxHpDelta: 1, fireCooldownMult: 0.82, lightBonusDelta: 24, magnetRadiusDelta: 14, projectileSpeedDelta: 85, shieldRechargeMult: 0.86, abilityCooldownMult: 0.78, projectileDamage: 1, dangerSenseRadius: 230 },
+        deltas: { speedMultDelta: 0.1, maxHpDelta: 1, fireCooldownMult: 0.82, lightBonusDelta: 24, magnetRadiusDelta: 14, projectileSpeedDelta: 85, shieldRechargeMult: 0.86, abilityCooldownMult: 0.78, projectileDamage: 2, dangerSenseRadius: 230 },
         requirements: STAGE_3_REQ,
       },
     ],

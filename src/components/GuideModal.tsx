@@ -30,7 +30,7 @@ const BUBBLE_DESCRIPTIONS: { type: BubbleType; name: string; desc: string }[] = 
 ];
 
 const CONTROLS: { action: string; keyboard: string; other: string }[] = [
-  { action: 'Se déplacer', keyboard: 'Flèches / ZQSD / WASD', other: 'Pavé directionnel (mobile)' },
+  { action: 'Se déplacer', keyboard: 'Flèches / ZQSD / WASD', other: 'Joystick analogique (mobile)' },
   { action: 'Tirer une bulle', keyboard: 'Espace', other: 'Clic gauche / Bouton viseur' },
   { action: 'Poser une bulle-piège', keyboard: 'E', other: 'Bouton piège violet' },
   { action: 'Pouvoir actif du héros', keyboard: 'F ou Shift', other: 'Bouton éclair' },
@@ -57,8 +57,12 @@ export function GuideModal({ onClose, onStartTutorial }: GuideModalProps) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="guide-modal-title"
+      onClick={onClose}
     >
-      <div className="w-full max-w-4xl max-h-[90dvh] flex flex-col rounded-2xl bg-slate-900/97 ring-1 ring-slate-700/80 shadow-2xl overflow-hidden text-slate-100 animate-modal-in">
+      <div
+        className="w-full max-w-4xl max-h-[90dvh] flex flex-col rounded-2xl bg-slate-900/97 ring-1 ring-slate-700/80 shadow-2xl overflow-hidden text-slate-100 animate-modal-in"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex items-center justify-between gap-4 px-5 sm:px-7 py-4 border-b border-slate-700/70 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -140,9 +144,9 @@ export function GuideModal({ onClose, onStartTutorial }: GuideModalProps) {
                   </p>
                 </div>
                 <div className="rounded-xl bg-purple-950/35 ring-1 ring-purple-500/35 p-4 space-y-1">
-                  <div className="font-semibold text-purple-300">Contre-la-montre (+30 %) & Arène · Survie</div>
+                  <div className="font-semibold text-purple-300">Chrono (Contre-la-montre, +30 %) & Arène · Survie</div>
                   <p className="text-xs text-slate-300">
-                    En <em>Contre-la-montre</em>, une <strong>brume sombre</strong> avance depuis l’entrée : atteins la sortie avant d’être englouti ! En <em>Arène / Survie</em>, le labyrinthe est plus ouvert avec des vagues croissantes et des bulles qui réapparaissent.
+                    En <em>Chrono (Contre-la-montre)</em>, une <strong>brume sombre</strong> avance depuis l’entrée : atteins la sortie avant d’être englouti ! En <em>Arène · Survie</em>, le labyrinthe est plus ouvert avec des vagues croissantes et des bulles qui réapparaissent.
                   </p>
                 </div>
               </div>
@@ -220,7 +224,11 @@ export function GuideModal({ onClose, onStartTutorial }: GuideModalProps) {
           )}
 
           {tab === 'heros' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-3">
+              <div className="rounded-xl bg-amber-950/30 ring-1 ring-amber-500/30 px-3.5 py-2.5 text-xs text-slate-200">
+                <strong className="text-amber-300">Évolution des héros (Stades I → III)</strong> : gagne de l’XP et des éclats en terminant des niveaux et en battant les Gardiens pour améliorer durablement chaque héros. Les statistiques ci-dessous correspondent au Stade I de base.
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {CHARACTERS.map((hero) => (
                 <div
                   key={hero.id}
@@ -248,6 +256,7 @@ export function GuideModal({ onClose, onStartTutorial }: GuideModalProps) {
                   </div>
                 </div>
               ))}
+              </div>
             </div>
           )}
 

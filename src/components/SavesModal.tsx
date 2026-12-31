@@ -8,9 +8,10 @@ import type { GameModeId, SaveSlot } from '../game/types';
 interface SavesModalProps {
   open: boolean;
   activeSlotId: string | null;
+  newGameError?: string | null;
   onClose: () => void;
   onContinueSlot: (slotId: string) => void;
-  onNewGame: () => void;
+  onNewGame: (name?: string) => void;
   onSlotsChanged: () => void;
 }
 
@@ -37,6 +38,7 @@ function formatDate(ts: number): string {
 export const SavesModal: React.FC<SavesModalProps> = ({
   open,
   activeSlotId,
+  newGameError = null,
   onClose,
   onContinueSlot,
   onNewGame,
@@ -93,8 +95,12 @@ export const SavesModal: React.FC<SavesModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Mes sauvegardes"
+      onClick={onClose}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700/75 bg-[#0d1322] text-slate-100 shadow-2xl animate-modal-in">
+      <div
+        className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700/75 bg-[#0d1322] text-slate-100 shadow-2xl animate-modal-in"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5 min-w-0">
             <FolderOpen className="h-5 w-5 text-amber-300 shrink-0" />
@@ -110,7 +116,7 @@ export const SavesModal: React.FC<SavesModalProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={onNewGame}
+              onClick={() => onNewGame()}
               className="inline-flex items-center gap-1.5 min-h-[40px] rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-amber-400 cursor-pointer whitespace-nowrap"
             >
               <Plus className="h-4 w-4 shrink-0" />
@@ -126,6 +132,12 @@ export const SavesModal: React.FC<SavesModalProps> = ({
             </button>
           </div>
         </div>
+
+        {newGameError && (
+          <div className="border-b border-rose-500/30 bg-rose-950/60 px-4 py-2 text-xs font-medium text-rose-200 sm:px-6">
+            {newGameError}
+          </div>
+        )}
 
         {feedback && (
           <div className="border-b border-slate-800 bg-slate-900/80 px-4 py-2 text-xs text-amber-200 sm:px-6">
@@ -145,7 +157,7 @@ export const SavesModal: React.FC<SavesModalProps> = ({
               </div>
               <button
                 type="button"
-                onClick={onNewGame}
+                onClick={() => onNewGame()}
                 className="inline-flex items-center gap-2 min-h-[44px] rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 cursor-pointer"
               >
                 <Plus className="h-4 w-4" />

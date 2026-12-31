@@ -207,7 +207,7 @@ const LEVEL_TITLES: string[] = [
   'Couloir des Cristaux',
   'Galerie du Blizzard',
   'Clairière Boréale',
-  'Mirroir de Glace',
+  'Miroir de Glace',
   'Trône du Seigneur',
   // Chapitre 4 — Forge Volcanique (19–24)
   'Seuil de Basalte',
@@ -470,6 +470,18 @@ export function getChapterForLevel(level: number): ChapterDef {
   return CHAPTERS[endlessIdx];
 }
 
+function formatChapterGuardianName(chapterName: string): string {
+  const noun = chapterName.split(' ')[0];
+  const feminineNouns = new Set(['Forge', 'Crypte', 'Forêt', 'Tour', 'Citadelle', 'Caverne']);
+  if (feminineNouns.has(noun)) {
+    return `Gardien de la ${noun}`;
+  }
+  if (/^[AEIOUYÉÈÊÀÂÔÛÎ]/i.test(noun)) {
+    return `Gardien de l’${noun}`;
+  }
+  return `Gardien du ${noun}`;
+}
+
 export function getLevelSpec(level: number): LevelSpec {
   const safe = Math.max(1, Math.floor(level));
   const chapter = getChapterForLevel(safe);
@@ -478,7 +490,7 @@ export function getLevelSpec(level: number): LevelSpec {
     return {
       ...direct,
       chapter,
-      bossName: direct.isChapterBoss ? chapter.bossName : `Gardien du ${chapter.name.split(' ')[0]}`,
+      bossName: direct.isChapterBoss ? chapter.bossName : formatChapterGuardianName(chapter.name),
       bossVariant: chapter.bossVariant,
       isEndless: false,
     };

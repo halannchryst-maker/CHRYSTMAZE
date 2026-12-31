@@ -68,9 +68,17 @@ export function exportCustomLevelJson(data: CustomLevelData): string {
   return JSON.stringify(data, null, 2);
 }
 
+export const MAX_CUSTOM_COLS = 35;
+export const MAX_CUSTOM_ROWS = 25;
+export const MAX_CUSTOM_JSON_BYTES = 500_000;
+const MAX_CUSTOM_ENTITIES = 200;
+
 export function importCustomLevelJson(
   jsonText: string,
 ): { ok: true; level: CustomLevelData } | { ok: false; error: string } {
+  if (typeof jsonText !== 'string' || jsonText.length > MAX_CUSTOM_JSON_BYTES) {
+    return { ok: false, error: 'Fichier de niveau trop volumineux (max 500 Ko).' };
+  }
   try {
     const raw = JSON.parse(jsonText) as Partial<CustomLevelData>;
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.grid) || raw.grid.length < 5) {
@@ -81,36 +89,53 @@ export function importCustomLevelJson(
     if (cols < 5) {
       return { ok: false, error: 'Largeur de grille invalide.' };
     }
+    if (cols > MAX_CUSTOM_COLS || rows > MAX_CUSTOM_ROWS) {
+      return {
+        ok: false,
+        error: `Dimensions maximales dépassées (max ${MAX_CUSTOM_COLS}×${MAX_CUSTOM_ROWS}).`,
+      };
+    }
 
     const isCoord = (c: unknown): c is GridCoord =>
       Boolean(
         c &&
           typeof c === 'object' &&
-          typeof (c as GridCoord).row === 'number' &&
-          typeof (c as GridCoord).col === 'number' &&
+          Number.isInteger((c as GridCoord).row) &&
+          Number.isInteger((c as GridCoord).col) &&
           (c as GridCoord).row >= 0 &&
           (c as GridCoord).row < rows &&
           (c as GridCoord).col >= 0 &&
           (c as GridCoord).col < cols,
       );
 
-    const grid = raw.grid.map((row) =>
+    const grid = raw.grid.map((row, r) =>
       Array.isArray(row) && row.length === cols
-        ? row.map((cell) => (cell === 1 || cell === 2 ? cell : 0))
+        ? row.map((cell, c) => {
+            const isBorder = r === 0 || c === 0 || r === rows - 1 || c === cols - 1;
+            if (isBorder) return cell === 2 ? 2 : 1;
+            return cell === 1 || cell === 2 ? cell : 0;
+          })
         : Array.from({ length: cols }, () => 1),
     );
 
+    const safeEntrance: GridCoord = isCoord(raw.entrance) ? raw.entrance : { row: 1, col: 1 };
+    if (safeEntrance.row === 0 || safeEntrance.col === 0 || safeEntrance.row === rows - 1 || safeEntrance.col === cols - 1) {
+      safeEntrance.row = Math.max(1, Math.min(rows - 2, safeEntrance.row));
+      safeEntrance.col = Math.max(1, Math.min(cols - 2, safeEntrance.col));
+    }
+    grid[safeEntrance.row][safeEntrance.col] = 0;
+
     const level: CustomLevelData = {
-      id: typeof raw.id === 'string' && raw.id ? raw.id : `custom_${Date.now()}`,
+      id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim().slice(0, 64) : `custom_${Date.now()}`,
       name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 40) : 'Niveau importé',
       cols,
       rows,
       grid,
-      entrance: isCoord(raw.entrance) ? raw.entrance : { row: 1, col: 1 },
-      exitTiles: Array.isArray(raw.exitTiles) ? raw.exitTiles.filter(isCoord) : [],
-      keys: Array.isArray(raw.keys) ? raw.keys.filter(isCoord) : [],
-      bubbles: Array.isArray(raw.bubbles) ? raw.bubbles.filter(isCoord) : [],
-      enemies: Array.isArray(raw.enemies) ? raw.enemies.filter(isCoord) : [],
+      entrance: safeEntrance,
+      exitTiles: Array.isArray(raw.exitTiles) ? raw.exitTiles.filter(isCoord).slice(0, 12) : [],
+      keys: Array.isArray(raw.keys) ? raw.keys.filter(isCoord).slice(0, 24) : [],
+      bubbles: Array.isArray(raw.bubbles) ? raw.bubbles.filter(isCoord).slice(0, MAX_CUSTOM_ENTITIES) : [],
+      enemies: Array.isArray(raw.enemies) ? raw.enemies.filter(isCoord).slice(0, 40) : [],
       boss: isCoord(raw.boss) ? raw.boss : null,
       updatedAt: Date.now(),
     };

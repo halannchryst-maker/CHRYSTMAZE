@@ -181,4 +181,8 @@ describe('Character evolution system (3 stages)', () => {
     expect(clamped.history[0].characterId).toBe('Robot');
     expect(clamped.history[0].level).toBe(1);
   });
+
+  it('grants Archer stage 3 upgraded projectile damage of 2', () => {
+    expect(getEffectiveCharacterStats('Archer', 3).projectileDamage).toBe(2);
+  });
 });

@@ -545,6 +545,16 @@ export function loadSave(customStorage?: Storage): SaveDataV2 {
   return migrated;
 }
 
+let lastStorageError: string | null = null;
+
+export function getLastStorageError(): string | null {
+  return lastStorageError;
+}
+
+export function clearLastStorageError(): void {
+  lastStorageError = null;
+}
+
 export function persistSave(save: SaveDataV2, customStorage?: Storage): void {
   save.version = SAVE_VERSION;
   save.updatedAt = Date.now();
@@ -557,8 +567,16 @@ export function persistSave(save: SaveDataV2, customStorage?: Storage): void {
     storage.setItem(LEGACY_KEYS.bestScore, String(save.stats.bestScoreOverall));
     storage.setItem(LEGACY_KEYS.theme, save.preferences.theme);
     storage.setItem(LEGACY_KEYS.mode, save.preferences.lastMode);
-  } catch {
-    // Ignore quota errors gracefully
+    if (!customStorage) lastStorageError = null;
+  } catch (err) {
+    const isQuota =
+      err instanceof Error &&
+      (err.name === 'QuotaExceededError' || /quota/i.test(err.message));
+    if (!customStorage) {
+      lastStorageError = isQuota
+        ? 'Espace de stockage local saturé : certaines données récentes peuvent ne pas être enregistrées.'
+        : 'Impossible d’enregistrer la sauvegarde locale.';
+    }
   }
 }
 
@@ -925,7 +943,10 @@ export function saveActiveRun(run: SavedRunData, customStorage?: Storage): void 
         return;
       }
     }
-    // Create a slot transparently if legacy caller saved a run with no active slot
+    // Create a slot transparently if legacy caller saved a run with no active slot (respecting slot cap)
+    if (s.saveSlots.length >= MAX_SAVE_SLOTS) {
+      return;
+    }
     const now = cleanRun.updatedAt;
     const slot: SaveSlot = {
       id: generateSlotId(),

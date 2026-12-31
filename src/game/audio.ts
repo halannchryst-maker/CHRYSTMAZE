@@ -1170,7 +1170,15 @@ export class SoundManager {
     const incomingDeck = this.decks[nextIdx];
     const track = MUSIC_TRACKS[trackIndex];
 
-    const sameOnIncoming = incomingDeck.trackIndex === trackIndex && incomingDeck.audio.src.endsWith(track.url);
+    let sameOnIncoming = false;
+    if (incomingDeck.trackIndex === trackIndex && incomingDeck.audio.src) {
+      try {
+        const resolved = new URL(track.url, window.location.href).href;
+        sameOnIncoming = incomingDeck.audio.src === resolved;
+      } catch {
+        sameOnIncoming = incomingDeck.audio.src.endsWith(track.url);
+      }
+    }
     if (!sameOnIncoming) {
       incomingDeck.audio.src = track.url;
       incomingDeck.audio.preload = 'auto';
@@ -1242,10 +1250,27 @@ export class SoundManager {
       return;
     }
 
-    // Respect single-track repeat when playlistAuto is disabled
+    // Respect single-track repeat when playlistAuto is disabled (reuse already-buffered active deck)
     if (!this.playlistAuto || this.manualTrackOverride) {
-      if (this.canUseRealTrack(this.trackIndex)) {
-        this.crossfadeToTrack(this.trackIndex, 600, true);
+      if (this.canUseRealTrack(this.trackIndex) && this.decks) {
+        const active = this.decks[this.activeDeckIdx];
+        if (active.trackIndex === this.trackIndex && active.audio.src) {
+          try {
+            active.audio.currentTime = 0;
+          } catch {
+            // Ignore seek errors
+          }
+          const p = active.audio.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => this.fadeDeckToTarget(this.activeDeckIdx, 450)).catch(() => {
+              this.pendingMusicStart = true;
+            });
+          } else {
+            this.fadeDeckToTarget(this.activeDeckIdx, 450);
+          }
+        } else {
+          this.crossfadeToTrack(this.trackIndex, 600, true);
+        }
       }
       return;
     }
@@ -1606,13 +1631,15 @@ export class SoundManager {
       clone.onerror = cleanup;
       clone.play().catch(() => {
         cleanup();
-        if (name === 'bubble') this.playTone(520, 880, 0.14);
-        else if (name === 'shoot') this.playTone(340, 140, 0.09, 'triangle');
-        else if (name === 'nav') this.playTone(460, 560, 0.06);
+        this.playFallbackTone(name);
       });
       return;
     }
 
+    this.playFallbackTone(name);
+  }
+
+  private playFallbackTone(name: string) {
     switch (name) {
       case 'bubble':
         this.playTone(520, 880, 0.14);
@@ -1622,6 +1649,12 @@ export class SoundManager {
         break;
       case 'nav':
         this.playTone(460, 560, 0.06);
+        break;
+      case 'pause':
+        this.playTone(420, 260, 0.14, 'triangle', 0.08);
+        break;
+      case 'restart':
+        this.playTone(330, 520, 0.18, 'triangle', 0.08);
         break;
       case 'hit':
         this.playTone(190, 75, 0.18, 'sawtooth', 0.1);
@@ -1743,5 +1776,32 @@ export class SoundManager {
     if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
     this.playTone(293.66, 440.0, 0.42, 'sine', 0.075);
     this.scheduleSfxTimeout(() => this.playTone(587.33, 659.25, 0.48, 'triangle', 0.06), 140);
+  }
+
+  /** Dramatic rising rumble when a Portal Guardian or Chapter Boss enters a new phase. */
+  public playBossPhase(phase: number) {
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
+    this.duckMusic(0.55, 650);
+    const base = phase >= 3 ? 220 : 165;
+    this.playTone(base, base * 0.55, 0.36, 'sawtooth', 0.11);
+    this.scheduleSfxTimeout(() => this.playTone(base * 1.5, base * 2.1, 0.32, 'triangle', 0.095), 90);
+  }
+
+  /** Distinct punchy cue for hero active abilities (dash, charge, solar flash, frost wave, vortex). */
+  public playAbility(kind: 'solar' | 'dash' | 'frost' | 'charge' | 'vortex') {
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
+    if (kind === 'solar') {
+      this.playTone(440, 1180, 0.28, 'sine', 0.09);
+      this.scheduleSfxTimeout(() => this.playTone(880, 1320, 0.22, 'triangle', 0.06), 60);
+    } else if (kind === 'dash') {
+      this.playTone(520, 160, 0.16, 'triangle', 0.09);
+    } else if (kind === 'frost') {
+      this.playTone(1046, 520, 0.26, 'sine', 0.08);
+      this.scheduleSfxTimeout(() => this.playTone(1568, 780, 0.2, 'sine', 0.05), 45);
+    } else if (kind === 'charge') {
+      this.playTone(180, 390, 0.2, 'sawtooth', 0.095);
+    } else {
+      this.playTone(260, 740, 0.32, 'sine', 0.085);
+    }
   }
 }
