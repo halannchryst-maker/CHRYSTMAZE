@@ -108,6 +108,32 @@ export type LevelObjectiveType = 'keys' | 'guardian' | 'bubbles' | 'purge';
 
 export type BossVariant = 'stone' | 'emerald' | 'frost' | 'magma' | 'shadow';
 
+export type EvolutionStage = 1 | 2 | 3;
+
+export type EnvironmentMode = 'auto' | DecorThemeId;
+
+export interface EvolutionHistoryEntry {
+  characterId: CharacterId;
+  fromStage: EvolutionStage;
+  toStage: EvolutionStage;
+  timestamp: number;
+  level: number;
+}
+
+export interface CharacterEvolutionState {
+  stage: EvolutionStage;
+  xp: number;
+  levelsCompleted: number;
+  bossesDefeated: number;
+}
+
+export interface EvolutionSaveData {
+  shards: number;
+  enemiesTowardShard: number;
+  characters: Partial<Record<CharacterId, CharacterEvolutionState>>;
+  history: EvolutionHistoryEntry[];
+}
+
 /** Independent campaign save slot — never overwritten by other slots or replays. */
 export interface SaveSlot {
   id: string;
@@ -121,6 +147,7 @@ export interface SaveSlot {
   completedLevels: number[];
   levelProgress: Record<string, LevelProgress>;
   claimedChapterRewards?: string[];
+  evolution?: EvolutionSaveData;
   totalScore: number;
   elapsedSeconds: number;
   enemiesDefeated: number;
@@ -438,4 +465,10 @@ export interface HudSnapshot {
   levelBonus: number;
   recentAchievement: AchievementDef | null;
   savedRun: SavedRunData | null;
+  evolutionStage?: EvolutionStage;
+  evolutionShards?: number;
+  evolutionReadyCount?: number;
+  environmentMode?: EnvironmentMode;
+  activeEnvironmentLabel?: string;
+  chapterBanner?: { chapterNumber: number; title: string; subtitle: string; accent: string; isBoss: boolean } | null;
 }

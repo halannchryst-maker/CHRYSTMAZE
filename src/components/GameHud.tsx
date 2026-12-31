@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
 import { Award, BookOpen, ChevronLeft, ChevronRight, Heart, HelpCircle, KeyRound, Map as MapIcon, Music, Palette, Pause, Play, Radar, Repeat, RotateCcw, Settings, Shield, Sparkles, Star, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
 import { CHARACTER_BY_ID, DECOR_THEMES, DIFFICULTY_BY_ID } from '../game/config';
+import { getStageImage } from '../game/evolution';
 import { BOSS_VARIANT_COLORS } from '../game/levels';
 import { getLevelName } from '../game/levels';
-import type { DecorThemeId, HudSnapshot, TouchControlsConfig } from '../game/types';
+import type { DecorThemeId, EnvironmentMode, HudSnapshot, TouchControlsConfig } from '../game/types';
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -15,6 +16,7 @@ interface GameHudProps {
   onToggleMute: () => void;
   onToggleMinimap: () => void;
   onOpenGuide: () => void;
+  onOpenEvolution?: () => void;
   onOpenSettings: () => void;
   onStartTutorial: () => void;
   onVolumeChange: (v: number) => void;
@@ -22,6 +24,7 @@ interface GameHudProps {
   onNextTrack: () => void;
   onTogglePlaylistAuto: () => void;
   onSelectTheme: (theme: DecorThemeId) => void;
+  onSetEnvironmentMode?: (mode: EnvironmentMode) => void;
   onRestart: () => void;
   onRetryLevel: () => void;
   onNextLevel: () => void;
@@ -50,6 +53,7 @@ export function GameHud({
   onToggleMute,
   onToggleMinimap,
   onOpenGuide,
+  onOpenEvolution,
   onOpenSettings,
   onStartTutorial,
   onVolumeChange,
@@ -57,6 +61,7 @@ export function GameHud({
   onNextTrack,
   onTogglePlaylistAuto,
   onSelectTheme,
+  onSetEnvironmentMode,
   onRestart,
   onRetryLevel,
   onNextLevel,
@@ -84,13 +89,32 @@ export function GameHud({
       >
         <div className="flex items-center gap-1.5 xs:gap-2.5 sm:gap-5 min-w-0">
           <div className="flex items-center gap-2 shrink-0">
-            <img
-              src={profile.image}
-              alt={profile.label}
-              referrerPolicy="no-referrer"
-              className="w-7 h-7 xs:w-8 xs:h-8 rounded-full object-cover object-top ring-2"
-              style={{ borderColor: profile.accent }}
-            />
+            <div className="relative shrink-0">
+              <div
+                className="w-8 h-8 xs:w-9 xs:h-9 rounded-full bg-slate-950/90 flex items-center justify-center overflow-visible ring-2"
+                style={{
+                  borderColor: (hud.evolutionStage ?? 1) === 3 ? '#fde047' : profile.accent,
+                  boxShadow:
+                    (hud.evolutionStage ?? 1) === 3
+                      ? '0 0 12px rgba(253,224,71,0.55)'
+                      : (hud.evolutionStage ?? 1) === 2
+                        ? `0 0 9px ${profile.accent}66`
+                        : undefined,
+                }}
+              >
+                <img
+                  src={getStageImage(hud.character, hud.evolutionStage ?? 1)}
+                  alt={profile.label}
+                  referrerPolicy="no-referrer"
+                  className="w-9 h-9 xs:w-10 xs:h-10 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
+                />
+              </div>
+              {(hud.evolutionStage ?? 1) > 1 && (
+                <span className="absolute -bottom-1 -right-1 px-1 rounded bg-slate-950 border border-amber-300/80 text-[8px] font-bold text-amber-200 leading-tight">
+                  {hud.evolutionStage === 3 ? 'III' : 'II'}
+                </span>
+              )}
+            </div>
             <span className="hidden sm:inline text-sm font-semibold text-white whitespace-nowrap">
               {profile.label}
             </span>
@@ -369,6 +393,28 @@ export function GameHud({
         </div>
       )}
 
+      {/* Chapter discovery / Boss arrival banner */}
+      {hud.chapterBanner && hud.screen === 'PLAYING' && (
+        <div
+          className={`pointer-events-none fixed left-1/2 top-24 sm:top-28 -translate-x-1/2 z-20 max-w-[90vw] px-5 py-2.5 rounded-xl border bg-[#070b14]/92 backdrop-blur-sm text-center shadow-2xl animate-modal-in ${
+            hud.chapterBanner.isBoss ? 'border-rose-400/60' : 'border-amber-300/50'
+          }`}
+        >
+          <div
+            className="text-[10px] font-bold uppercase tracking-[0.2em]"
+            style={{ color: hud.chapterBanner.accent }}
+          >
+            {hud.chapterBanner.isBoss
+              ? `Chapitre ${hud.chapterBanner.chapterNumber} · Gardien`
+              : `Chapitre ${hud.chapterBanner.chapterNumber}`}
+          </div>
+          <div className="font-display text-base sm:text-xl font-bold text-white truncate">
+            {hud.chapterBanner.title}
+          </div>
+          <div className="text-[11px] text-slate-300 truncate">{hud.chapterBanner.subtitle}</div>
+        </div>
+      )}
+
       {/* Portal Guardian / Chapter Boss health bar */}
       {hud.bossAlive && hud.screen === 'PLAYING' && (() => {
         const bp = BOSS_VARIANT_COLORS[hud.bossVariant ?? 'stone'];
@@ -618,18 +664,37 @@ export function GameHud({
               </div>
 
               <div className="space-y-1.5 text-left">
-                <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                  <Palette className="w-3.5 h-3.5 text-amber-300" />
-                  <span>Décor</span>
+                <div className="flex items-center justify-between gap-1.5 text-xs text-slate-400">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Palette className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Décor</span>
+                  </span>
+                  {hud.activeEnvironmentLabel && (
+                    <span className="text-[10px] text-amber-200/80 truncate">{hud.activeEnvironmentLabel}</span>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
+                  {onSetEnvironmentMode && (
+                    <button
+                      type="button"
+                      onClick={() => onSetEnvironmentMode('auto')}
+                      className={`col-span-2 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                        hud.environmentMode === 'auto'
+                          ? 'bg-amber-400 text-slate-950 font-bold'
+                          : 'bg-slate-950/75 text-slate-300 hover:text-white ring-1 ring-slate-700/60'
+                      }`}
+                    >
+                      <Sparkles className="w-3 h-3 shrink-0" />
+                      <span>Auto (par chapitre)</span>
+                    </button>
+                  )}
                   {DECOR_THEMES.map((t) => {
-                    const active = t.id === hud.theme;
+                    const active = hud.environmentMode !== 'auto' && t.id === hud.theme;
                     return (
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => onSelectTheme(t.id)}
+                        onClick={() => (onSetEnvironmentMode ? onSetEnvironmentMode(t.id) : onSelectTheme(t.id))}
                         title={t.desc}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
                           t.id === 'classic' ? 'col-span-2 justify-center' : ''
@@ -689,6 +754,21 @@ export function GameHud({
                   Tutoriel
                 </button>
               </div>
+              {onOpenEvolution && (
+                <button
+                  type="button"
+                  onClick={onOpenEvolution}
+                  className="relative w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 min-h-[42px] rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 font-semibold text-sm transition-colors cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4 text-amber-300" />
+                  <span>Évolution ({hud.evolutionShards ?? 0} éclats)</span>
+                  {(hud.evolutionReadyCount ?? 0) > 0 && (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-400 text-[#04140d] text-[10px] font-bold flex items-center justify-center">
+                      {hud.evolutionReadyCount}
+                    </span>
+                  )}
+                </button>
+              )}
               {hud.gameMode !== 'arena' && !hud.isCustomLevel ? (
                 <button
                   type="button"

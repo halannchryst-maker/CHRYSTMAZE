@@ -27,8 +27,24 @@ import {
   GraduationCap,
 } from 'lucide-react';
 import { CHARACTER_BY_ID, CHARACTERS, DECOR_THEMES, DIFFICULTIES, DIFFICULTY_BY_ID } from '../game/config';
+import {
+  checkEvolutionEligibility,
+  getCharacterEvolutionState,
+  getEffectiveCharacterStats,
+  getStageImage,
+} from '../game/evolution';
 import { CAMPAIGN_LEVEL_COUNT, getLevelName } from '../game/levels';
-import type { CharacterId, DecorThemeId, DifficultyId, GameModeId, GameScreenState, SavedRunData, SaveSlot } from '../game/types';
+import type {
+  CharacterId,
+  DecorThemeId,
+  DifficultyId,
+  EnvironmentMode,
+  EvolutionStage,
+  GameModeId,
+  GameScreenState,
+  SavedRunData,
+  SaveSlot,
+} from '../game/types';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface MenuOverlayProps {
@@ -47,17 +63,24 @@ interface MenuOverlayProps {
   savedRun: SavedRunData | null;
   activeSaveSlot: SaveSlot | null;
   saveSlotsCount: number;
+  evolutionStage?: EvolutionStage;
+  evolutionShards?: number;
+  evolutionReadyCount?: number;
+  environmentMode?: EnvironmentMode;
+  activeEnvironmentLabel?: string;
   onStart: (name?: string) => { ok: boolean; error?: string };
   onContinue: () => void;
   onOpenSaves: () => void;
   onOpenGuide: () => void;
   onStartTutorial: () => void;
   onOpenProgress: () => void;
+  onOpenEvolution?: () => void;
   onOpenSettings: () => void;
   onSelectCharacter: (id: CharacterId) => void;
   onSelectDifficulty: (id: DifficultyId) => void;
   onSelectGameMode: (mode: GameModeId) => void;
   onSelectTheme: (theme: DecorThemeId) => void;
+  onSetEnvironmentMode?: (mode: EnvironmentMode) => void;
   onOpenCharacters: () => void;
   onBackToMenu: () => void;
   onToggleMute: () => void;
@@ -181,17 +204,24 @@ export function MenuOverlay({
   savedRun,
   activeSaveSlot,
   saveSlotsCount,
+  evolutionStage,
+  evolutionShards = 0,
+  evolutionReadyCount = 0,
+  environmentMode = 'auto',
+  activeEnvironmentLabel,
   onStart,
   onContinue,
   onOpenSaves,
   onOpenGuide,
   onStartTutorial,
   onOpenProgress,
+  onOpenEvolution,
   onOpenSettings,
   onSelectCharacter,
   onSelectDifficulty,
   onSelectGameMode,
   onSelectTheme,
+  onSetEnvironmentMode,
   onOpenCharacters,
   onBackToMenu,
   onToggleMute,
@@ -206,11 +236,17 @@ export function MenuOverlay({
   const [newGameError, setNewGameError] = useState<string | null>(null);
   const [showModesDrawer, setShowModesDrawer] = useState(false);
 
-  const activeProfile = CHARACTER_BY_ID[character];
+  const activeEvoStage: EvolutionStage =
+    evolutionStage ?? getCharacterEvolutionState(activeSaveSlot?.evolution, character).stage;
+  const activeProfile = getEffectiveCharacterStats(character, activeEvoStage);
   const heroIdx = CHARACTERS.findIndex((c) => c.id === character);
   const diffMeta = DIFFICULTY_BY_ID[difficulty];
   const modeMeta = GAME_MODES.find((m) => m.id === gameMode) ?? GAME_MODES[0];
   const themeMeta = DECOR_THEMES.find((t) => t.id === theme) ?? DECOR_THEMES[0];
+  const displayedEnvLabel =
+    environmentMode === 'auto'
+      ? `Auto (${activeEnvironmentLabel ?? themeMeta.label})`
+      : themeMeta.label;
   const themeTex = THEME_TEXTURE_BG[theme];
 
   const embers = useMemo(
@@ -274,19 +310,19 @@ export function MenuOverlay({
 
   const renderHeroStats = (profile: typeof activeProfile) => (
     <div className="space-y-1.5">
-      <HeroStatRow label="Vie" icon={Heart} value={profile.maxHp} max={5} color="#fb7185" />
+      <HeroStatRow label="Vie" icon={Heart} value={profile.maxHp} max={6} color="#fb7185" />
       <HeroStatRow
         label="Vitesse"
         icon={Gauge}
         value={Math.round((profile.speedMult - 0.85) * 100)}
-        max={38}
+        max={46}
         color={profile.accent}
       />
       <HeroStatRow
         label="Cadence"
         icon={Crosshair}
         value={Math.round((0.6 - profile.fireCooldown) * 100)}
-        max={36}
+        max={42}
         color="#fbbf24"
       />
       <HeroStatRow
@@ -352,31 +388,42 @@ export function MenuOverlay({
             <div className="w-full grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3">
               {CHARACTERS.map((hero) => {
                 const isSelected = hero.id === character;
+                const heroEvo = getCharacterEvolutionState(activeSaveSlot?.evolution, hero.id);
+                const heroReady = checkEvolutionEligibility(activeSaveSlot?.evolution, hero.id).canEvolve;
+                const roman = heroEvo.stage === 3 ? 'III' : heroEvo.stage === 2 ? 'II' : 'I';
                 return (
                   <button
                     key={hero.id}
                     type="button"
                     onClick={() => onSelectCharacter(hero.id)}
-                    className={`group flex flex-col items-center gap-2 p-2.5 sm:p-3 rounded-xl border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                    className={`relative group flex flex-col items-center gap-2 p-2.5 sm:p-3 rounded-xl border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                       isSelected
                         ? 'bg-gradient-to-b from-slate-800/95 to-slate-950/95 border-amber-400 shadow-[0_0_22px_rgba(251,191,36,0.28)] -translate-y-0.5'
                         : 'bg-black/45 hover:bg-slate-900/80 border-white/10 hover:border-amber-200/40'
                     }`}
                   >
-                    <div
-                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl p-[2px] shrink-0"
-                      style={{
-                        background: isSelected
-                          ? `linear-gradient(145deg, #fde68a, ${hero.accent})`
-                          : 'rgba(148,163,184,0.35)',
-                      }}
-                    >
+                    {heroReady && (
+                      <span
+                        className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] animate-pulse"
+                        title="Évolution prête"
+                      />
+                    )}
+                    <div className="relative w-16 h-16 sm:w-20 sm:h-20 flex items-end justify-center shrink-0">
+                      {heroEvo.stage >= 2 && (
+                        <div
+                          className="absolute inset-1 rounded-full blur-md opacity-55 pointer-events-none"
+                          style={{ background: heroEvo.stage === 3 ? 'rgba(253,224,71,0.55)' : `${hero.accent}66` }}
+                        />
+                      )}
                       <img
-                        src={hero.image}
+                        src={getStageImage(hero.id, heroEvo.stage)}
                         alt={hero.label}
                         referrerPolicy="no-referrer"
-                        className="w-full h-full rounded-[10px] object-cover object-top transition-transform duration-200 group-hover:scale-105"
+                        className="relative z-10 w-16 h-16 sm:w-20 sm:h-20 object-contain object-bottom drop-shadow-[0_6px_12px_rgba(0,0,0,0.85)] transition-transform duration-200 group-hover:scale-110"
                       />
+                      <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1px] rounded text-[9px] font-bold bg-slate-950 border border-amber-300/65 text-amber-200 leading-none">
+                        {roman}
+                      </span>
                     </div>
                     <div className="text-center min-w-0 max-w-full">
                       <div className="text-xs sm:text-sm font-bold text-white truncate">
@@ -397,19 +444,38 @@ export function MenuOverlay({
                 style={{ backgroundColor: activeProfile.accent }}
               />
               <div
-                className={`relative w-24 h-24 sm:w-32 sm:h-32 rounded-2xl p-[3px] shrink-0 ${
+                className={`relative w-32 h-36 sm:w-40 sm:h-44 flex items-end justify-center shrink-0 ${
                   confirming === activeProfile.id ? 'animate-confirm-pop' : ''
                 }`}
-                style={{
-                  background: `linear-gradient(145deg, #fde68a, ${activeProfile.accent}, #1e293b)`,
-                  boxShadow: `0 0 32px ${activeProfile.accent}45`,
-                }}
               >
+                <div
+                  className="absolute inset-2 rounded-full blur-2xl opacity-70 pointer-events-none"
+                  style={{
+                    background: activeEvoStage === 3 ? 'rgba(253,224,71,0.52)' : activeProfile.auraColor,
+                  }}
+                />
+                <div
+                  className="absolute bottom-1 left-1/2 -translate-x-1/2 w-4/5 h-3.5 rounded-full pointer-events-none"
+                  style={{
+                    background:
+                      activeEvoStage === 3
+                        ? `radial-gradient(ellipse, rgba(254,240,138,0.8), ${activeProfile.accent}66, transparent 78%)`
+                        : `radial-gradient(ellipse, ${activeProfile.accent}77, transparent 78%)`,
+                  }}
+                />
                 <img
-                  src={activeProfile.image}
+                  src={getStageImage(activeProfile.id, activeEvoStage)}
                   alt={activeProfile.label}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full rounded-[13px] object-cover object-top"
+                  className={`relative z-10 w-full h-full object-contain object-bottom mb-1.5 ${
+                    activeEvoStage === 3 ? 'animate-evo-float' : ''
+                  }`}
+                  style={{
+                    filter:
+                      activeEvoStage === 3
+                        ? `drop-shadow(0 10px 20px rgba(0,0,0,0.85)) drop-shadow(0 0 18px rgba(253,224,71,0.52))`
+                        : `drop-shadow(0 8px 16px rgba(0,0,0,0.82)) drop-shadow(0 0 12px ${activeProfile.auraColor})`,
+                  }}
                 />
               </div>
 
@@ -432,14 +498,31 @@ export function MenuOverlay({
                 {renderHeroStats(activeProfile)}
               </div>
 
-              <button
-                type="button"
-                onClick={() => handleConfirmCharacter(activeProfile.id)}
-                className={`relative w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-[48px] rounded-xl text-sm whitespace-nowrap shrink-0 ${GOLD_BTN_CLASS}`}
-              >
-                <Check className="w-4 h-4" />
-                <span>VALIDER</span>
-              </button>
+              <div className="flex flex-col gap-2 w-full sm:w-auto shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleConfirmCharacter(activeProfile.id)}
+                  className={`relative w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-[48px] rounded-xl text-sm whitespace-nowrap shrink-0 ${GOLD_BTN_CLASS}`}
+                >
+                  <Check className="w-4 h-4" />
+                  <span>VALIDER</span>
+                </button>
+                {onOpenEvolution && (
+                  <button
+                    type="button"
+                    onClick={onOpenEvolution}
+                    className={`${ICON_BTN_CLASS} relative w-full sm:w-auto px-4 min-h-[40px] gap-1.5 text-xs font-semibold text-amber-200 whitespace-nowrap`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Évolution ({activeProfile.stageRoman})</span>
+                    {evolutionReadyCount > 0 && (
+                      <span className="ml-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-emerald-400 text-[#04140d] text-[10px] font-bold flex items-center justify-center">
+                        {evolutionReadyCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -601,18 +684,54 @@ export function MenuOverlay({
                   type="button"
                   onClick={onOpenCharacters}
                   aria-label={`Ouvrir la sélection des héros (${activeProfile.label})`}
-                  className="block rounded-2xl p-[3px] shadow-2xl cursor-pointer transition-transform hover:scale-[1.03] active:scale-[0.98]"
-                  style={{
-                    background: `linear-gradient(145deg, #fde68a, ${activeProfile.accent}, #1e293b)`,
-                    boxShadow: `0 0 32px ${activeProfile.accent}44`,
-                  }}
+                  className="relative w-32 h-36 sm:w-44 sm:h-48 flex items-end justify-center cursor-pointer transition-transform hover:scale-[1.04] active:scale-[0.98]"
                 >
+                  {/* Ambient radial aura behind real evolved artwork */}
+                  <div
+                    className="absolute inset-2 rounded-full blur-2xl pointer-events-none transition-all duration-500"
+                    style={{
+                      background:
+                        activeEvoStage === 3
+                          ? `radial-gradient(circle, rgba(253,224,71,0.6), ${activeProfile.auraColor}, transparent 74%)`
+                          : activeEvoStage === 2
+                            ? `radial-gradient(circle, ${activeProfile.auraColor}, transparent 72%)`
+                            : `radial-gradient(circle, ${activeProfile.accent}33, transparent 70%)`,
+                    }}
+                  />
+                  {activeEvoStage === 3 && (
+                    <div
+                      className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 sm:w-40 sm:h-40 rounded-full border border-dashed border-amber-300/45 animate-spin pointer-events-none"
+                      style={{ animationDuration: '14s' }}
+                    />
+                  )}
+                  <div
+                    className="absolute bottom-1.5 left-1/2 -translate-x-1/2 w-4/5 h-3.5 rounded-full pointer-events-none"
+                    style={{
+                      background:
+                        activeEvoStage === 3
+                          ? `radial-gradient(ellipse, rgba(254,240,138,0.85), ${activeProfile.accent}77 52%, transparent 80%)`
+                          : `radial-gradient(ellipse, ${activeProfile.accent}66, transparent 78%)`,
+                    }}
+                  />
                   <img
-                    src={activeProfile.image}
+                    src={getStageImage(activeProfile.id, activeEvoStage)}
                     alt={activeProfile.label}
                     referrerPolicy="no-referrer"
-                    className="w-28 h-28 sm:w-36 sm:h-36 rounded-[13px] object-cover object-top block"
+                    className={`relative z-10 max-h-full max-w-full object-contain object-bottom mb-2 block ${
+                      activeEvoStage === 3 ? 'animate-evo-float' : ''
+                    }`}
+                    style={{
+                      filter:
+                        activeEvoStage === 3
+                          ? `drop-shadow(0 12px 22px rgba(0,0,0,0.88)) drop-shadow(0 0 20px rgba(253,224,71,0.55))`
+                          : activeEvoStage === 2
+                            ? `drop-shadow(0 10px 18px rgba(0,0,0,0.85)) drop-shadow(0 0 14px ${activeProfile.auraColor})`
+                            : 'drop-shadow(0 8px 14px rgba(0,0,0,0.82))',
+                    }}
                   />
+                  <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 z-20 px-2.5 py-0.5 rounded-md bg-slate-950/95 border border-amber-300/75 text-[10px] font-bold tracking-[0.18em] text-amber-200 shadow-lg">
+                    {activeProfile.stageRoman}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -631,19 +750,40 @@ export function MenuOverlay({
                       className="text-[11px] font-bold tracking-widest uppercase"
                       style={{ color: activeProfile.accent }}
                     >
-                      {activeProfile.role} · Héros actif
+                      {activeProfile.role} · {activeProfile.stageTitle}
                     </div>
                     <h2 className="font-display text-2xl sm:text-3xl font-bold text-white truncate">
                       {activeProfile.label}
                     </h2>
                   </div>
-                  <button
-                    type="button"
-                    onClick={onOpenCharacters}
-                    className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 cursor-pointer shrink-0"
-                  >
-                    Détails des 7 héros →
-                  </button>
+                  <div className="flex items-center justify-center sm:justify-end gap-2 shrink-0">
+                    {onOpenEvolution && (
+                      <button
+                        type="button"
+                        onClick={onOpenEvolution}
+                        className="relative inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-300/45 text-[11px] font-bold text-amber-200 cursor-pointer transition-colors"
+                      >
+                        <Sparkles className="w-3 h-3 text-amber-300" />
+                        <span>Évolution</span>
+                        {evolutionShards > 0 && (
+                          <span className="text-amber-300/90 tabular-nums">· {evolutionShards}</span>
+                        )}
+                        {evolutionReadyCount > 0 && (
+                          <span
+                            className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399] animate-pulse"
+                            aria-label={`${evolutionReadyCount} évolution prête`}
+                          />
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={onOpenCharacters}
+                      className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 cursor-pointer shrink-0"
+                    >
+                      7 héros →
+                    </button>
+                  </div>
                 </div>
 
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/50 border border-amber-300/25 text-xs text-amber-200 max-w-full">
@@ -661,23 +801,38 @@ export function MenuOverlay({
               <div className="flex items-center justify-between gap-1.5 overflow-x-auto pb-1 slim-scroll">
                 {CHARACTERS.map((hero) => {
                   const active = hero.id === character;
+                  const heroEvo = getCharacterEvolutionState(activeSaveSlot?.evolution, hero.id);
+                  const heroReady = checkEvolutionEligibility(activeSaveSlot?.evolution, hero.id).canEvolve;
                   return (
                     <button
                       key={hero.id}
                       type="button"
                       onClick={() => onSelectCharacter(hero.id)}
-                      className={`flex flex-col items-center gap-1 p-1.5 rounded-xl shrink-0 transition-all cursor-pointer border ${
+                      className={`relative flex flex-col items-center gap-1 p-1.5 rounded-xl shrink-0 transition-all cursor-pointer border ${
                         active
                           ? 'bg-slate-800/95 border-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.28)]'
                           : 'bg-black/35 border-transparent opacity-70 hover:opacity-100 hover:border-white/20'
                       }`}
                     >
-                      <img
-                        src={hero.image}
-                        alt={hero.label}
-                        referrerPolicy="no-referrer"
-                        className="w-10 h-10 sm:w-11 sm:h-11 rounded-lg object-cover object-top"
-                      />
+                      {heroReady && (
+                        <span
+                          className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399] animate-pulse"
+                          title="Évolution prête"
+                        />
+                      )}
+                      <div className="relative w-11 h-11 sm:w-12 sm:h-12 flex items-end justify-center">
+                        <img
+                          src={getStageImage(hero.id, heroEvo.stage)}
+                          alt={hero.label}
+                          referrerPolicy="no-referrer"
+                          className="w-11 h-11 sm:w-12 sm:h-12 object-contain object-bottom drop-shadow-[0_3px_6px_rgba(0,0,0,0.85)]"
+                        />
+                        {heroEvo.stage > 1 && (
+                          <span className="absolute -bottom-1 -right-1 px-1 rounded bg-slate-950 border border-amber-300/70 text-[8px] font-bold text-amber-200 leading-tight">
+                            {heroEvo.stage === 3 ? 'III' : 'II'}
+                          </span>
+                        )}
+                      </div>
                       <span className="text-[10px] font-semibold text-slate-100 leading-none">
                         {hero.label}
                       </span>
@@ -703,8 +858,8 @@ export function MenuOverlay({
                 <div className="min-w-0">
                   <div className="text-[10px] font-bold tracking-widest text-amber-300 uppercase truncate">
                     {canContinue
-                      ? `${activeSaveSlot ? activeSaveSlot.name : 'Partie en cours'} · ${themeMeta.label}`
-                      : `Prêt à entrer · ${themeMeta.label}`}
+                      ? `${activeSaveSlot ? activeSaveSlot.name : 'Partie en cours'} · ${displayedEnvLabel}`
+                      : `Prêt à entrer · ${displayedEnvLabel}`}
                   </div>
                   <div className="font-display text-lg font-bold text-white truncate">
                     {canContinue ? `Niv. ${continueLevel} · ${continueLevelName}` : 'Find the Way. Escape the Maze'}
@@ -830,7 +985,7 @@ export function MenuOverlay({
                     {modeMeta.label} · {diffMeta.label}
                   </div>
                   <div className="text-[11px] text-slate-400 truncate">
-                    Décor : {themeMeta.label} ({modeMeta.bonus})
+                    Décor : {displayedEnvLabel} ({modeMeta.bonus})
                   </div>
                 </div>
               </div>
@@ -1002,14 +1157,36 @@ export function MenuOverlay({
                 DÉCOR DU LABYRINTHE
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {onSetEnvironmentMode && (
+                  <button
+                    type="button"
+                    onClick={() => onSetEnvironmentMode('auto')}
+                    className={`relative overflow-hidden rounded-xl border p-2.5 h-16 flex flex-col justify-end text-left transition-all cursor-pointer col-span-2 sm:col-span-3 ${
+                      environmentMode === 'auto'
+                        ? 'border-amber-400 ring-1 ring-amber-400/60 bg-gradient-to-r from-amber-500/20 via-emerald-500/15 to-sky-500/20'
+                        : 'border-white/15 hover:border-white/35 bg-slate-950/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between w-full gap-1">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white truncate">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        <span>Auto (Évolutif par chapitre)</span>
+                      </span>
+                      {environmentMode === 'auto' && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
+                    </div>
+                    <span className="text-[10px] text-slate-300 truncate">
+                      Pierre → Émeraude → Glace → Magma → Crypte selon ta progression
+                    </span>
+                  </button>
+                )}
                 {DECOR_THEMES.map((t) => {
-                  const active = t.id === theme;
+                  const active = environmentMode !== 'auto' && t.id === theme;
                   const tex = THEME_TEXTURE_BG[t.id];
                   return (
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => onSelectTheme(t.id)}
+                      onClick={() => (onSetEnvironmentMode ? onSetEnvironmentMode(t.id) : onSelectTheme(t.id))}
                       title={t.desc}
                       className={`relative overflow-hidden rounded-xl border p-2.5 h-16 flex items-end text-left transition-all cursor-pointer ${
                         active

@@ -1,3 +1,10 @@
+import {
+  createDefaultEvolution,
+  ensureSlotEvolution,
+  evolveCharacterInSlot,
+  getCharacterEvolutionState,
+  normalizeEvolution,
+} from './evolution';
 import { CAMPAIGN_LEVEL_COUNT } from './levels';
 import type {
   AchievementId,
@@ -5,6 +12,8 @@ import type {
   CustomLevelData,
   DecorThemeId,
   DifficultyId,
+  EnvironmentMode,
+  EvolutionStage,
   GameModeId,
   GraphicsQuality,
   LevelProgress,
@@ -39,6 +48,7 @@ export interface SavePreferences {
   trackIndex: number;
   playlistAuto: boolean;
   theme: DecorThemeId;
+  environmentMode: EnvironmentMode;
   lastMode: GameModeId;
   lastDifficulty: DifficultyId;
   lastCharacter: CharacterId;
@@ -115,6 +125,7 @@ export function createDefaultSave(): SaveDataV2 {
       trackIndex: 0,
       playlistAuto: true,
       theme: 'classic',
+      environmentMode: 'auto',
       lastMode: 'classic',
       lastDifficulty: 'normale',
       lastCharacter: 'Sorcier',
@@ -217,6 +228,7 @@ function normalizeSaveSlot(raw: unknown): SaveSlot | null {
     claimedChapterRewards: Array.isArray(s.claimedChapterRewards)
       ? Array.from(new Set(s.claimedChapterRewards.filter((id): id is string => typeof id === 'string')))
       : [],
+    evolution: normalizeEvolution(s.evolution),
     totalScore: Math.max(0, Math.floor(clamp(s.totalScore ?? 0, 0, 1e9, 0))),
     elapsedSeconds: Math.max(0, clamp(s.elapsedSeconds ?? 0, 0, 1e8, 0)),
     enemiesDefeated: Math.max(0, Math.floor(clamp(s.enemiesDefeated ?? 0, 0, 1e7, 0))),
@@ -263,6 +275,11 @@ export function normalizeSave(raw: unknown): SaveDataV2 {
     base.preferences.trackIndex = Math.max(0, Math.floor(clamp(p.trackIndex, 0, 8, 0)));
     base.preferences.playlistAuto = p.playlistAuto !== false;
     if (p.theme && VALID_THEMES.has(p.theme)) base.preferences.theme = p.theme;
+    if (p.environmentMode === 'auto' || (p.environmentMode && VALID_THEMES.has(p.environmentMode))) {
+      base.preferences.environmentMode = p.environmentMode;
+    } else {
+      base.preferences.environmentMode = 'auto';
+    }
     if (p.lastMode && VALID_MODES.has(p.lastMode)) base.preferences.lastMode = p.lastMode;
     if (p.lastDifficulty && VALID_DIFFS.has(p.lastDifficulty)) base.preferences.lastDifficulty = p.lastDifficulty;
     if (p.lastCharacter && VALID_CHARS.has(p.lastCharacter)) base.preferences.lastCharacter = p.lastCharacter;
@@ -668,6 +685,8 @@ export function createSaveSlot(
     currentLevel: Math.max(1, Math.floor(input.currentLevel ?? 1)),
     completedLevels: [],
     levelProgress: {},
+    claimedChapterRewards: [],
+    evolution: createDefaultEvolution(),
     totalScore: 0,
     elapsedSeconds: 0,
     enemiesDefeated: 0,
@@ -943,4 +962,68 @@ export function clearSavedRun(customStorage?: Storage): void {
       s.savedRun = null;
     }
   }, customStorage);
+}
+
+// ============================================================
+// Character Evolution Persistence Helpers (per SaveSlot)
+// ============================================================
+
+export function awardEvolutionProgress(
+  slotId: string | null | undefined,
+  characterId: CharacterId,
+  delta: {
+    shards?: number;
+    xp?: number;
+    levelsCompleted?: number;
+    bossesDefeated?: number;
+    enemiesDefeated?: number;
+  },
+  customStorage?: Storage,
+): void {
+  if (!slotId) return;
+  updateSave((s) => {
+    const slot = s.saveSlots.find((item) => item.id === slotId);
+    if (!slot) return;
+    const evo = ensureSlotEvolution(slot);
+    let shardGain = Math.max(0, Math.floor(delta.shards ?? 0));
+    const enemies = Math.max(0, Math.floor(delta.enemiesDefeated ?? 0));
+    if (enemies > 0) {
+      const totalToward = evo.enemiesTowardShard + enemies;
+      shardGain += Math.floor(totalToward / 5);
+      evo.enemiesTowardShard = totalToward % 5;
+    }
+    evo.shards += shardGain;
+
+    const prev = getCharacterEvolutionState(evo, characterId);
+    evo.characters[characterId] = {
+      stage: prev.stage,
+      xp: prev.xp + Math.max(0, Math.floor(delta.xp ?? 0)),
+      levelsCompleted: prev.levelsCompleted + Math.max(0, Math.floor(delta.levelsCompleted ?? 0)),
+      bossesDefeated: prev.bossesDefeated + Math.max(0, Math.floor(delta.bossesDefeated ?? 0)),
+    };
+    slot.updatedAt = Date.now();
+  }, customStorage);
+}
+
+export function evolveSlotCharacter(
+  slotId: string | null | undefined,
+  characterId: CharacterId,
+  customStorage?: Storage,
+): { ok: true; fromStage: EvolutionStage; toStage: EvolutionStage } | { ok: false; error: string } {
+  if (!slotId) {
+    return { ok: false, error: 'Démarre d’abord une partie sauvegardée pour faire évoluer un héros.' };
+  }
+  let result: { ok: true; fromStage: EvolutionStage; toStage: EvolutionStage } | { ok: false; error: string } = {
+    ok: false,
+    error: 'Sauvegarde introuvable.',
+  };
+  updateSave((s) => {
+    const slot = s.saveSlots.find((item) => item.id === slotId);
+    if (!slot) return;
+    result = evolveCharacterInSlot(slot, characterId);
+    if (result.ok) {
+      slot.updatedAt = Date.now();
+    }
+  }, customStorage);
+  return result;
 }

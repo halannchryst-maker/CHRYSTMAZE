@@ -10,9 +10,10 @@ const ProgressModal = lazy(() => import('./components/ProgressModal').then((m) =
 const SavesModal = lazy(() => import('./components/SavesModal').then((m) => ({ default: m.SavesModal })));
 const DevToolsPanel = lazy(() => import('./components/DevToolsPanel').then((m) => ({ default: m.DevToolsPanel })));
 const LevelEditorModal = lazy(() => import('./components/LevelEditorModal').then((m) => ({ default: m.LevelEditorModal })));
+const EvolutionModal = lazy(() => import('./components/EvolutionModal').then((m) => ({ default: m.EvolutionModal })));
 import { LabyrintheEngine } from './game/engine';
 import { loadSave } from './game/storage';
-import type { CustomLevelData, DevFlags, DifficultyId, HudSnapshot, TouchControlsConfig } from './game/types';
+import type { CustomLevelData, DevFlags, DifficultyId, EnvironmentMode, HudSnapshot, TouchControlsConfig } from './game/types';
 import { useIsTouchDevice } from './hooks/useIsTouchDevice';
 
 const TUTORIAL_DONE_KEY = 'chrystmaze_tutorial_done';
@@ -129,6 +130,7 @@ export default function App() {
   const [progressOpen, setProgressOpen] = useState(false);
   const [savesOpen, setSavesOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [evolutionOpen, setEvolutionOpen] = useState(false);
   const [touchConfig, setTouchConfig] = useState<TouchControlsConfig>(() => loadSave().preferences.touchControls);
   const [devFlags, setDevFlags] = useState<DevFlags>(() => {
     const urlDev = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dev') === '1';
@@ -203,8 +205,8 @@ export default function App() {
 
   useEffect(() => {
     guideOpenRef.current = guideOpen;
-    modalOpenRef.current = guideOpen || settingsOpen || progressOpen || savesOpen || editorOpen;
-  }, [guideOpen, settingsOpen, progressOpen, savesOpen, editorOpen]);
+    modalOpenRef.current = guideOpen || settingsOpen || progressOpen || savesOpen || editorOpen || evolutionOpen;
+  }, [guideOpen, settingsOpen, progressOpen, savesOpen, editorOpen, evolutionOpen]);
 
   useEffect(() => {
     screenRef.current = hud.screen;
@@ -219,6 +221,7 @@ export default function App() {
         setProgressOpen(false);
         setSavesOpen(false);
         setEditorOpen(false);
+        setEvolutionOpen(false);
         return true;
       }
       const engine = engineRef.current;
@@ -359,6 +362,7 @@ export default function App() {
           setProgressOpen(false);
           setSavesOpen(false);
           setEditorOpen(false);
+          setEvolutionOpen(false);
         }
         return;
       }
@@ -467,6 +471,11 @@ export default function App() {
           savedRun={hud.savedRun}
           activeSaveSlot={hud.activeSaveSlot}
           saveSlotsCount={hud.saveSlotsCount}
+          evolutionStage={hud.evolutionStage ?? 1}
+          evolutionShards={hud.evolutionShards ?? 0}
+          evolutionReadyCount={hud.evolutionReadyCount ?? 0}
+          environmentMode={hud.environmentMode ?? 'auto'}
+          activeEnvironmentLabel={hud.activeEnvironmentLabel}
           onStart={startGame}
           onContinue={() => engineRef.current?.continueSavedRun()}
           onOpenSaves={() => {
@@ -479,6 +488,10 @@ export default function App() {
             engineRef.current?.playNav();
             setProgressOpen(true);
           }}
+          onOpenEvolution={() => {
+            engineRef.current?.playNav();
+            setEvolutionOpen(true);
+          }}
           onOpenSettings={() => {
             engineRef.current?.playNav();
             setSettingsOpen(true);
@@ -487,6 +500,7 @@ export default function App() {
           onSelectDifficulty={(id) => engineRef.current?.setDifficulty(id)}
           onSelectGameMode={(mode) => engineRef.current?.setGameMode(mode)}
           onSelectTheme={(theme) => engineRef.current?.setTheme(theme)}
+          onSetEnvironmentMode={(mode: EnvironmentMode) => engineRef.current?.setEnvironmentMode(mode)}
           onOpenCharacters={() => engineRef.current?.setScreen('CHARACTER_SELECT')}
           onBackToMenu={() => engineRef.current?.setScreen('TITLE_MENU')}
           onToggleMute={() => engineRef.current?.toggleMute()}
@@ -509,6 +523,10 @@ export default function App() {
             engineRef.current?.toggleMinimap();
           }}
           onOpenGuide={openGuide}
+          onOpenEvolution={() => {
+            engineRef.current?.playNav();
+            setEvolutionOpen(true);
+          }}
           onOpenSettings={() => {
             engineRef.current?.playNav();
             setSettingsOpen(true);
@@ -519,6 +537,7 @@ export default function App() {
           onNextTrack={() => engineRef.current?.nextTrack()}
           onTogglePlaylistAuto={() => engineRef.current?.togglePlaylistAuto()}
           onSelectTheme={(theme) => engineRef.current?.setTheme(theme)}
+          onSetEnvironmentMode={(mode: EnvironmentMode) => engineRef.current?.setEnvironmentMode(mode)}
           onRestart={() => engineRef.current?.startNewGame()}
           onRetryLevel={() => engineRef.current?.retryCurrentLevel()}
           onNextLevel={() => engineRef.current?.nextLevel()}
@@ -543,7 +562,7 @@ export default function App() {
         />
       )}
 
-      {tutorialActive && hud.screen === 'PLAYING' && !guideOpen && !settingsOpen && !progressOpen && !savesOpen && !editorOpen && (
+      {tutorialActive && hud.screen === 'PLAYING' && !guideOpen && !settingsOpen && !progressOpen && !savesOpen && !editorOpen && !evolutionOpen && (
         <TutorialOverlay
           steps={tutorialSteps}
           completedBanner={tutorialCompletedBanner}
@@ -642,6 +661,20 @@ export default function App() {
               setEditorOpen(false);
               engineRef.current?.loadCustomLevel(customLevel);
             }}
+          />
+        )}
+
+        {evolutionOpen && (
+          <EvolutionModal
+            open={evolutionOpen}
+            initialCharacter={hud.character}
+            activeSaveSlot={hud.activeSaveSlot}
+            onClose={() => {
+              engineRef.current?.playNav();
+              setEvolutionOpen(false);
+            }}
+            onSelectCharacter={(id) => engineRef.current?.setCharacter(id)}
+            onEvolved={(characterId) => engineRef.current?.notifyCharacterEvolved(characterId)}
           />
         )}
       </Suspense>

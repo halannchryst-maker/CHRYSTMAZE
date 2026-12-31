@@ -344,6 +344,11 @@ export class SoundManager {
   private musicMode: MusicMode = 'stopped';
   private chordStep = 0;
   private suspended = false;
+  private gameplayPaused = false;
+  private pausedMode: MusicMode = 'play';
+  private pausedTrackIndex: number | null = null;
+  private pausedTrackTime = 0;
+  private pendingTransitionTimer: number | null = null;
   private deckEndHandlers: [(() => void) | null, (() => void) | null] = [null, null];
   private deckErrHandlers: [(() => void) | null, (() => void) | null] = [null, null];
 
@@ -474,6 +479,10 @@ export class SoundManager {
 
   public getMusicMode(): MusicMode {
     return this.musicMode;
+  }
+
+  public isGameplayPaused(): boolean {
+    return this.gameplayPaused;
   }
 
   /** Legacy combined getter representing the higher active volume. */
@@ -630,7 +639,7 @@ export class SoundManager {
   }
 
   private tryStartPendingMusic() {
-    if (this.suspended || this.musicMode === 'stopped' || this.isMusicMuted() || this.musicVolume <= 0) {
+    if (this.suspended || this.gameplayPaused || this.musicMode === 'stopped' || this.isMusicMuted() || this.musicVolume <= 0) {
       return;
     }
     if (!this.canUseRealTrack(this.trackIndex)) {
@@ -683,11 +692,15 @@ export class SoundManager {
     }
   }
 
-  /** Resumes audio cleanly when app returns to foreground. */
+  /** Resumes audio cleanly when app returns to foreground (respects active pause state). */
   public resume() {
     this.suspended = false;
     if (this.audioCtx && this.audioCtx.state === 'suspended') {
       this.audioCtx.resume().catch(() => undefined);
+    }
+    if (this.gameplayPaused) {
+      this.updateSfxGain();
+      return;
     }
     if (this.musicMode !== 'stopped') {
       if (this.canUseRealTrack(this.trackIndex) && this.decks) {
@@ -709,12 +722,156 @@ export class SoundManager {
     this.updateSfxGain();
   }
 
+  /** Smoothly fades out active gameplay music on Pause and prevents new music from starting until resumed or exited. */
+  public pauseGameplayMusic(fadeMs = 420) {
+    if (this.gameplayPaused) return;
+    this.clearPendingTransitionTimer();
+    this.clearDuckTimer();
+    this.clearPendingSfxTimers();
+    this.clearMusicTimers();
+    this.gameplayPaused = true;
+    this.pausedMode = this.musicMode !== 'stopped' ? this.musicMode : 'play';
+    this.pausedTrackIndex = this.trackIndex;
+    this.duckMultiplier = 1;
+
+    if (this.decks) {
+      const active = this.decks[this.activeDeckIdx];
+      try {
+        this.pausedTrackTime = Number.isFinite(active.audio.currentTime) ? active.audio.currentTime : 0;
+      } catch {
+        this.pausedTrackTime = 0;
+      }
+      this.fadeOutAllDecks(fadeMs);
+    }
+    if (this.musicGain && this.audioCtx) {
+      this.musicGain.gain.setTargetAtTime(0, this.audioCtx.currentTime, Math.max(0.08, fadeMs / 3200));
+    }
+  }
+
+  /** Smoothly restores the exact paused gameplay music from where it stopped (no duplicate instances). */
+  public resumeGameplayMusic(fadeMs = 520, fallbackMode: MusicMode = 'play') {
+    this.clearPendingTransitionTimer();
+    if (!this.gameplayPaused) {
+      this.setMusicMode(fallbackMode);
+      return;
+    }
+    this.gameplayPaused = false;
+    const targetMode = this.pausedMode !== 'stopped' ? this.pausedMode : fallbackMode;
+    this.musicMode = targetMode;
+
+    if (this.suspended || targetMode === 'stopped' || this.isMusicMuted() || this.musicVolume <= 0) {
+      return;
+    }
+
+    const restoreTrack = this.pausedTrackIndex ?? this.trackIndex;
+    this.trackIndex = Math.max(0, Math.min(MUSIC_TRACKS.length - 1, restoreTrack));
+
+    if (this.canUseRealTrack(this.trackIndex) && this.decks) {
+      const deck = this.decks[this.activeDeckIdx];
+      const track = MUSIC_TRACKS[this.trackIndex];
+      const needsSrc = deck.trackIndex !== this.trackIndex || !deck.audio.src;
+      if (needsSrc) {
+        deck.audio.src = track.url;
+        deck.audio.preload = 'auto';
+        deck.trackIndex = this.trackIndex;
+      }
+      if (!deck.audio.ended && this.pausedTrackTime > 0.25 && this.pausedTrackTime < track.durationSec - 1) {
+        try {
+          deck.audio.currentTime = this.pausedTrackTime;
+        } catch {
+          // Ignore seek errors before metadata finishes loading
+        }
+      }
+      deck.audio.volume = 0;
+      deck.baseGain = 0;
+      const p = deck.audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          this.pendingMusicStart = false;
+          this.fadeDeckToTarget(this.activeDeckIdx, fadeMs);
+        }).catch(() => {
+          this.pendingMusicStart = true;
+        });
+      } else {
+        this.fadeDeckToTarget(this.activeDeckIdx, fadeMs);
+      }
+    } else {
+      this.updateMusicGain(Math.max(0.15, fadeMs / 2500));
+      this.restartSynthLoop();
+    }
+  }
+
+  /** Clears the pause lock without restarting the old paused track (used before retry/next level/game over). */
+  public endPause() {
+    this.clearPendingTransitionTimer();
+    this.gameplayPaused = false;
+    this.pausedTrackIndex = null;
+    this.pausedTrackTime = 0;
+  }
+
+  /** Fades out any gameplay/paused music cleanly before launching the signature menu theme (zero overlap). */
+  public transitionToMenuMusic(fadeOutMs = 340, fadeInMs = 820) {
+    this.clearPendingTransitionTimer();
+    this.clearDuckTimer();
+    this.clearPendingSfxTimers();
+    this.clearMusicTimers();
+    this.gameplayPaused = false;
+    this.manualTrackOverride = false;
+    this.duckMultiplier = 1;
+
+    const menuIdx = findTrackIndexById(MENU_SIGNATURE_TRACK_ID);
+    const alreadyMenuPlaying =
+      this.musicMode === 'menu' &&
+      this.decks &&
+      this.decks[this.activeDeckIdx].trackIndex === menuIdx &&
+      !this.decks[this.activeDeckIdx].audio.paused;
+    if (alreadyMenuPlaying) {
+      this.fadeDeckToTarget(this.activeDeckIdx, fadeInMs);
+      return;
+    }
+
+    const hasAudibleDeck =
+      this.decks && this.decks.some((d) => !d.audio.paused && d.audio.volume > 0.01);
+
+    if (hasAudibleDeck && !this.suspended && !this.isMusicMuted() && this.musicVolume > 0) {
+      this.musicMode = 'stopped';
+      this.fadeOutAllDecks(fadeOutMs);
+      this.pendingTransitionTimer = window.setTimeout(() => {
+        this.pendingTransitionTimer = null;
+        if (this.suspended || this.gameplayPaused) return;
+        this.musicMode = 'menu';
+        this.trackIndex = menuIdx;
+        this.chordStep = 0;
+        if (this.canUseRealTrack(menuIdx)) {
+          this.crossfadeToTrack(menuIdx, fadeInMs, false);
+        } else {
+          this.updateMusicGain(0.35);
+          this.restartSynthLoop();
+        }
+      }, Math.max(80, fadeOutMs));
+      return;
+    }
+
+    this.musicMode = 'menu';
+    this.trackIndex = menuIdx;
+    this.chordStep = 0;
+    if (this.suspended) return;
+    if (this.canUseRealTrack(menuIdx)) {
+      this.crossfadeToTrack(menuIdx, fadeInMs, false);
+    } else {
+      this.updateMusicGain(0.35);
+      this.restartSynthLoop();
+    }
+  }
+
   /** Releases timers, detaches deck listeners and closes AudioContext to avoid leaks. */
   public destroy() {
+    this.clearPendingTransitionTimer();
     this.clearFadeTimer();
     this.clearDuckTimer();
     this.clearMusicTimers();
     this.clearPendingSfxTimers();
+    this.gameplayPaused = false;
     this.musicMode = 'stopped';
     this.pendingMusicStart = false;
     if (this.decks) {
@@ -743,6 +900,13 @@ export class SoundManager {
       this.audioCtx = null;
       this.musicGain = null;
       this.sfxGain = null;
+    }
+  }
+
+  private clearPendingTransitionTimer() {
+    if (this.pendingTransitionTimer !== null) {
+      window.clearTimeout(this.pendingTransitionTimer);
+      this.pendingTransitionTimer = null;
     }
   }
 
@@ -824,6 +988,10 @@ export class SoundManager {
   }
 
   public setMusicMode(mode: MusicMode) {
+    // Never start new tracks or overwrite paused mood while explicitly paused!
+    if (this.gameplayPaused && mode !== 'stopped') {
+      return;
+    }
     if (this.musicMode === mode) return;
 
     // Gentle hysteresis between ambient exploration states prevents jarring flip-flopping
@@ -900,7 +1068,7 @@ export class SoundManager {
   }
 
   private getTargetDeckVolume(trackIndex: number): number {
-    if (this.isMusicMuted() || this.musicVolume <= 0 || this.musicMode === 'stopped') {
+    if (this.isMusicMuted() || this.musicVolume <= 0 || this.musicMode === 'stopped' || this.gameplayPaused) {
       return 0;
     }
     const track = MUSIC_TRACKS[trackIndex] ?? MUSIC_TRACKS[0];
@@ -1066,7 +1234,7 @@ export class SoundManager {
   }
 
   private handleTrackEnded() {
-    if (this.musicMode === 'stopped' || this.suspended) return;
+    if (this.musicMode === 'stopped' || this.suspended || this.gameplayPaused) return;
     const finished = MUSIC_TRACKS[this.trackIndex];
 
     // Victory & defeat cues play cleanly once without looping awkwardly
@@ -1556,5 +1724,24 @@ export class SoundManager {
       this.playTone(180, 320, 0.22, 'sawtooth', 0.085);
       this.scheduleSfxTimeout(() => this.playTone(240, 420, 0.28, 'sawtooth', 0.075), 140);
     }
+  }
+
+  /** Ascending crystalline fanfare played during a character evolution transformation. */
+  public playEvolution() {
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
+    this.duckMusic(0.38, 1200);
+    const notes = [392.0, 493.88, 587.33, 783.99, 987.77, 1174.66];
+    notes.forEach((n, idx) => {
+      this.scheduleSfxTimeout(() => {
+        this.playTone(n, n * 1.03, idx === notes.length - 1 ? 0.55 : 0.2, idx >= 4 ? 'sine' : 'triangle', 0.11);
+      }, idx * 75);
+    });
+  }
+
+  /** Soft mystical chime when revealing a new chapter environment. */
+  public playChapterBanner() {
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
+    this.playTone(293.66, 440.0, 0.42, 'sine', 0.075);
+    this.scheduleSfxTimeout(() => this.playTone(587.33, 659.25, 0.48, 'triangle', 0.06), 140);
   }
 }

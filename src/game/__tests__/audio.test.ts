@@ -291,4 +291,84 @@ describe('SoundManager lifecycle & volume controls', () => {
 
     expect(Object.keys(SFX_FILES)).toEqual(['bubble', 'nav', 'shoot', 'pause', 'restart']);
   });
+
+  it('pauses gameplay music cleanly, blocks new tracks while paused, resumes at saved position, and transitions to menu without overlap', async () => {
+    vi.useFakeTimers();
+    try {
+      const storage = makeMemoryStorage();
+      vi.stubGlobal('window', {
+        localStorage: storage,
+        setTimeout: globalThis.setTimeout.bind(globalThis),
+        clearTimeout: globalThis.clearTimeout.bind(globalThis),
+        setInterval: globalThis.setInterval.bind(globalThis),
+        clearInterval: globalThis.clearInterval.bind(globalThis),
+      });
+      const created: MockAudio[] = [];
+      vi.stubGlobal(
+        'Audio',
+        class extends MockAudio {
+          constructor(src = '') {
+            super(src);
+            created.push(this);
+          }
+        },
+      );
+
+      const audio = new SoundManager();
+      audio.setMusicVolume(0.7);
+      audio.setMusicMode('play');
+      await Promise.resolve();
+
+      const activeDeck = created.find((d) => !d.paused && d.src.includes('/assets/sounds/music/'));
+      expect(activeDeck).toBeDefined();
+      const playingUrl = activeDeck!.src;
+      activeDeck!.currentTime = 42.5;
+      activeDeck!.volume = 0.6;
+
+      // Pause fades out and locks music changes
+      audio.pauseGameplayMusic(160);
+      expect(audio.isGameplayPaused()).toBe(true);
+
+      // Trying to switch mood while paused must be ignored
+      audio.setMusicMode('menu');
+      expect(audio.getMusicMode()).not.toBe('menu');
+
+      vi.advanceTimersByTime(220);
+      expect(created.every((d) => d.paused)).toBe(true);
+
+      // Resume restores gameplay track from saved currentTime without spawning extra Audio instances
+      const countBeforeResume = created.length;
+      audio.resumeGameplayMusic(200);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(audio.isGameplayPaused()).toBe(false);
+      expect(created.length).toBe(countBeforeResume);
+      expect(activeDeck!.paused).toBe(false);
+      expect(activeDeck!.src).toBe(playingUrl);
+      expect(activeDeck!.currentTime).toBeCloseTo(42.5, 1);
+
+      vi.advanceTimersByTime(250);
+      expect(activeDeck!.volume).toBeGreaterThan(0.1);
+      // Transition to menu while gameplay is audible fades out before launching signature theme
+      audio.transitionToMenuMusic(180, 220);
+      expect(audio.getMusicMode()).toBe('stopped');
+      vi.advanceTimersByTime(100);
+      expect(audio.getMusicMode()).toBe('stopped');
+      vi.advanceTimersByTime(150);
+      await Promise.resolve();
+      expect(audio.getMusicMode()).toBe('menu');
+      expect(audio.getTrackInfo().name).toBe('Thème de ChrystMaze');
+
+      // Pause + endPause clears lock cleanly
+      audio.pauseGameplayMusic(120);
+      expect(audio.isGameplayPaused()).toBe(true);
+      audio.endPause();
+      expect(audio.isGameplayPaused()).toBe(false);
+
+      audio.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
+
