@@ -208,6 +208,12 @@ export interface PlayerStats {
   bestWaveArena: number;
   companionFusions: number;
   perfectLevels: number;
+  currentStreak?: number;
+  bestStreak?: number;
+  noDamageStreak?: number;
+  bestNoDamageStreak?: number;
+  dailyCompletedDates?: string[];
+  earnedChapterTitles?: string[];
 }
 
 export type CustomCellType =
@@ -452,6 +458,47 @@ export interface HudSnapshot {
   lastLevelStars: number;
   lastLevelScore: number;
   lastLevelBestScore: number;
+  lastLevelTimeSec?: number;
+  lastLevelBestTimeSec?: number | null;
+  lastLevelThreeStarSec?: number;
+  lastLevelDamageTaken?: number;
+  lastLevelBonusGoal?: {
+    label: string;
+    achieved: boolean;
+    rewardScore: number;
+    rewardShards: number;
+    rewardXp: number;
+  } | null;
+  lastLevelShardsEarned?: number;
+  lastLevelXpEarned?: number;
+  lastLevelChapterReward?: {
+    chapterNumber: number;
+    name: string;
+    title: string;
+    bonusScore: number;
+    shards: number;
+    xp: number;
+    accent: string;
+    isCampaignFinale: boolean;
+  } | null;
+  heroEvoXp?: number;
+  heroEvoNextXp?: number;
+  comboCount?: number;
+  comboMult?: number;
+  comboTimerRatio?: number;
+  currentStreak?: number;
+  noDamageStreak?: number;
+  isDailyChallenge?: boolean;
+  dailyLabel?: string;
+  dailyCompletedToday?: boolean;
+  portalExiting?: boolean;
+  bossArrival?: {
+    name: string;
+    chapterNumber: number;
+    variant: BossVariant;
+    maxPhases: 1 | 2 | 3;
+    accent: string;
+  } | null;
   isNewLevelRecord: boolean;
   isReplayMode: boolean;
   activeSaveSlotId: string | null;
@@ -470,5 +517,14 @@ export interface HudSnapshot {
   evolutionReadyCount?: number;
   environmentMode?: EnvironmentMode;
   activeEnvironmentLabel?: string;
-  chapterBanner?: { chapterNumber: number; title: string; subtitle: string; accent: string; isBoss: boolean } | null;
+  chapterBanner?: {
+    chapterNumber: number;
+    title: string;
+    subtitle: string;
+    accent: string;
+    isBoss: boolean;
+    biomeId?: ChapterId;
+    narrative?: string;
+    mechanic?: string;
+  } | null;
 }

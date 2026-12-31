@@ -116,6 +116,12 @@ export function createDefaultStats(): PlayerStats {
     bestWaveArena: 0,
     companionFusions: 0,
     perfectLevels: 0,
+    currentStreak: 0,
+    bestStreak: 0,
+    noDamageStreak: 0,
+    bestNoDamageStreak: 0,
+    dailyCompletedDates: [],
+    earnedChapterTitles: [],
   };
 }
 
@@ -347,6 +353,24 @@ export function normalizeSave(raw: unknown): SaveDataV2 {
       bestWaveArena: Math.max(0, Math.floor(clamp(s.bestWaveArena, 0, 1e6, 0))),
       companionFusions: Math.max(0, Math.floor(clamp(s.companionFusions, 0, 1e8, 0))),
       perfectLevels: Math.max(0, Math.floor(clamp(s.perfectLevels, 0, 1e8, 0))),
+      currentStreak: Math.max(0, Math.floor(clamp(s.currentStreak ?? 0, 0, 1e6, 0))),
+      bestStreak: Math.max(0, Math.floor(clamp(s.bestStreak ?? 0, 0, 1e6, 0))),
+      noDamageStreak: Math.max(0, Math.floor(clamp(s.noDamageStreak ?? 0, 0, 1e6, 0))),
+      bestNoDamageStreak: Math.max(0, Math.floor(clamp(s.bestNoDamageStreak ?? 0, 0, 1e6, 0))),
+      dailyCompletedDates: Array.isArray(s.dailyCompletedDates)
+        ? Array.from(
+            new Set(
+              s.dailyCompletedDates.filter((d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)),
+            ),
+          ).slice(-60)
+        : [],
+      earnedChapterTitles: Array.isArray(s.earnedChapterTitles)
+        ? Array.from(
+            new Set(
+              s.earnedChapterTitles.filter((t): t is string => typeof t === 'string' && t.trim().length > 0 && t.length <= 64),
+            ),
+          ).slice(0, 20)
+        : [],
     };
   }
 

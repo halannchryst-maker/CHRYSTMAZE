@@ -11,10 +11,14 @@ import {
   PLAYER_SIZE,
   TILE_SIZE,
 } from './config';
+import { evaluateBonusGoal } from './bonusGoals';
+import { getDailyChallenge, getDailyDateKey } from './dailyChallenge';
 import {
   countReadyEvolutions,
   getCharacterEvolutionState,
   getEffectiveCharacterStats,
+  STAGE_2_REQ,
+  STAGE_3_REQ,
 } from './evolution';
 import {
   BOSS_VARIANT_COLORS,
@@ -46,8 +50,10 @@ import type {
   AchievementDef,
   AchievementId,
   ActiveEffectView,
+  BossVariant,
   BubbleEntity,
   BubbleType,
+  ChapterId,
   CharacterId,
   CustomLevelData,
   DecorThemeId,
@@ -113,9 +119,26 @@ export class LabyrintheEngine {
   private gameMode: GameModeId = 'classic';
   private themeId: DecorThemeId = 'classic';
   private environmentMode: EnvironmentMode = 'auto';
-  private chapterBanner: { chapterNumber: number; title: string; subtitle: string; accent: string; isBoss: boolean } | null = null;
+  private chapterBanner: {
+    chapterNumber: number;
+    title: string;
+    subtitle: string;
+    accent: string;
+    isBoss: boolean;
+    biomeId?: ChapterId;
+    narrative?: string;
+    mechanic?: string;
+  } | null = null;
   private chapterBannerTimer = 0;
   private lastBannerChapter = -1;
+  private bossArrival: {
+    name: string;
+    chapterNumber: number;
+    variant: BossVariant;
+    maxPhases: 1 | 2 | 3;
+    accent: string;
+  } | null = null;
+  private bossArrivalTimer = 0;
 
   private level = 1;
   private score = 0;
@@ -132,6 +155,19 @@ export class LabyrintheEngine {
   private lastLevelStars = 0;
   private lastLevelScore = 0;
   private lastLevelBestScore = 0;
+  private lastLevelTimeSec = 0;
+  private lastLevelBestTimeSec: number | null = null;
+  private lastLevelThreeStarSec = 75;
+  private lastLevelBonusGoal: HudSnapshot['lastLevelBonusGoal'] = null;
+  private lastLevelShardsEarned = 0;
+  private lastLevelXpEarned = 0;
+  private lastLevelChapterReward: HudSnapshot['lastLevelChapterReward'] = null;
+  private comboCount = 0;
+  private comboTimer = 0;
+  private readonly comboMaxTime = 4.6;
+  private isDailyChallenge = false;
+  private portalExitTimer = 0;
+  private readonly portalExitDuration = 0.88;
   private isNewLevelRecord = false;
   private isReplayMode = false;
   private activeSaveSlotId: string | null = null;
@@ -351,13 +387,26 @@ export class LabyrintheEngine {
           this.emitHud();
         }
       }
+      if (this.bossArrivalTimer > 0) {
+        this.bossArrivalTimer = Math.max(0, this.bossArrivalTimer - dt);
+        if (this.bossArrivalTimer === 0) {
+          this.bossArrival = null;
+          this.emitHud();
+        }
+      }
 
       this.runTime += dt;
       if (!this.backgrounded) {
         if (this.screen === 'PLAYING') {
-          if (this.hitstopTimer > 0) {
+          if (this.portalExitTimer > 0) {
+            this.updatePortalExit(dt);
+          } else if (this.hitstopTimer > 0) {
             this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
           } else {
+            if (this.comboTimer > 0) {
+              this.comboTimer = Math.max(0, this.comboTimer - dt);
+              if (this.comboTimer === 0) this.comboCount = 0;
+            }
             this.update(dt);
           }
         } else if (this.screen === 'TITLE_MENU' || this.screen === 'CHARACTER_SELECT') {
@@ -1031,9 +1080,15 @@ export class LabyrintheEngine {
     this.mouse.active = false;
     this.activeCustomLevel = null;
     this.isReplayMode = false;
+    this.isDailyChallenge = false;
     this.lastBannerChapter = -1;
     this.chapterBanner = null;
     this.chapterBannerTimer = 0;
+    this.bossArrival = null;
+    this.bossArrivalTimer = 0;
+    this.portalExitTimer = 0;
+    this.comboCount = 0;
+    this.comboTimer = 0;
     this.level = 1;
     this.score = 0;
     this.elapsedSeconds = 0;
@@ -1041,37 +1096,116 @@ export class LabyrintheEngine {
     this.levelBonus = 0;
     this.lastLevelScore = 0;
     this.lastLevelBestScore = 0;
+    this.lastLevelTimeSec = 0;
+    this.lastLevelBestTimeSec = null;
+    this.lastLevelBonusGoal = null;
+    this.lastLevelShardsEarned = 0;
+    this.lastLevelXpEarned = 0;
+    this.lastLevelChapterReward = null;
     this.isNewLevelRecord = false;
     this.captureCheckpoint(0, 0, 0, 2);
     updateSave((s) => {
       s.stats.totalRuns += 1;
     });
     this.audio.endPause();
-    this.loadLevel(1, true);
+    // Set PLAYING before loadLevel so Chapter 1's signature audio & cinematic always trigger
     this.screen = 'PLAYING';
+    this.loadLevel(1, true);
     this.syncMusic();
-    this.audio.play('restart');
     this.emitHud();
     return { ok: true };
+  }
+
+  public startDailyChallenge() {
+    const daily = getDailyChallenge();
+    this.audio.unlock();
+    this.clearInputs();
+    this.mouse.active = false;
+    this.activeCustomLevel = null;
+    this.isReplayMode = true;
+    this.isDailyChallenge = true;
+    this.gameMode = daily.gameMode;
+    this.difficultyId = daily.difficulty;
+    this.runSeed = daily.runSeed;
+    this.level = daily.level;
+    this.lastBannerChapter = -1;
+    this.chapterBanner = null;
+    this.chapterBannerTimer = 0;
+    this.bossArrival = null;
+    this.bossArrivalTimer = 0;
+    this.portalExitTimer = 0;
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    this.score = 0;
+    this.elapsedSeconds = 0;
+    this.totalEnemiesDefeated = 0;
+    this.levelBonus = 0;
+    this.lastLevelScore = 0;
+    this.lastLevelBestScore = 0;
+    this.lastLevelChapterReward = null;
+    this.audio.endPause();
+    this.screen = 'PLAYING';
+    this.loadLevel(daily.level, true);
+    this.syncMusic();
+    this.emitHud();
+  }
+
+  public skipPortalExit() {
+    if (this.portalExitTimer > 0) {
+      this.portalExitTimer = 0;
+      this.completeCurrentLevel();
+    }
+  }
+
+  public dismissChapterBanner() {
+    if (this.chapterBanner) {
+      this.chapterBanner = null;
+      this.chapterBannerTimer = 0;
+      this.emitHud();
+    }
+  }
+
+  public dismissBossArrival() {
+    if (this.bossArrival) {
+      this.bossArrival = null;
+      this.bossArrivalTimer = 0;
+      this.emitHud();
+    }
+  }
+
+  public playStarReveal(starIndex: number) {
+    this.audio.playStarReveal(starIndex);
   }
 
   public nextLevel() {
     this.audio.unlock();
     this.clearInputs();
     this.isReplayMode = false;
+    this.isDailyChallenge = false;
+    this.portalExitTimer = 0;
+    this.comboCount = 0;
+    this.comboTimer = 0;
     this.level += 1;
     this.captureCheckpoint(this.score, this.elapsedSeconds, this.totalEnemiesDefeated, this.player.trapCharges);
     this.saveCurrentCheckpoint(this.level);
     this.audio.endPause();
-    this.loadLevel(this.level, false);
+    const prevChapter = this.lastBannerChapter;
     this.screen = 'PLAYING';
+    this.loadLevel(this.level, false);
     this.syncMusic();
-    this.audio.play('level');
+    // Avoid duplicating level completion sound; chapter/boss transitions already play their own signature cue
+    if (this.lastBannerChapter === prevChapter && !this.bossArrival) {
+      this.audio.playPortalEnter();
+    }
     this.emitHud();
   }
 
   public togglePause() {
     this.audio.unlock();
+    if (this.portalExitTimer > 0) {
+      this.skipPortalExit();
+      return;
+    }
     if (this.screen === 'PLAYING') {
       this.clearInputs();
       this.screen = 'PAUSED';
@@ -1091,6 +1225,12 @@ export class LabyrintheEngine {
     this.clearInputs();
     this.chapterBanner = null;
     this.chapterBannerTimer = 0;
+    this.bossArrival = null;
+    this.bossArrivalTimer = 0;
+    this.portalExitTimer = 0;
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    this.isDailyChallenge = false;
     this.screen = 'TITLE_MENU';
     this.audio.transitionToMenuMusic(340, 820);
     this.audio.play('nav');
@@ -1115,6 +1255,11 @@ export class LabyrintheEngine {
       key === 'a'
     ) {
       this.mouse.active = false;
+    }
+
+    if (this.portalExitTimer > 0 && (key === ' ' || key === 'enter')) {
+      this.skipPortalExit();
+      return;
     }
 
     if (key === ' ' && this.screen === 'PLAYING') {
@@ -1447,6 +1592,7 @@ export class LabyrintheEngine {
       });
     }
     this.hitstopTimer = Math.max(this.hitstopTimer, isBoss ? 0.045 : 0.025);
+    this.registerCombo(eCx, eCy, isBoss ? 2 : 1);
     this.checkAchievements({ justKilledBoss: isBoss });
     this.addScore(reward);
     if (this.currentLevelSpec.objective === 'purge' && this.levelEnemiesKilled === this.purgeTarget) {
@@ -1555,22 +1701,42 @@ export class LabyrintheEngine {
     this.currentLevelSpec = spec;
     this.levelEnemiesKilled = 0;
     this.purgeTarget = 0;
+    this.portalExitTimer = 0;
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    this.bossArrival = null;
+    this.bossArrivalTimer = 0;
     if (!custom && this.gameMode !== 'arena') {
       const enteredNewChapter = spec.chapterNumber !== this.lastBannerChapter;
       if (enteredNewChapter || spec.isChapterBoss) {
         this.lastBannerChapter = spec.chapterNumber;
-        this.chapterBanner = {
-          chapterNumber: spec.chapterNumber,
-          title: spec.isChapterBoss ? spec.bossName : spec.chapter.name,
-          subtitle: spec.isChapterBoss
-            ? `Épreuve finale · ${spec.chapter.name}`
-            : `Chapitre ${spec.chapterNumber} · ${spec.chapter.subtitle}`,
-          accent: spec.chapter.accent,
-          isBoss: spec.isChapterBoss,
-        };
-        this.chapterBannerTimer = 3.4;
-        if (this.screen === 'PLAYING') {
-          this.audio.playChapterBanner();
+        if (spec.isChapterBoss) {
+          this.bossArrival = {
+            name: spec.bossName,
+            chapterNumber: spec.chapterNumber,
+            variant: spec.chapter.bossVariant,
+            maxPhases: spec.chapter.bossPhases,
+            accent: spec.chapter.accent,
+          };
+          this.bossArrivalTimer = this.reducedMotion ? 1.4 : 2.6;
+          if (this.screen === 'PLAYING') {
+            this.audio.playBossArrival();
+          }
+        } else {
+          this.chapterBanner = {
+            chapterNumber: spec.chapterNumber,
+            title: spec.chapter.name,
+            subtitle: `Chapitre ${spec.chapterNumber} · ${spec.chapter.subtitle}`,
+            accent: spec.chapter.accent,
+            isBoss: false,
+            biomeId: spec.chapter.id,
+            narrative: spec.chapter.subtitle,
+            mechanic: spec.chapter.mechanicSummary,
+          };
+          this.chapterBannerTimer = this.reducedMotion ? 1.5 : 3.2;
+          if (this.screen === 'PLAYING') {
+            this.audio.playChapterBanner(spec.chapter.id);
+          }
         }
       }
     }
@@ -2638,24 +2804,36 @@ export class LabyrintheEngine {
               maxPh >= 3 && hpRatio <= 0.34 ? 3 : maxPh >= 2 && hpRatio <= 0.67 ? 2 : 1;
             if ((e.bossPhase ?? 1) < nextPhase) {
               e.bossPhase = nextPhase;
-              this.screenShake = Math.max(this.screenShake, 5);
+              this.hitstopTimer = Math.max(this.hitstopTimer, 0.04);
+              this.screenShake = Math.max(this.screenShake, 7);
               this.audio.playBossPhase(nextPhase);
+              const bpColor = BOSS_VARIANT_COLORS[e.bossVariant ?? 'stone'].ring;
               this.rings.push({
                 x: eCx,
                 y: eCy,
                 radius: 12,
-                maxRadius: 96,
-                color: BOSS_VARIANT_COLORS[e.bossVariant ?? 'stone'].ring,
-                life: 0.55,
-                maxLife: 0.55,
+                maxRadius: 118,
+                color: bpColor,
+                life: 0.62,
+                maxLife: 0.62,
               });
+              this.rings.push({
+                x: eCx,
+                y: eCy,
+                radius: 4,
+                maxRadius: 68,
+                color: '#ffffff',
+                life: 0.32,
+                maxLife: 0.32,
+              });
+              this.spawnParticles(eCx, eCy, bpColor, 18, 175);
               this.floatingTexts.push({
                 x: eCx,
                 y: eCy - 28,
                 text: `Phase ${nextPhase} !`,
-                color: BOSS_VARIANT_COLORS[e.bossVariant ?? 'stone'].ring,
-                life: 1.2,
-                maxLife: 1.2,
+                color: bpColor,
+                life: 1.35,
+                maxLife: 1.35,
               });
             }
           }
@@ -2949,37 +3127,143 @@ export class LabyrintheEngine {
     // Exit doorway check (unlocked when level objective is satisfied; disabled in Arena mode)
     const ex: Rect = this.maze.exitRect;
     if (
+      this.portalExitTimer === 0 &&
       this.isExitUnlocked() &&
       rectsOverlap(this.player.x, this.player.y, this.player.size, this.player.size, ex.x - 8, ex.y + 4, ex.w + 8, ex.h - 8)
     ) {
+      this.beginPortalExit();
+    }
+  }
+
+  private getComboMultiplier(): number {
+    if (this.comboCount >= 10) return 3;
+    if (this.comboCount >= 6) return 2;
+    if (this.comboCount >= 3) return 1.5;
+    return 1;
+  }
+
+  private registerCombo(x: number, y: number, gain = 1) {
+    const prevMult = this.getComboMultiplier();
+    this.comboCount += gain;
+    this.comboTimer = this.comboMaxTime;
+    const nextMult = this.getComboMultiplier();
+    if (nextMult > prevMult) {
+      this.audio.playComboChime(nextMult);
+      this.floatingTexts.push({
+        x,
+        y: y - 34,
+        text: `COMBO ×${nextMult} !`,
+        color: nextMult >= 3 ? '#fde047' : nextMult >= 2 ? '#fb923c' : '#38bdf8',
+        life: 1.1,
+        maxLife: 1.1,
+      });
+    } else if (nextMult > 1) {
+      this.audio.playComboChime(nextMult);
+    }
+  }
+
+  private beginPortalExit() {
+    this.clearInputs();
+    if (this.reducedMotion) {
+      this.completeCurrentLevel();
+      return;
+    }
+    this.portalExitTimer = this.portalExitDuration;
+    this.audio.pauseGameplayMusic(220);
+    this.audio.playPortalEnter();
+    const px = this.player.x + this.player.size / 2;
+    const py = this.player.y + this.player.size / 2;
+    this.screenShake = 5;
+    this.rings.push({ x: px, y: py, radius: 14, maxRadius: 150, color: '#34d399', life: 0.72, maxLife: 0.72 });
+    this.rings.push({ x: px, y: py, radius: 8, maxRadius: 110, color: '#fde047', life: 0.56, maxLife: 0.56 });
+    this.spawnParticles(px, py, '#34d399', 26, 200);
+    this.spawnParticles(px, py, '#fde047', 18, 165);
+    this.emitHud();
+  }
+
+  private updatePortalExit(dt: number) {
+    this.portalExitTimer = Math.max(0, this.portalExitTimer - dt);
+    const ex = this.maze.exitRect;
+    const targetX = ex.x + ex.w / 2 - this.player.size / 2;
+    const targetY = ex.y + ex.h / 2 - this.player.size / 2;
+    this.player.x += (targetX - this.player.x) * Math.min(1, dt * 8.5);
+    this.player.y += (targetY - this.player.y) * Math.min(1, dt * 8.5);
+    if (Math.random() < 0.6) {
+      this.spawnParticles(ex.x + ex.w / 2, ex.y + ex.h / 2, '#6ee7b7', 2, 90);
+    }
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      this.rings[i].radius += (this.rings[i].maxRadius - this.rings[i].radius) * Math.min(1, dt * 6);
+      this.rings[i].life -= dt * 0.75;
+      if (this.rings[i].life <= 0) this.rings.splice(i, 1);
+    }
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt * 0.45;
+      p.y += p.vy * dt * 0.45;
+      p.life -= dt * 0.65;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+    if (this.portalExitTimer === 0) {
       this.completeCurrentLevel();
     }
   }
 
   private completeCurrentLevel() {
     this.clearInputs();
+    this.portalExitTimer = 0;
     const timedExtra = this.gameMode === 'timed'
       ? Math.max(0, Math.round((this.maze.cols * TILE_SIZE - this.mistFrontX) / 14))
       : 0;
     const specBonus = this.activeCustomLevel ? 0 : this.currentLevelSpec.rewardBonus;
-    this.levelBonus = 100 + this.level * 25 + specBonus + timedExtra;
-    this.addScore(this.levelBonus);
-
     const levelTimeSec = Math.max(0, this.elapsedSeconds - this.levelStartElapsed);
     const threeStarSec = Math.round(60 + this.maze.cols * this.maze.rows * 0.055);
     const stars = this.levelDamageTaken === 0 ? (levelTimeSec <= threeStarSec ? 3 : 2) : this.levelDamageTaken <= 1 ? 2 : 1;
-    let levelScore = Math.max(0, this.score - this.levelStartScore);
+
+    // Evaluate real bonusGoalLabel objective and award score/shards/XP
+    const bonusGoal = this.activeCustomLevel
+      ? null
+      : evaluateBonusGoal({
+          label: this.currentLevelSpec.bonusGoalLabel,
+          levelDamageTaken: this.levelDamageTaken,
+          levelTimeSec,
+          bubblesCollected: this.bubblesCollected,
+          enemiesKilled: this.levelEnemiesKilled,
+          isBoss: this.currentLevelSpec.isBossLevel,
+        });
+    const bonusGoalPts = bonusGoal?.achieved ? bonusGoal.rewardScore : 0;
+
+    this.levelBonus = 100 + this.level * 25 + specBonus + timedExtra + bonusGoalPts;
+    this.addScore(this.levelBonus);
+
     this.lastLevelStars = stars;
+    this.lastLevelTimeSec = levelTimeSec;
+    this.lastLevelThreeStarSec = threeStarSec;
+    this.lastLevelBonusGoal = bonusGoal;
+    this.lastLevelChapterReward = null;
+    this.lastLevelShardsEarned = 0;
+    this.lastLevelXpEarned = 0;
+    let levelScore = Math.max(0, this.score - this.levelStartScore);
 
     if (!this.activeCustomLevel) {
+      const preSave = loadSave();
+      const prevRec = preSave.levels[levelKey(this.difficultyId, this.level)];
+      this.lastLevelBestTimeSec = prevRec?.bestTimeSec ?? null;
+
       updateSave((s) => {
         s.stats.totalWins += 1;
         s.stats.totalPlayTimeSec += levelTimeSec;
-        if (this.levelDamageTaken === 0) s.stats.perfectLevels += 1;
+        const nextStreak = (s.stats.currentStreak ?? 0) + 1;
+        s.stats.currentStreak = nextStreak;
+        s.stats.bestStreak = Math.max(s.stats.bestStreak ?? 0, nextStreak);
+        if (this.levelDamageTaken === 0) {
+          s.stats.perfectLevels += 1;
+          const nextNoDmg = (s.stats.noDamageStreak ?? 0) + 1;
+          s.stats.noDamageStreak = nextNoDmg;
+          s.stats.bestNoDamageStreak = Math.max(s.stats.bestNoDamageStreak ?? 0, nextNoDmg);
+        }
       });
 
       // Compute newly completed chapter bonuses BEFORE recording level score so records include them
-      const preSave = loadSave();
       const projectedLevels = {
         ...preSave.levels,
         [levelKey(this.difficultyId, this.level)]: {
@@ -2988,7 +3272,7 @@ export class LabyrintheEngine {
             bestTimeSec: levelTimeSec,
             stars: 0,
             completed: true,
-            attempts: 1,
+            plays: 1,
           }),
           completed: true,
         },
@@ -2997,11 +3281,13 @@ export class LabyrintheEngine {
       let chapterShards = 0;
       let chapterXp = 0;
       const newlyClaimedKeys: string[] = [];
+      const newTitles: string[] = [];
       for (const ch of CHAPTERS) {
         if (isChapterComplete(projectedLevels, this.difficultyId, ch)) {
           completedChapterIds.push(ch.achievementId);
+          newTitles.push(ch.rewardTitle);
           const rewardKey = `${this.difficultyId}:${ch.id}`;
-          if (this.activeSaveSlotId && this.gameMode !== 'arena') {
+          if (this.activeSaveSlotId && this.gameMode !== 'arena' && !this.isDailyChallenge) {
             const slot = preSave.saveSlots.find((s) => s.id === this.activeSaveSlotId);
             if (slot && !(slot.claimedChapterRewards ?? []).includes(rewardKey) && !newlyClaimedKeys.includes(rewardKey)) {
               this.addScore(ch.rewardBonusScore);
@@ -3009,9 +3295,24 @@ export class LabyrintheEngine {
               newlyClaimedKeys.push(rewardKey);
               chapterShards += 8;
               chapterXp += 100;
+              this.lastLevelChapterReward = {
+                chapterNumber: ch.number,
+                name: ch.name,
+                title: ch.rewardTitle,
+                bonusScore: ch.rewardBonusScore,
+                shards: 8,
+                xp: 100,
+                accent: ch.accent,
+                isCampaignFinale: ch.endLevel === 30,
+              };
             }
           }
         }
+      }
+      if (newTitles.length > 0) {
+        updateSave((s) => {
+          s.stats.earnedChapterTitles = Array.from(new Set([...(s.stats.earnedChapterTitles ?? []), ...newTitles]));
+        });
       }
       if (newlyClaimedKeys.length > 0 && this.activeSaveSlotId) {
         updateSaveSlot(this.activeSaveSlotId, (draft) => {
@@ -3029,7 +3330,7 @@ export class LabyrintheEngine {
         levelScore,
         levelTimeSec,
         stars,
-        slotId: this.gameMode === 'arena' ? null : this.activeSaveSlotId,
+        slotId: this.gameMode === 'arena' || this.isDailyChallenge ? null : this.activeSaveSlotId,
         isReplay: this.isReplayMode,
         nextCheckpoint: {
           totalScore: this.score,
@@ -3041,13 +3342,32 @@ export class LabyrintheEngine {
       this.lastLevelBestScore = recResult.newBestScore;
       this.isNewLevelRecord = recResult.isNewRecord;
 
-      // Grant evolution shards & hero XP (diminishing shards in replay mode to avoid L1 farming)
-      if (this.gameMode !== 'arena' && this.activeSaveSlotId) {
-        const replayShards = stars === 3 ? 1 : 0;
+      // Grant evolution shards & hero XP (with bonus goal + daily 2x shards!)
+      const todayKey = getDailyDateKey();
+      const dailyFirstWin = this.isDailyChallenge && !(preSave.stats.dailyCompletedDates ?? []).includes(todayKey);
+      if (dailyFirstWin) {
+        updateSave((s) => {
+          s.stats.dailyCompletedDates = Array.from(new Set([...(s.stats.dailyCompletedDates ?? []), todayKey])).slice(-60);
+        });
+      }
+      const bonusGoalShards = bonusGoal?.achieved ? bonusGoal.rewardShards : 0;
+      const bonusGoalXp = bonusGoal?.achieved ? bonusGoal.rewardXp : 0;
+      const baseShards = (this.isReplayMode ? (stars === 3 ? 1 : 0) : stars) + chapterShards + bonusGoalShards;
+      const totalShards = this.isDailyChallenge ? baseShards * (dailyFirstWin ? 2 : 1) + (dailyFirstWin ? 2 : 0) : baseShards;
+      const totalXp = 45 + stars * 20 + (this.isReplayMode ? 0 : 25) + chapterXp + bonusGoalXp;
+      this.lastLevelShardsEarned = totalShards;
+      this.lastLevelXpEarned = totalXp;
+
+      if (this.gameMode !== 'arena' && this.activeSaveSlotId && totalShards + totalXp > 0) {
         awardEvolutionProgress(this.activeSaveSlotId, this.characterId, {
-          shards: (this.isReplayMode ? replayShards : stars) + chapterShards,
-          xp: 45 + stars * 20 + (this.isReplayMode ? 0 : 25) + chapterXp,
+          shards: totalShards,
+          xp: totalXp,
           levelsCompleted: this.isReplayMode ? 0 : 1,
+        });
+      } else if (dailyFirstWin && this.activeSaveSlotId) {
+        awardEvolutionProgress(this.activeSaveSlotId, this.characterId, {
+          shards: totalShards,
+          xp: totalXp,
         });
       }
 
@@ -3064,10 +3384,12 @@ export class LabyrintheEngine {
     } else {
       this.lastLevelScore = levelScore;
       this.lastLevelBestScore = levelScore;
+      this.lastLevelBestTimeSec = null;
       this.isNewLevelRecord = false;
     }
 
     this.screen = 'LEVEL_COMPLETE';
+    this.audio.endPause();
     this.syncMusic();
     this.audio.play('level');
     this.emitHud();
@@ -3075,6 +3397,9 @@ export class LabyrintheEngine {
 
   private triggerGameOver() {
     this.clearInputs();
+    this.portalExitTimer = 0;
+    this.comboCount = 0;
+    this.comboTimer = 0;
     const levelTimeSec = Math.max(0, this.elapsedSeconds - this.levelStartElapsed);
     this.lastLevelScore = Math.max(0, this.score - this.levelStartScore);
     this.isNewLevelRecord = false;
@@ -3082,6 +3407,8 @@ export class LabyrintheEngine {
       updateSave((s) => {
         s.stats.totalDeaths += 1;
         s.stats.totalPlayTimeSec += levelTimeSec;
+        s.stats.currentStreak = 0;
+        s.stats.noDamageStreak = 0;
       });
       recordLevelAttempt(
         this.difficultyId,
@@ -3153,6 +3480,7 @@ export class LabyrintheEngine {
     }
 
     this.bubblesCollected += 1;
+    this.registerCombo(b.x, b.y, 1);
     updateSave((s) => {
       s.stats.totalBubblesCollected += 1;
     });
@@ -3233,7 +3561,8 @@ export class LabyrintheEngine {
       this.player.shieldActive = false;
       this.player.shieldCooldown = profile.shieldRecharge;
       this.player.invulnTimer = 1.0;
-      this.screenShake = 5;
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.032);
+      this.screenShake = 6;
       const px = this.player.x + this.player.size / 2;
       const py = this.player.y + this.player.size / 2;
       this.spawnParticles(px, py, '#38bdf8', 16, 150);
@@ -3282,6 +3611,11 @@ export class LabyrintheEngine {
 
     this.player.hp -= 1;
     this.levelDamageTaken += 1;
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    updateSave((s) => {
+      s.stats.noDamageStreak = 0;
+    });
     this.player.invulnTimer = 1.35;
     this.screenShake = 8;
     this.audio.play('hit');
@@ -3296,7 +3630,8 @@ export class LabyrintheEngine {
 
   private addScore(points: number) {
     const modeMult = this.gameMode === 'timed' ? 1.3 : this.gameMode === 'echo' ? 1.25 : 1;
-    const finalPoints = Math.round(points * modeMult);
+    const comboMult = this.getComboMultiplier();
+    const finalPoints = Math.round(points * modeMult * comboMult);
     this.score += finalPoints;
     if (this.score > this.bestScore) {
       this.bestScore = this.score;
@@ -3357,6 +3692,13 @@ export class LabyrintheEngine {
     const camY = Math.round(this.camera.y + shakeY);
 
     ctx.save();
+    if (this.portalExitTimer > 0 && !this.reducedMotion) {
+      const t = 1 - this.portalExitTimer / this.portalExitDuration;
+      const zoom = 1 + t * 0.16;
+      ctx.translate(this.viewW / 2, this.viewH / 2);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-this.viewW / 2, -this.viewH / 2);
+    }
     ctx.translate(-camX, -camY);
 
     const startCol = Math.max(0, Math.floor(camX / TILE_SIZE) - 1);
@@ -4778,15 +5120,36 @@ export class LabyrintheEngine {
     );
     ctx.fill();
 
+    // Active combo aura ring around the hero
+    const activeComboMult = this.getComboMultiplier();
+    if (activeComboMult > 1 && this.portalExitTimer === 0) {
+      const comboColor = activeComboMult >= 3 ? '#fde047' : activeComboMult >= 2 ? '#fb923c' : '#38bdf8';
+      ctx.save();
+      ctx.strokeStyle = comboColor;
+      ctx.globalAlpha = 0.35 + Math.sin(this.runTime * 7) * 0.18;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(cx, feetY, 22 + activeComboMult * 2.5, 9 + activeComboMult, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Position sprite so feet anchor cleanly on the hitbox while impressive height rises upward
     const drawCenterY = feetY - drawH / 2 + bobY;
     ctx.translate(cx, drawCenterY);
+    if (this.portalExitTimer > 0 && !this.reducedMotion) {
+      const p = 1 - this.portalExitTimer / this.portalExitDuration;
+      const shrink = Math.max(0.18, 1 - p * 0.82);
+      ctx.rotate(p * 3.8);
+      ctx.scale(shrink, shrink);
+      ctx.globalAlpha = Math.max(0.08, 1 - p * 0.85);
+    }
     if (facingLeft) {
       ctx.scale(-1, 1);
     }
 
     // Slight invulnerability blink when hurt
-    if (this.player.invulnTimer > 0 && Math.floor(this.player.invulnTimer * 16) % 2 === 0) {
+    if (this.player.invulnTimer > 0 && this.portalExitTimer === 0 && Math.floor(this.player.invulnTimer * 16) % 2 === 0) {
       ctx.globalAlpha = 0.48;
     }
 
@@ -5079,6 +5442,26 @@ export class LabyrintheEngine {
       lastLevelStars: this.lastLevelStars,
       lastLevelScore: this.lastLevelScore,
       lastLevelBestScore: this.lastLevelBestScore,
+      lastLevelTimeSec: this.lastLevelTimeSec,
+      lastLevelBestTimeSec: this.lastLevelBestTimeSec,
+      lastLevelThreeStarSec: this.lastLevelThreeStarSec,
+      lastLevelDamageTaken: this.levelDamageTaken,
+      lastLevelBonusGoal: this.lastLevelBonusGoal,
+      lastLevelShardsEarned: this.lastLevelShardsEarned,
+      lastLevelXpEarned: this.lastLevelXpEarned,
+      lastLevelChapterReward: this.lastLevelChapterReward,
+      heroEvoXp: getCharacterEvolutionState(activeSlot?.evolution, this.characterId).xp,
+      heroEvoNextXp: profile.evolutionStage === 1 ? STAGE_2_REQ.xp : STAGE_3_REQ.xp,
+      comboCount: this.comboCount,
+      comboMult: this.getComboMultiplier(),
+      comboTimerRatio: this.comboCount > 0 ? Math.max(0, Math.min(1, this.comboTimer / this.comboMaxTime)) : 0,
+      currentStreak: loadSave().stats.currentStreak ?? 0,
+      noDamageStreak: loadSave().stats.noDamageStreak ?? 0,
+      isDailyChallenge: this.isDailyChallenge,
+      dailyLabel: getDailyChallenge().label,
+      dailyCompletedToday: (loadSave().stats.dailyCompletedDates ?? []).includes(getDailyDateKey()),
+      portalExiting: this.portalExitTimer > 0,
+      bossArrival: this.bossArrival,
       isNewLevelRecord: this.isNewLevelRecord,
       isReplayMode: this.isReplayMode,
       activeSaveSlotId: this.activeSaveSlotId,

@@ -1532,19 +1532,78 @@ export class SoundManager {
     });
   }
 
-  /** Soft mystical chime when revealing a new chapter environment. */
-  public playChapterBanner() {
+  /** Distinct sonic signature per chapter biome with a brief music duck for dramatic impact. */
+  public playChapterBanner(biomeId?: 'stone' | 'emerald' | 'frost' | 'magma' | 'shadow') {
     if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
-    this.playTone(293.66, 440.0, 0.42, 'sine', 0.075);
-    this.scheduleSfxTimeout(() => this.playTone(587.33, 659.25, 0.48, 'triangle', 0.06), 140);
+    this.duckMusic(0.32, 1300);
+    if (biomeId === 'emerald') {
+      // Crystalline rising temple chimes
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        this.scheduleSfxTimeout(() => this.playTone(f, f * 1.02, 0.48, 'sine', 0.085), i * 115);
+      });
+    } else if (biomeId === 'frost') {
+      // Glassy high ice sweep + harmonic shimmer
+      this.playTone(1318.5, 987.77, 0.65, 'sine', 0.075);
+      this.scheduleSfxTimeout(() => this.playTone(1760, 1567.98, 0.72, 'triangle', 0.055), 110);
+      this.scheduleSfxTimeout(() => this.playTone(659.25, 1318.5, 0.48, 'sine', 0.055), 240);
+    } else if (biomeId === 'magma') {
+      // Low percussive volcanic rumble + rising brass tension
+      this.playTone(98, 52, 0.55, 'sawtooth', 0.12);
+      this.scheduleSfxTimeout(() => this.playTone(146.83, 220, 0.46, 'sawtooth', 0.095), 160);
+      this.scheduleSfxTimeout(() => this.playTone(196, 110, 0.5, 'triangle', 0.1), 360);
+    } else if (biomeId === 'shadow') {
+      // Deep violet eclipse drone + tense tritone swell
+      this.playTone(110, 73.42, 0.85, 'sawtooth', 0.085);
+      this.scheduleSfxTimeout(() => this.playTone(155.56, 146.83, 0.78, 'triangle', 0.075), 140);
+      this.scheduleSfxTimeout(() => this.playTone(466.16, 415.3, 0.6, 'sine', 0.05), 320);
+    } else {
+      // Sanctuaire de Pierre: resonant stone gong + golden fifth
+      this.playTone(146.83, 110, 0.62, 'triangle', 0.11);
+      this.scheduleSfxTimeout(() => this.playTone(293.66, 440.0, 0.52, 'sine', 0.08), 110);
+      this.scheduleSfxTimeout(() => this.playTone(587.33, 659.25, 0.58, 'triangle', 0.06), 270);
+    }
+  }
+
+  /** Dramatic silence duck + deep impact + warning swell for Guardian Boss arrival. */
+  public playBossArrival() {
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
+    this.duckMusic(0.18, 1200);
+    this.playTone(88, 42, 0.68, 'sawtooth', 0.13);
+    this.scheduleSfxTimeout(() => this.playTone(130.81, 185.0, 0.52, 'sawtooth', 0.095), 210);
+    this.scheduleSfxTimeout(() => this.playTone(261.63, 246.94, 0.45, 'triangle', 0.07), 440);
+  }
+
+  /** Ethereal ascending vortex sweep when entering the unlocked exit portal. */
+  public playPortalEnter() {
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
+    this.duckMusic(0.15, 950);
+    this.playTone(220, 880, 0.55, 'sine', 0.1);
+    this.scheduleSfxTimeout(() => this.playTone(329.63, 1318.5, 0.52, 'triangle', 0.075), 95);
+    this.scheduleSfxTimeout(() => this.playTone(659.25, 1567.98, 0.42, 'sine', 0.06), 210);
+  }
+
+  /** Ascending crystalline chime played individually as each star reveals on Level Complete. */
+  public playStarReveal(starIndex: number) {
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
+    const notes = [523.25, 659.25, 880.0];
+    const base = notes[Math.max(0, Math.min(2, starIndex - 1))] ?? 523.25;
+    this.playTone(base, base * 1.04, 0.28, 'sine', 0.095);
+    this.scheduleSfxTimeout(() => this.playTone(base * 1.5, base * 1.52, 0.24, 'triangle', 0.055), 55);
+  }
+
+  /** Subtle pitch-ascending feedback chime when chaining bubbles/kills into a combo. */
+  public playComboChime(mult: number) {
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
+    const factor = mult >= 3 ? 1.5 : mult >= 2 ? 1.28 : 1.12;
+    this.playTone(440 * factor, 520 * factor, 0.12, 'triangle', 0.06);
   }
 
   /** Dramatic rising rumble when a Portal Guardian or Chapter Boss enters a new phase. */
   public playBossPhase(phase: number) {
     if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
-    this.duckMusic(0.55, 650);
+    this.duckMusic(0.35, 780);
     const base = phase >= 3 ? 220 : 165;
-    this.playTone(base, base * 0.55, 0.36, 'sawtooth', 0.11);
+    this.playTone(base, base * 0.55, 0.36, 'sawtooth', 0.115);
     this.scheduleSfxTimeout(() => this.playTone(base * 1.5, base * 2.1, 0.32, 'triangle', 0.095), 90);
   }
 

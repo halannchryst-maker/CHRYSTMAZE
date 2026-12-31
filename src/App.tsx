@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { ChapterCinematic } from './components/ChapterCinematic';
 import { GameHud } from './components/GameHud';
 import { MenuOverlay } from './components/MenuOverlay';
 import { OfflineBanner } from './components/OfflineBanner';
@@ -466,9 +467,18 @@ export default function App() {
         gameMode={hud.gameMode}
         isCustomLevel={hud.isCustomLevel}
         customLevelName={hud.customLevelName}
-        hasChapterBanner={Boolean(hud.chapterBanner)}
+        hasChapterBanner={Boolean(hud.chapterBanner || hud.bossArrival)}
         reducedMotion={reducedMotion}
       />
+      {hud.screen === 'PLAYING' && (
+        <ChapterCinematic
+          chapterBanner={hud.chapterBanner}
+          bossArrival={hud.bossArrival}
+          reducedMotion={reducedMotion}
+          onDismissChapter={() => engineRef.current?.dismissChapterBanner()}
+          onDismissBoss={() => engineRef.current?.dismissBossArrival()}
+        />
+      )}
       <canvas
         ref={canvasRef}
         onMouseMove={(e) => engineRef.current?.handleMouseMove(e.clientX, e.clientY)}
@@ -502,6 +512,13 @@ export default function App() {
           evolutionReadyCount={hud.evolutionReadyCount ?? 0}
           environmentMode={hud.environmentMode ?? 'auto'}
           activeEnvironmentLabel={hud.activeEnvironmentLabel}
+          dailyLabel={hud.dailyLabel}
+          dailyCompletedToday={hud.dailyCompletedToday}
+          onStartDailyChallenge={() => {
+            setGuideOpen(false);
+            guideOpenRef.current = false;
+            engineRef.current?.startDailyChallenge();
+          }}
           onStart={startGame}
           onContinue={() => engineRef.current?.continueSavedRun()}
           onOpenSaves={() => {
@@ -589,6 +606,8 @@ export default function App() {
             engineRef.current?.triggerTouchAbility();
           }}
           onTouchSonar={() => engineRef.current?.triggerTouchSonar()}
+          onSkipPortalExit={() => engineRef.current?.skipPortalExit()}
+          onStarReveal={(starIdx) => engineRef.current?.playStarReveal(starIdx)}
         />
       )}
 

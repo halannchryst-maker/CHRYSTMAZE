@@ -363,60 +363,129 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
             </div>
           )}
 
-          {tab === 'stats' && (
-            <div className="space-y-5">
-              <div>
-                <h3 className="mb-2.5 text-xs font-semibold text-slate-400">
-                  Records globaux par mode
-                </h3>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  {GAME_MODES.map((m) => (
-                    <div
-                      key={m.id}
-                      className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 text-center"
-                    >
-                      <div className="text-xs text-slate-400">{m.label}</div>
-                      <div className="mt-1 font-mono text-lg font-bold text-amber-200 tabular-nums">
-                        {save.bestScores[m.id] ?? 0}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+          {tab === 'stats' && (() => {
+            const earnedTitles = new Set(save.stats.earnedChapterTitles ?? []);
+            const dailyCount = (save.stats.dailyCompletedDates ?? []).length;
+            const totalMins = Math.floor(save.stats.totalPlayTimeSec / 60);
+            const totalHours = Math.floor(totalMins / 60);
+            const formattedPlayTime = totalHours > 0
+              ? `${totalHours}h ${String(totalMins % 60).padStart(2, '0')}m`
+              : `${totalMins}m ${Math.round(save.stats.totalPlayTimeSec % 60)}s`;
 
-              <div>
-                <h3 className="mb-2.5 text-xs font-semibold text-slate-400">
-                  Statistiques cumulées
-                </h3>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                  {[
-                    { label: 'Parties lancées', val: save.stats.totalRuns },
-                    { label: 'Victoires', val: save.stats.totalWins },
-                    { label: 'Défaites', val: save.stats.totalDeaths },
-                    { label: 'Bulles collectées', val: save.stats.totalBubblesCollected },
-                    { label: 'Clés récupérées', val: save.stats.totalKeysCollected },
-                    { label: 'Ennemis vaincus', val: save.stats.totalEnemiesDefeated },
-                    { label: 'Gardiens vaincus', val: save.stats.totalBossesDefeated },
-                    { label: 'Fusions compagnon', val: save.stats.companionFusions },
-                    { label: 'Niveaux parfaits', val: save.stats.perfectLevels },
-                    { label: 'Meilleure vague Arène', val: save.stats.bestWaveArena },
-                    {
-                      label: 'Temps de jeu',
-                      val: `${Math.floor(save.stats.totalPlayTimeSec / 60)}m ${Math.round(save.stats.totalPlayTimeSec % 60)}s`,
-                    },
-                  ].map((item) => (
-                    <div
-                      key={item.label}
-                      className="rounded-xl border border-slate-800 bg-slate-900/50 px-3.5 py-2.5"
-                    >
-                      <div className="text-xs text-slate-400">{item.label}</div>
-                      <div className="font-mono text-base font-bold text-slate-100 tabular-nums">{item.val}</div>
-                    </div>
-                  ))}
+            return (
+              <div className="space-y-5">
+                <div>
+                  <h3 className="mb-2.5 text-xs font-semibold text-slate-400">
+                    Records globaux par mode
+                  </h3>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    {GAME_MODES.map((m) => (
+                      <div
+                        key={m.id}
+                        className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5 text-center"
+                      >
+                        <div className="text-xs text-slate-400">{m.label}</div>
+                        <div className="mt-1 font-mono text-lg font-bold text-amber-200 tabular-nums">
+                          {save.bestScores[m.id] ?? 0}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="mb-2.5 text-xs font-semibold text-slate-400">
+                    Séries & Défis
+                  </h3>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    {[
+                      { label: 'Série de victoires', val: save.stats.currentStreak ?? 0 },
+                      { label: 'Meilleure série', val: save.stats.bestStreak ?? 0 },
+                      { label: 'Série sans dégât', val: save.stats.noDamageStreak ?? 0 },
+                      { label: 'Record sans dégât', val: save.stats.bestNoDamageStreak ?? 0 },
+                      { label: 'Défis du jour', val: dailyCount },
+                      { label: 'Temps de jeu', val: formattedPlayTime },
+                    ].map((item) => (
+                      <div
+                        key={item.label}
+                        className="rounded-xl border border-amber-400/20 bg-amber-500/[0.04] px-3.5 py-2.5"
+                      >
+                        <div className="text-xs text-slate-400">{item.label}</div>
+                        <div className="font-mono text-base font-bold text-amber-100 tabular-nums">{item.val}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="mb-2.5 text-xs font-semibold text-slate-400">
+                    Titres de chapitre ({earnedTitles.size}/{CHAPTERS.length})
+                  </h3>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                    {CHAPTERS.map((ch) => {
+                      const unlocked = earnedTitles.has(ch.rewardTitle);
+                      return (
+                        <div
+                          key={ch.id}
+                          className={`rounded-xl border p-3 transition ${
+                            unlocked
+                              ? 'border-amber-400/40 bg-slate-900/75'
+                              : 'border-slate-800/80 bg-slate-950/50 opacity-55'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span
+                              className="text-[10px] font-bold uppercase tracking-wider"
+                              style={{ color: unlocked ? ch.accent : '#64748b' }}
+                            >
+                              Ch. {ch.number}
+                            </span>
+                            {unlocked ? (
+                              <Crown className="h-3.5 w-3.5 shrink-0" style={{ color: ch.accent }} />
+                            ) : (
+                              <Lock className="h-3 w-3 text-slate-600 shrink-0" />
+                            )}
+                          </div>
+                          <div className={`mt-1 text-xs font-semibold truncate ${unlocked ? 'text-white' : 'text-slate-500'}`}>
+                            {unlocked ? ch.rewardTitle : 'Verrouillé'}
+                          </div>
+                          <div className="text-[10px] text-slate-500 truncate">{ch.name}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <h3 className="mb-2.5 text-xs font-semibold text-slate-400">
+                    Statistiques cumulées
+                  </h3>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    {[
+                      { label: 'Parties lancées', val: save.stats.totalRuns },
+                      { label: 'Victoires', val: save.stats.totalWins },
+                      { label: 'Défaites', val: save.stats.totalDeaths },
+                      { label: 'Bulles collectées', val: save.stats.totalBubblesCollected },
+                      { label: 'Clés récupérées', val: save.stats.totalKeysCollected },
+                      { label: 'Ennemis vaincus', val: save.stats.totalEnemiesDefeated },
+                      { label: 'Gardiens vaincus', val: save.stats.totalBossesDefeated },
+                      { label: 'Fusions compagnon', val: save.stats.companionFusions },
+                      { label: 'Niveaux parfaits', val: save.stats.perfectLevels },
+                      { label: 'Meilleure vague Arène', val: save.stats.bestWaveArena },
+                    ].map((item) => (
+                      <div
+                        key={item.label}
+                        className="rounded-xl border border-slate-800 bg-slate-900/50 px-3.5 py-2.5"
+                      >
+                        <div className="text-xs text-slate-400">{item.label}</div>
+                        <div className="font-mono text-base font-bold text-slate-100 tabular-nums">{item.val}</div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {tab === 'achievements' && (
             <div className="grid gap-2.5 sm:grid-cols-2">

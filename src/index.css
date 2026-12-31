@@ -308,6 +308,165 @@
   animation: evoFlash 620ms ease-out forwards;
 }
 
+/* Biome chapter cinematics, boss arrival spotlight, and combo pop (compositor-only) */
+@keyframes dustFloat {
+  0% {
+    transform: translate3d(0, 12px, 0) scale(0.7);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.8;
+  }
+  75% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(18px, -46px, 0) scale(1.05);
+    opacity: 0;
+  }
+}
+
+.animate-dust-float {
+  animation: dustFloat 3.6s ease-in-out infinite;
+}
+
+@keyframes fireflyRise {
+  0% {
+    transform: translate3d(0, 26px, 0) scale(0.6);
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.9;
+  }
+  55% {
+    transform: translate3d(-12px, -24px, 0) scale(1.05);
+  }
+  100% {
+    transform: translate3d(10px, -78px, 0) scale(0.5);
+    opacity: 0;
+  }
+}
+
+.animate-firefly-rise {
+  animation: fireflyRise 3.2s ease-out infinite;
+}
+
+@keyframes frostSweep {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.42;
+  }
+  100% {
+    transform: translate3d(160%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.animate-frost-sweep {
+  animation: frostSweep 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes emberFall {
+  0% {
+    transform: translate3d(0, -18px, 0) scale(0.8);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(-22px, 110px, 0) scale(0.45);
+    opacity: 0;
+  }
+}
+
+.animate-ember-fall {
+  animation: emberFall 2.4s linear infinite;
+}
+
+@keyframes runeSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-rune-spin {
+  animation: runeSpin 18s linear infinite;
+}
+
+@keyframes eclipsePulse {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 0.92;
+  }
+}
+
+.animate-eclipse-pulse {
+  animation: eclipsePulse 3.2s ease-in-out infinite;
+}
+
+@keyframes bossRing {
+  0% {
+    transform: scale(0.75);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+.animate-boss-ring {
+  animation: bossRing 1.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes comboPop {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.4;
+  }
+  55% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-combo-pop {
+  animation: comboPop 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes cineCardIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-cine-in {
+  animation: cineCardIn 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 /* Explicit user reduced-motion toggle AND OS preference */
 .reduce-motion .animate-float-slow,
 .reduce-motion .animate-confirm-pop,
@@ -325,12 +484,23 @@
 .reduce-motion .animate-evo-rise,
 .reduce-motion .animate-evo-shockwave,
 .reduce-motion .animate-evo-reveal,
-.reduce-motion .animate-evo-flash {
+.reduce-motion .animate-evo-flash,
+.reduce-motion .animate-dust-float,
+.reduce-motion .animate-firefly-rise,
+.reduce-motion .animate-frost-sweep,
+.reduce-motion .animate-ember-fall,
+.reduce-motion .animate-rune-spin,
+.reduce-motion .animate-eclipse-pulse,
+.reduce-motion .animate-boss-ring,
+.reduce-motion .animate-combo-pop,
+.reduce-motion .animate-cine-in {
   animation: none !important;
   transition-duration: 0.01ms !important;
 }
 
-.reduce-motion .animate-star-pop {
+.reduce-motion .animate-star-pop,
+.reduce-motion .animate-cine-in,
+.reduce-motion .animate-combo-pop {
   opacity: 1;
 }
 
@@ -352,7 +522,16 @@
   .animate-evo-rise,
   .animate-evo-shockwave,
   .animate-evo-reveal,
-  .animate-evo-flash {
+  .animate-evo-flash,
+  .animate-dust-float,
+  .animate-firefly-rise,
+  .animate-frost-sweep,
+  .animate-ember-fall,
+  .animate-rune-spin,
+  .animate-eclipse-pulse,
+  .animate-boss-ring,
+  .animate-combo-pop,
+  .animate-cine-in {
     animation: none;
     opacity: 1;
   }

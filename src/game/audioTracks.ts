@@ -231,7 +231,7 @@ export const MUSIC_TRACKS: MusicTrackDef[] = [
 /** Ordered track IDs for each adaptive game mood. */
 export const MODE_TRACK_POOL: Record<Exclude<MusicMode, 'stopped'>, string[]> = {
   menu: [MENU_SIGNATURE_TRACK_ID],
-  play: ['explore_theme', 'transition_cue', 'menu_theme'],
+  play: ['explore_theme', 'menu_theme'],
   calm: ['calm_flute', 'calm_strings'],
   suspense: ['suspense_cue', 'explore_theme'],
   danger: ['boss_theme', 'suspense_cue'],

@@ -23,6 +23,7 @@ import {
   GraduationCap,
   Wrench,
   SlidersHorizontal,
+  Calendar,
 } from 'lucide-react';
 import { CHARACTER_BY_ID, CHARACTERS, DECOR_THEMES, DIFFICULTIES, DIFFICULTY_BY_ID } from '../game/config';
 import {
@@ -78,6 +79,9 @@ interface MenuOverlayProps {
   evolutionReadyCount?: number;
   environmentMode?: EnvironmentMode;
   activeEnvironmentLabel?: string;
+  dailyLabel?: string;
+  dailyCompletedToday?: boolean;
+  onStartDailyChallenge?: () => void;
   onStart: (name?: string) => { ok: boolean; error?: string };
   onContinue: () => void;
   onOpenSaves: () => void;
@@ -122,6 +126,9 @@ export function MenuOverlay({
   evolutionReadyCount = 0,
   environmentMode = 'auto',
   activeEnvironmentLabel,
+  dailyLabel,
+  dailyCompletedToday = false,
+  onStartDailyChallenge,
   onStart,
   onContinue,
   onOpenSaves,
@@ -843,6 +850,35 @@ export function MenuOverlay({
                     </button>
                   </div>
                   {newGameError && <p className="text-xs text-rose-300">{newGameError}</p>}
+
+                  {onStartDailyChallenge && (
+                    <button
+                      type="button"
+                      onClick={onStartDailyChallenge}
+                      className={`w-full min-h-[46px] px-3.5 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                        dailyCompletedToday
+                          ? 'bg-emerald-500/[0.08] border-emerald-400/35 hover:bg-emerald-500/[0.14]'
+                          : 'bg-amber-400/[0.07] border-amber-300/35 hover:bg-amber-400/[0.14]'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2.5 min-w-0">
+                        <Calendar className={`w-4 h-4 shrink-0 ${dailyCompletedToday ? 'text-emerald-300' : 'text-amber-300'}`} />
+                        <span className="min-w-0">
+                          <span className="block text-xs font-semibold text-white truncate">
+                            Défi du jour{dailyLabel ? ` · ${dailyLabel}` : ''}
+                          </span>
+                          <span className="block text-[10px] text-slate-400 truncate">
+                            {dailyCompletedToday ? 'Complété aujourd’hui · Rejouable' : 'Graine unique · ×2 éclats'}
+                          </span>
+                        </span>
+                      </span>
+                      {dailyCompletedToday ? (
+                        <Check className="w-4 h-4 text-emerald-300 shrink-0" />
+                      ) : (
+                        <span className="text-[11px] font-bold text-amber-300 shrink-0 tabular-nums">×2</span>
+                      )}
+                    </button>
+                  )}
                 </>
               )}
 

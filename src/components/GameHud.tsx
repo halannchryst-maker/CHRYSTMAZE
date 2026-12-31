@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { VirtualJoystick } from './hud/VirtualJoystick';
 import {
   EMERALD_BTN_CLASS,
@@ -8,7 +8,7 @@ import {
   PANEL_CLASS,
   SUBTLE_BTN_CLASS,
 } from './menu/menuConstants';
-import { ArrowRight, Award, BookOpen, ChevronLeft, ChevronRight, Heart, HelpCircle, KeyRound, Map as MapIcon, Palette, Pause, Play, Radar, Repeat, RotateCcw, Settings, Shield, SlidersHorizontal, Sparkles, Star, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
+import { ArrowRight, Award, BookOpen, Check, ChevronLeft, ChevronRight, Crown, Flame, Heart, HelpCircle, KeyRound, Map as MapIcon, Palette, Pause, Play, Radar, Repeat, RotateCcw, Settings, Shield, SlidersHorizontal, Sparkles, Star, Volume2, VolumeX, Crosshair, Disc, X, Zap } from 'lucide-react';
 import { CHARACTER_BY_ID, DECOR_THEMES, DIFFICULTY_BY_ID } from '../game/config';
 import { getStageImage } from '../game/evolution';
 import { BOSS_VARIANT_COLORS, getLevelName } from '../game/levels';
@@ -42,6 +42,8 @@ interface GameHudProps {
   onTouchTrap: () => void;
   onTouchAbility: () => void;
   onTouchSonar: () => void;
+  onSkipPortalExit?: () => void;
+  onStarReveal?: (starIndex: number) => void;
 }
 
 function formatTime(totalSeconds: number): string {
@@ -79,13 +81,69 @@ export function GameHud({
   onTouchTrap,
   onTouchAbility,
   onTouchSonar,
+  onSkipPortalExit,
+  onStarReveal,
 }: GameHudProps) {
   const [pauseTab, setPauseTab] = useState<'main' | 'ambiance'>('main');
+  const [animatedScore, setAnimatedScore] = useState(0);
+  const [animatedBonus, setAnimatedBonus] = useState(0);
+  const starRevealRef = useRef(onStarReveal);
+  starRevealRef.current = onStarReveal;
+
   useEffect(() => {
     if (hud.screen !== 'PAUSED' && pauseTab !== 'main') {
       setPauseTab('main');
     }
   }, [hud.screen, pauseTab]);
+
+  // Animated score/bonus count-up and staggered ascending star chimes on LEVEL_COMPLETE
+  useEffect(() => {
+    if (hud.screen !== 'LEVEL_COMPLETE') return;
+    const targetScore = hud.lastLevelScore;
+    const targetBonus = hud.levelBonus;
+    const timers: number[] = [];
+
+    if (reducedMotion) {
+      setAnimatedScore(targetScore);
+      setAnimatedBonus(targetBonus);
+    } else {
+      setAnimatedScore(0);
+      setAnimatedBonus(0);
+      const start = performance.now();
+      const duration = 560;
+      let rafId = 0;
+      const tick = (now: number) => {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = 1 - (1 - t) ** 3;
+        setAnimatedScore(Math.round(targetScore * eased));
+        setAnimatedBonus(Math.round(targetBonus * eased));
+        if (t < 1) {
+          rafId = window.requestAnimationFrame(tick);
+        }
+      };
+      rafId = window.requestAnimationFrame(tick);
+      timers.push(rafId);
+
+      // Sync ascending chimes with the star-pop delays (140, 290, 440ms)
+      for (let s = 1; s <= hud.lastLevelStars; s += 1) {
+        const starIdx = s;
+        const tid = window.setTimeout(() => {
+          starRevealRef.current?.(starIdx);
+        }, 140 + (starIdx - 1) * 150);
+        timers.push(tid);
+      }
+
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        timers.slice(1).forEach((id) => window.clearTimeout(id));
+      };
+    }
+
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [hud.screen, hud.lastLevelScore, hud.levelBonus, hud.lastLevelStars, reducedMotion]);
+
   const profile = CHARACTER_BY_ID[hud.character];
   const diff = DIFFICULTY_BY_ID[hud.difficulty];
 
@@ -401,26 +459,43 @@ export function GameHud({
         </div>
       )}
 
-      {/* Chapter discovery / Boss arrival banner */}
-      {hud.chapterBanner && hud.screen === 'PLAYING' && (
-        <div
-          className={`pointer-events-none fixed left-1/2 top-24 sm:top-28 -translate-x-1/2 z-20 max-w-[90vw] px-6 py-3 rounded-2xl border bg-[#070c16]/90 backdrop-blur-md text-center shadow-[0_20px_50px_rgba(0,0,0,0.7)] animate-modal-in ${
-            hud.chapterBanner.isBoss ? 'border-rose-400/50' : 'border-amber-300/35'
-          }`}
+      {/* Tap-to-skip overlay during the staged portal exit sequence */}
+      {hud.portalExiting && hud.screen === 'PLAYING' && (
+        <button
+          type="button"
+          onClick={() => onSkipPortalExit?.()}
+          aria-label="Passer la sortie du portail"
+          className="fixed inset-0 z-20 flex items-end justify-center pb-10 bg-transparent cursor-pointer"
         >
-          <div
-            className="text-[10px] font-semibold uppercase tracking-[0.22em]"
-            style={{ color: hud.chapterBanner.accent }}
-          >
-            {hud.chapterBanner.isBoss
-              ? `Chapitre ${hud.chapterBanner.chapterNumber} · Gardien`
-              : `Chapitre ${hud.chapterBanner.chapterNumber}`}
+          <span className="rounded-full bg-[#060911]/70 border border-emerald-300/35 px-4 py-1.5 text-[11px] font-medium tracking-wide text-emerald-100/90 backdrop-blur-xs">
+            Toucher pour passer
+          </span>
+        </button>
+      )}
+
+      {/* Active Combo Multiplier Badge */}
+      {hud.screen === 'PLAYING' && (hud.comboMult ?? 1) > 1 && (
+        <div
+          key={`combo-${hud.comboMult}`}
+          className="pointer-events-none fixed right-3 sm:right-5 top-[calc(max(0.6rem,env(safe-area-inset-top))+4.2rem)] sm:top-[calc(max(0.6rem,env(safe-area-inset-top))+3.4rem)] z-10 flex flex-col items-end gap-1 animate-combo-pop"
+        >
+          <div className="flex items-center gap-1.5 rounded-xl border border-amber-300/55 bg-[#0b101d]/88 px-3 py-1.5 backdrop-blur-sm shadow-[0_6px_22px_rgba(245,158,11,0.28)]">
+            <Flame className="h-3.5 w-3.5 text-amber-300" />
+            <span className="font-display text-sm sm:text-base font-bold text-amber-200 tabular-nums leading-none">
+              ×{hud.comboMult}
+            </span>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-300/80 tabular-nums">
+              {hud.comboCount ?? 0}
+            </span>
           </div>
-          <div className="font-display text-lg sm:text-xl font-bold text-white tracking-[0.03em] truncate mt-0.5">
-            {hud.chapterBanner.title}
+          <div className="h-1 w-20 rounded-full bg-slate-900/90 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-200 transition-[width] duration-75"
+              style={{
+                width: `${Math.max(0, Math.min(100, (hud.comboTimerRatio ?? 0) * 100))}%`,
+              }}
+            />
           </div>
-          <div className="mx-auto mt-1.5 mb-1 h-[1px] w-16 bg-gradient-to-r from-transparent via-amber-300/55 to-transparent" />
-          <div className="text-[11px] text-slate-300/90 truncate">{hud.chapterBanner.subtitle}</div>
         </div>
       )}
 
@@ -887,113 +962,285 @@ export function GameHud({
         </div>
       )}
 
-      {/* Level complete modal — celebratory obsidian & emerald crest */}
-      {hud.screen === 'LEVEL_COMPLETE' && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#050b0e]/84 backdrop-blur-sm animate-screen-fade pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
-          <div className={`relative w-full max-w-md max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl overflow-hidden animate-modal-in ${PANEL_CLASS}`}>
-            <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-emerald-300/70 to-transparent" />
-            <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-48 rounded-full bg-emerald-400/16 blur-3xl pointer-events-none" />
-            <div className="relative p-6 sm:p-8 text-center space-y-6">
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-center gap-2.5">
-                  {[1, 2, 3].map((s, idx) => (
-                    <Star
-                      key={s}
-                      className={`h-8 w-8 animate-star-pop ${
-                        s <= hud.lastLevelStars
-                          ? 'fill-amber-300 text-amber-300 drop-shadow-[0_0_14px_rgba(251,191,36,0.65)]'
-                          : 'text-white/15'
-                      }`}
-                      style={{ animationDelay: `${120 + idx * 130}ms` }}
-                    />
-                  ))}
-                </div>
+      {/* Level complete modal — celebratory obsidian, emerald & gold progression loop */}
+      {hud.screen === 'LEVEL_COMPLETE' && (() => {
+        const levelTime = hud.lastLevelTimeSec ?? 0;
+        const bestTime = hud.lastLevelBestTimeSec ?? null;
+        const threeStarSec = hud.lastLevelThreeStarSec ?? 75;
+        const damageTaken = hud.lastLevelDamageTaken ?? 0;
+        const zeroDmg = damageTaken === 0;
+        const fastEnough = levelTime <= threeStarSec;
+        const timeDelta = bestTime !== null && bestTime > 0 ? Math.round(levelTime - bestTime) : null;
+        const bonusGoal = hud.lastLevelBonusGoal ?? null;
+        const shardsEarned = hud.lastLevelShardsEarned ?? 0;
+        const xpEarned = hud.lastLevelXpEarned ?? 0;
+        const evoXp = hud.heroEvoXp ?? 0;
+        const evoNextXp = hud.heroEvoNextXp ?? 100;
+        const evoRatio = evoNextXp > 0 ? Math.max(0, Math.min(100, (evoXp / evoNextXp) * 100)) : 100;
+        const chReward = hud.lastLevelChapterReward ?? null;
+        const readyCount = hud.evolutionReadyCount ?? 0;
 
-                <div>
-                  <div className="text-[10px] font-semibold tracking-[0.22em] text-emerald-300/90 uppercase">
-                    {hud.isReplayMode ? 'Rediffusion terminée' : 'Portail franchi'}
+        return (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#050b0e]/86 backdrop-blur-sm animate-screen-fade pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
+            <div className={`relative w-full max-w-md max-h-[92dvh] overflow-y-auto slim-scroll rounded-2xl animate-modal-in ${PANEL_CLASS}`}>
+              <div className="sticky top-0 z-10 h-[1px] bg-gradient-to-r from-transparent via-emerald-300/75 to-transparent" />
+              <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-48 rounded-full bg-emerald-400/18 blur-3xl pointer-events-none" />
+
+              <div className="relative p-5 sm:p-7 text-center space-y-4 sm:space-y-5">
+                {/* Stars & Title */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-center gap-2.5">
+                    {[1, 2, 3].map((s, idx) => (
+                      <Star
+                        key={s}
+                        className={`h-8 w-8 sm:h-9 sm:w-9 animate-star-pop ${
+                          s <= hud.lastLevelStars
+                            ? 'fill-amber-300 text-amber-300 drop-shadow-[0_0_16px_rgba(251,191,36,0.72)]'
+                            : 'text-white/15'
+                        }`}
+                        style={{ animationDelay: `${140 + idx * 150}ms` }}
+                      />
+                    ))}
                   </div>
-                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-[0.04em] mt-1">
-                    {hud.isCustomLevel
-                      ? (hud.customLevelName ?? 'Niveau perso')
-                      : `Niveau ${hud.level} terminé`}
-                  </h2>
-                  {!hud.isCustomLevel && (
-                    <p className="text-sm text-slate-300 mt-0.5">{getLevelName(hud.level)}</p>
+
+                  <div>
+                    <div className="text-[10px] font-semibold tracking-[0.22em] text-emerald-300/95 uppercase">
+                      {hud.isDailyChallenge
+                        ? `Défi du jour · ${hud.dailyLabel ?? ''}`
+                        : hud.isReplayMode
+                          ? 'Rejeu terminé'
+                          : chReward?.isCampaignFinale
+                            ? 'Campagne achevée !'
+                            : 'Portail franchi'}
+                    </div>
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-[0.04em] mt-0.5">
+                      {hud.isCustomLevel
+                        ? (hud.customLevelName ?? 'Niveau perso')
+                        : `Niveau ${hud.level} terminé`}
+                    </h2>
+                    {!hud.isCustomLevel && (
+                      <p className="text-xs sm:text-sm text-slate-300 mt-0.5">{getLevelName(hud.level)}</p>
+                    )}
+                  </div>
+
+                  {/* New record highlight */}
+                  {!hud.isCustomLevel && hud.isNewLevelRecord && (
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/50 bg-amber-400/12 px-3 py-0.5 text-[11px] font-bold text-amber-200 tracking-wide">
+                      <Crown className="h-3 w-3 text-amber-300" />
+                      <span>Nouveau record · {hud.lastLevelScore} pts</span>
+                    </div>
+                  )}
+                  {!hud.isCustomLevel && !hud.isNewLevelRecord && hud.lastLevelBestScore > 0 && (
+                    <p className="text-[11px] text-slate-400 tabular-nums">
+                      Meilleur score : {hud.lastLevelBestScore} pts
+                    </p>
                   )}
                 </div>
 
-                {!hud.isCustomLevel && hud.lastLevelBestScore > 0 && (
-                  <p className={`text-xs font-semibold tracking-wide tabular-nums ${hud.isNewLevelRecord ? 'text-amber-300' : 'text-slate-400'}`}>
-                    {hud.isNewLevelRecord
-                      ? `Nouveau record · ${hud.lastLevelScore} pts`
-                      : `Record conservé · ${hud.lastLevelBestScore} pts`}
+                {/* Chapter Completion / Campaign Finale Banner */}
+                {chReward && (
+                  <div
+                    className="rounded-xl border px-4 py-3 text-left space-y-1.5"
+                    style={{
+                      borderColor: `${chReward.accent}66`,
+                      background: `linear-gradient(135deg, ${chReward.accent}1f 0%, rgba(10,15,28,0.85) 100%)`,
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em]"
+                        style={{ color: chReward.accent }}
+                      >
+                        <Crown className="h-3.5 w-3.5" />
+                        {chReward.isCampaignFinale
+                          ? 'Victoire finale · L’Abîme s’ouvre'
+                          : `Chapitre ${chReward.chapterNumber} terminé`}
+                      </span>
+                    </div>
+                    <div className="text-sm font-bold text-white">
+                      Titre obtenu : <span style={{ color: chReward.accent }}>{chReward.title}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-200 tabular-nums">
+                      <span>+{chReward.bonusScore} pts</span>
+                      <span className="text-amber-300">+{chReward.shards} éclats</span>
+                      <span className="text-sky-300">+{chReward.xp} XP</span>
+                    </div>
+                    {chReward.isCampaignFinale && (
+                      <p className="text-[11px] text-slate-300/90 pt-0.5">
+                        Tu as vaincu les 5 Gardiens. L’Abîme infini t’attend au-delà du niveau 30.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Animated KPI strip — using TRUE level time (lastLevelTimeSec) */}
+                <div className="grid grid-cols-3 divide-x divide-white/[0.08] border-y border-white/[0.08] py-3 tabular-nums">
+                  <div>
+                    <div className="text-lg sm:text-xl font-bold text-white">{animatedScore}</div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">Score niv.</div>
+                  </div>
+                  <div>
+                    <div className="text-lg sm:text-xl font-bold text-white">{hud.bubblesCollected}</div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">Bulles</div>
+                  </div>
+                  <div>
+                    <div className="text-lg sm:text-xl font-bold text-white">{formatTime(levelTime)}</div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">
+                      {timeDelta !== null
+                        ? timeDelta < 0
+                          ? `Record ${timeDelta}s`
+                          : timeDelta === 0
+                            ? 'Record égalé'
+                            : `+${timeDelta}s`
+                        : 'Temps niv.'}
+                    </div>
+                  </div>
+                </div>
+
+                {!hud.isReplayMode && hud.levelBonus > 0 && (
+                  <p className="text-[11px] text-slate-400 tabular-nums -mt-2">
+                    Bonus de passage inclus :{' '}
+                    <span className="text-emerald-300 font-semibold">+{animatedBonus} pts</span>
                   </p>
                 )}
+
+                {/* 3-star criteria + evaluated Bonus Goal */}
+                {!hud.isCustomLevel && (
+                  <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] px-3.5 py-2.5 text-left space-y-1.5 text-[11px] sm:text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-300 font-medium">Critères 3 étoiles</span>
+                      <div className="flex items-center gap-2.5 tabular-nums">
+                        <span className={`inline-flex items-center gap-1 ${zeroDmg ? 'text-emerald-300 font-semibold' : 'text-slate-500'}`}>
+                          {zeroDmg ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
+                          0 dégât
+                        </span>
+                        <span className={`inline-flex items-center gap-1 ${fastEnough ? 'text-emerald-300 font-semibold' : 'text-slate-500'}`}>
+                          {fastEnough ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
+                          ≤ {threeStarSec}s
+                        </span>
+                      </div>
+                    </div>
+
+                    {bonusGoal && (
+                      <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-1.5">
+                        <span className={`inline-flex items-center gap-1.5 min-w-0 truncate ${bonusGoal.achieved ? 'text-amber-200 font-semibold' : 'text-slate-400'}`}>
+                          {bonusGoal.achieved ? (
+                            <Check className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+                          ) : (
+                            <X className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+                          )}
+                          <span className="truncate">{bonusGoal.label}</span>
+                        </span>
+                        <span className={`shrink-0 tabular-nums font-semibold ${bonusGoal.achieved ? 'text-amber-300' : 'text-slate-600'}`}>
+                          {bonusGoal.achieved
+                            ? `+${bonusGoal.rewardScore} pts · +${bonusGoal.rewardShards} écl.`
+                            : 'Manqué'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Rewards & Hero Evolution Progress */}
+                {(shardsEarned > 0 || xpEarned > 0 || readyCount > 0) && (
+                  <div className="rounded-xl border border-amber-300/20 bg-amber-400/[0.04] px-3.5 py-2.5 text-left space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-amber-200">
+                        <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                        <span>
+                          +{shardsEarned} éclats{hud.isDailyChallenge ? ' (×2)' : ''}
+                        </span>
+                      </span>
+                      <span className="font-semibold text-sky-300">
+                        +{xpEarned} XP · {profile.label}
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="h-1.5 w-full rounded-full bg-black/50 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-200 transition-[width] duration-500"
+                          style={{ width: `${evoRatio}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-slate-400 tabular-nums">
+                        <span>Progression d’évolution</span>
+                        <span>{evoNextXp > 0 ? `${evoXp}/${evoNextXp} XP` : 'Stade MAX'}</span>
+                      </div>
+                    </div>
+                    {readyCount > 0 && onOpenEvolution && (
+                      <button
+                        type="button"
+                        onClick={onOpenEvolution}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-300/55 bg-amber-400/15 hover:bg-amber-400/25 py-2 text-xs font-bold text-amber-100 transition-colors cursor-pointer"
+                      >
+                        <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                        <span>Évolution prête ! ({readyCount})</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Actions */}
+                {hud.isReplayMode ? (
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <button
+                      type="button"
+                      onClick={onRetryLevel}
+                      className={`flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] rounded-xl text-sm ${EMERALD_BTN_CLASS}`}
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>REJOUER</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onReturnToMenu}
+                      className={`${GHOST_BTN_CLASS} flex-1 min-h-[48px] text-sm`}
+                    >
+                      Menu principal
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={onNextLevel}
+                      className={`w-full inline-flex items-center justify-center gap-2 min-h-[50px] rounded-xl text-sm sm:text-base ${EMERALD_BTN_CLASS}`}
+                    >
+                      <span>{chReward?.isCampaignFinale ? 'ENTRER DANS L’ABÎME' : 'NIVEAU SUIVANT'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onReturnToMenu}
+                      className={`${SUBTLE_BTN_CLASS} w-full min-h-[40px] text-xs sm:text-sm`}
+                    >
+                      Menu principal
+                    </button>
+                  </div>
+                )}
+
+                {/* Active Streaks Footer */}
+                {((hud.currentStreak ?? 0) > 1 || (hud.noDamageStreak ?? 0) > 0) && (
+                  <div className="flex items-center justify-center gap-3 text-[11px] text-slate-400 tabular-nums -mt-1">
+                    {(hud.currentStreak ?? 0) > 1 && (
+                      <span className="inline-flex items-center gap-1 text-amber-300/90 font-medium">
+                        <Flame className="h-3 w-3" />
+                        Série {hud.currentStreak}
+                      </span>
+                    )}
+                    {(hud.noDamageStreak ?? 0) > 0 && (
+                      <span className="inline-flex items-center gap-1 text-emerald-300/90 font-medium">
+                        <Shield className="h-3 w-3" />
+                        Sans dégât ×{hud.noDamageStreak}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
-
-              <div className="grid grid-cols-3 divide-x divide-white/[0.08] border-y border-white/[0.08] py-4 tabular-nums">
-                <div>
-                  <div className="text-xl font-bold text-white">{hud.lastLevelScore}</div>
-                  <div className="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">Score niv.</div>
-                </div>
-                <div>
-                  <div className="text-xl font-bold text-white">{hud.bubblesCollected}</div>
-                  <div className="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">Bulles</div>
-                </div>
-                <div>
-                  <div className="text-xl font-bold text-white">{formatTime(hud.elapsedSeconds)}</div>
-                  <div className="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">Temps</div>
-                </div>
-              </div>
-
-              {!hud.isReplayMode && hud.levelBonus > 0 && (
-                <p className="text-xs text-slate-400 tabular-nums -mt-3">
-                  Bonus de passage inclus : <span className="text-emerald-300 font-semibold">+{hud.levelBonus} pts</span>
-                </p>
-              )}
-
-              {hud.isReplayMode ? (
-                <div className="flex flex-col sm:flex-row gap-2.5">
-                  <button
-                    type="button"
-                    onClick={onRetryLevel}
-                    className={`flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] rounded-xl text-sm ${EMERALD_BTN_CLASS}`}
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>REJOUER</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onReturnToMenu}
-                    className={`${GHOST_BTN_CLASS} flex-1 min-h-[48px] text-sm`}
-                  >
-                    Menu principal
-                  </button>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={onNextLevel}
-                    className={`w-full inline-flex items-center justify-center gap-2 min-h-[52px] rounded-xl text-sm sm:text-base ${EMERALD_BTN_CLASS}`}
-                  >
-                    <span>NIVEAU SUIVANT</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onReturnToMenu}
-                    className={`${SUBTLE_BTN_CLASS} w-full min-h-[42px] text-xs sm:text-sm`}
-                  >
-                    Menu principal
-                  </button>
-                </div>
-              )}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Game over modal — dignified crimson obsidian screen */}
       {hud.screen === 'GAME_OVER' && (
