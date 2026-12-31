@@ -1624,6 +1624,7 @@ export class LabyrintheEngine {
           piercing: true,
           damage: evoStage === 3 ? 3 : 2,
           hitEnemyIds: new Set<number>(),
+          heroStyle: this.characterId,
         });
         this.audio.play('shoot');
         this.spawnParticles(px + (dx / len) * 20, py + (dy / len) * 20, '#34d399', 12, 130);
@@ -2572,6 +2573,7 @@ export class LabyrintheEngine {
       life: 1.8,
       slowsEnemy: profile.freezeHit,
       damage: profile.projectileDamage,
+      heroStyle: this.characterId,
     });
 
     this.player.fireCooldown = profile.fireCooldown;
@@ -4933,16 +4935,218 @@ export class LabyrintheEngine {
       ctx.fill();
     }
 
-    // 7. Projectiles (in world coordinates — fixed vs Python camera bug!)
+    // 7. Projectiles — unique visual signature per hero
     for (const p of this.projectiles) {
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(p.x - 1.5, p.y - 1.5, p.radius * 0.35, 0, Math.PI * 2);
-      ctx.fill();
+      const angle = Math.atan2(p.vy, p.vx);
+      const r = p.radius;
+
+      if (p.owner === 'player' && p.heroStyle) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        switch (p.heroStyle) {
+          case 'Archer': {
+            // Emerald Robin Hood energy arrow with fletching & speed streak
+            ctx.rotate(angle);
+            ctx.globalAlpha = 0.4;
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = r * 0.55;
+            ctx.beginPath();
+            ctx.moveTo(-r * 3.2, 0);
+            ctx.lineTo(-r * 0.8, 0);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+            // Shaft
+            ctx.strokeStyle = '#a7f3d0';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(-r * 2.0, 0);
+            ctx.lineTo(r * 1.1, 0);
+            ctx.stroke();
+            // Feathers
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.moveTo(-r * 2.1, 0);
+            ctx.lineTo(-r * 2.7, -r * 0.65);
+            ctx.lineTo(-r * 1.5, -r * 0.15);
+            ctx.lineTo(-r * 2.7, r * 0.65);
+            ctx.closePath();
+            ctx.fill();
+            // Crystal arrowhead
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.moveTo(r * 2.2, 0);
+            ctx.lineTo(r * 0.3, -r * 0.85);
+            ctx.lineTo(r * 0.7, 0);
+            ctx.lineTo(r * 0.3, r * 0.85);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(r * 1.8, 0);
+            ctx.lineTo(r * 0.65, -r * 0.35);
+            ctx.lineTo(r * 0.65, r * 0.35);
+            ctx.closePath();
+            ctx.fill();
+            break;
+          }
+          case 'Sorcier': {
+            // Spinning purple shadow crescent dagger / shuriken
+            ctx.rotate(this.runTime * 16 + angle);
+            ctx.globalAlpha = 0.35;
+            ctx.fillStyle = '#7e22ce';
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.55, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = p.color;
+            for (let b = 0; b < 3; b++) {
+              ctx.save();
+              ctx.rotate((b * Math.PI * 2) / 3);
+              ctx.beginPath();
+              ctx.moveTo(0, -r * 0.35);
+              ctx.quadraticCurveTo(r * 1.5, -r * 0.9, r * 1.65, r * 0.35);
+              ctx.quadraticCurveTo(r * 0.55, r * 0.05, 0, r * 0.35);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+            ctx.fillStyle = '#f5d0fe';
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+          }
+          case 'Mercenaire': {
+            // Blazing desert ember fireball with flickering corona
+            ctx.rotate(angle);
+            const flicker = 0.85 + Math.sin(this.runTime * 28 + p.x * 0.1) * 0.2;
+            ctx.fillStyle = 'rgba(234, 88, 12, 0.45)';
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.7, 0, r * 2.1 * flicker, r * 1.05, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath();
+            ctx.moveTo(r * 1.55, 0);
+            ctx.quadraticCurveTo(r * 0.2, -r * 1.05, -r * 1.65 * flicker, 0);
+            ctx.quadraticCurveTo(r * 0.2, r * 1.05, r * 1.55, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.arc(r * 0.25, 0, r * 0.65, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fffbeb';
+            ctx.beginPath();
+            ctx.arc(r * 0.4, 0, r * 0.32, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+          }
+          case 'Sorciere': {
+            // Rotating gothic moonlit amethyst star shard
+            ctx.rotate(this.runTime * 9 + angle);
+            ctx.globalAlpha = 0.35;
+            ctx.fillStyle = '#a78bfa';
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.75, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            for (let k = 0; k < 8; k++) {
+              const ang = (k * Math.PI) / 4;
+              const rad = k % 2 === 0 ? r * 1.55 : r * 0.52;
+              const vx = Math.cos(ang) * rad;
+              const vy = Math.sin(ang) * rad;
+              if (k === 0) ctx.moveTo(vx, vy);
+              else ctx.lineTo(vx, vy);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#f5d0fe';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.38, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+          }
+          case 'Robot': {
+            // Crisp futuristic cyan-white plasma laser capsule
+            ctx.rotate(angle);
+            ctx.fillStyle = 'rgba(34, 211, 238, 0.38)';
+            ctx.beginPath();
+            ctx.roundRect(-r * 2.5, -r * 0.72, r * 4.2, r * 1.44, r * 0.72);
+            ctx.fill();
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.roundRect(-r * 2.0, -r * 0.44, r * 3.4, r * 0.88, r * 0.44);
+            ctx.fill();
+            ctx.fillStyle = '#e0f2fe';
+            ctx.beginPath();
+            ctx.roundRect(-r * 1.4, -r * 0.22, r * 2.4, r * 0.44, r * 0.22);
+            ctx.fill();
+            break;
+          }
+          case 'Chevalier': {
+            // Royal sapphire-silver blade wave with golden cross gleam
+            ctx.rotate(angle);
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.38)';
+            ctx.beginPath();
+            ctx.arc(-r * 0.3, 0, r * 1.65, -Math.PI * 0.55, Math.PI * 0.55);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#e0f2fe';
+            ctx.lineWidth = 3.2;
+            ctx.beginPath();
+            ctx.arc(-r * 0.45, 0, r * 1.35, -Math.PI * 0.5, Math.PI * 0.5);
+            ctx.stroke();
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.moveTo(r * 1.45, 0);
+            ctx.lineTo(r * 0.55, -r * 0.42);
+            ctx.lineTo(-r * 0.15, 0);
+            ctx.lineTo(r * 0.55, r * 0.42);
+            ctx.closePath();
+            ctx.fill();
+            break;
+          }
+          case 'Magicienne': {
+            // Iridescent fairy-tale soap bubble with pastel rim & double gleam
+            const br = r * 1.28;
+            const bGrad = ctx.createRadialGradient(-br * 0.3, -br * 0.3, br * 0.1, 0, 0, br);
+            bGrad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+            bGrad.addColorStop(0.55, 'rgba(244, 114, 182, 0.42)');
+            bGrad.addColorStop(1, 'rgba(192, 132, 252, 0.88)');
+            ctx.fillStyle = bGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, br, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#fde68a';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.ellipse(-br * 0.36, -br * 0.36, br * 0.28, br * 0.16, -0.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(br * 0.35, br * 0.32, br * 0.14, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+          }
+        }
+        ctx.restore();
+      } else {
+        // Enemy / companion projectile
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(p.x - 1.5, p.y - 1.5, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // 7b. Shockwave rings from active hero abilities

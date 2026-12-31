@@ -343,6 +343,7 @@ export interface ProjectileEntity {
   piercing?: boolean;
   damage?: number;
   hitEnemyIds?: Set<number>;
+  heroStyle?: CharacterId;
 }
 
 export interface RingEffect {
