@@ -63,6 +63,8 @@ export interface SavePreferences {
   graphicsQuality: GraphicsQuality;
   touchControls: TouchControlsConfig;
   minimapVisible: boolean;
+  highContrastMode: boolean;
+  mazeBrightness: number;
   tutorialSeen: boolean;
 }
 
@@ -147,6 +149,8 @@ export function createDefaultSave(): SaveDataV2 {
       graphicsQuality: 'auto',
       touchControls: { ...DEFAULT_TOUCH_CONTROLS },
       minimapVisible: true,
+      highContrastMode: false,
+      mazeBrightness: 1,
       tutorialSeen: false,
     },
     bestScores: {
@@ -311,6 +315,8 @@ export function normalizeSave(raw: unknown): SaveDataV2 {
     if (p.lastCharacter && VALID_CHARS.has(p.lastCharacter)) base.preferences.lastCharacter = p.lastCharacter;
     if (p.graphicsQuality && VALID_QUALITY.has(p.graphicsQuality)) base.preferences.graphicsQuality = p.graphicsQuality;
     base.preferences.minimapVisible = p.minimapVisible !== false;
+    base.preferences.highContrastMode = Boolean(p.highContrastMode);
+    base.preferences.mazeBrightness = clamp(p.mazeBrightness, 0.7, 1.45, 1);
     base.preferences.tutorialSeen = Boolean(p.tutorialSeen);
 
     if (p.touchControls && typeof p.touchControls === 'object') {

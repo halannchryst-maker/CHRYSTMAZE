@@ -468,4 +468,22 @@ describe('Versioned storage & migration', () => {
     expect(withBadCustom.customLevels.length).toBe(1);
     expect(withBadCustom.customLevels[0].id).toBe('valid_lvl');
   });
+
+  it('persists and clamps highContrastMode and mazeBrightness accessibility preferences', () => {
+    const def = normalizeSave({});
+    expect(def.preferences.highContrastMode).toBe(false);
+    expect(def.preferences.mazeBrightness).toBe(1);
+
+    const high = normalizeSave({
+      preferences: { highContrastMode: true, mazeBrightness: 2.5 },
+    });
+    expect(high.preferences.highContrastMode).toBe(true);
+    expect(high.preferences.mazeBrightness).toBe(1.45);
+
+    const low = normalizeSave({
+      preferences: { highContrastMode: false, mazeBrightness: 0.2 },
+    });
+    expect(low.preferences.highContrastMode).toBe(false);
+    expect(low.preferences.mazeBrightness).toBe(0.7);
+  });
 });

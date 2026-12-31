@@ -343,4 +343,28 @@ describe('LabyrintheEngine gameplay & checkpoint persistence', () => {
     expect(listSaveSlots()[0].id).toBe(slot1Id);
     expect(getLevelRecord('normale', 2)?.completed).toBe(true);
   });
+
+  it('supports high contrast mode, maze brightness clamping, chapter tactical tips, and session summaries', () => {
+    engine!.setHighContrastMode(true);
+    engine!.setMazeBrightness(1.3);
+    expect(latestHud?.highContrastMode).toBe(true);
+    expect(latestHud?.mazeBrightness).toBeCloseTo(1.3, 2);
+
+    engine!.setMazeBrightness(9);
+    expect(latestHud?.mazeBrightness).toBe(1.45);
+
+    engine!.setCharacter('Sorcier');
+    engine!.startNewGame();
+    expect(latestHud?.chapterBanner?.tip).toBeTruthy();
+
+    engine!.simulateWin();
+    expect(latestHud?.lastSavedAt).toBeTruthy();
+
+    engine!.returnToMenu();
+    expect(latestHud?.sessionSummary).not.toBeNull();
+    expect(latestHud?.sessionSummary?.levelsCompleted).toBe(1);
+
+    engine!.dismissSessionSummary();
+    expect(latestHud?.sessionSummary).toBeNull();
+  });
 });

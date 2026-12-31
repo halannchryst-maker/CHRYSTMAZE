@@ -51,6 +51,7 @@ import type {
   GameScreenState,
   SavedRunData,
   SaveSlot,
+  SessionSummary,
 } from '../game/types';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
@@ -96,6 +97,9 @@ interface MenuOverlayProps {
   activeEnvironmentLabel?: string;
   dailyLabel?: string;
   dailyCompletedToday?: boolean;
+  sessionSummary?: SessionSummary | null;
+  onDismissSessionSummary?: () => void;
+  onPlayHeroSelect?: (id: CharacterId) => void;
   onStartDailyChallenge?: () => void;
   onStart: (options?: StartGameOptions) => { ok: boolean; error?: string };
   onContinue: () => void;
@@ -141,6 +145,9 @@ export function MenuOverlay({
   evolutionReadyCount = 0,
   dailyLabel,
   dailyCompletedToday = false,
+  sessionSummary = null,
+  onDismissSessionSummary,
+  onPlayHeroSelect,
   onStartDailyChallenge,
   onStart,
   onContinue,
@@ -283,6 +290,7 @@ export function MenuOverlay({
       setDraftCharacter(id);
       setNewGameName(generateUniqueSaveName(id));
       setNewGameError(null);
+      onPlayHeroSelect?.(id);
     };
 
     const handleCycleDefaultName = () => {
@@ -500,6 +508,26 @@ export function MenuOverlay({
                     <span className="text-slate-400 tabular-nums">{draftProfile.abilityCooldown}s</span>
                   </div>
                   <p className="text-[11px] text-slate-400 -mt-1.5">{draftProfile.abilityDesc}</p>
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1 text-[10px] font-semibold text-slate-300 border-t border-white/[0.06] pt-2">
+                    <span>
+                      Portée :{' '}
+                      <strong className="text-amber-200">
+                        {draftProfile.projectileSpeed >= 540 ? 'Longue' : draftProfile.projectileSpeed >= 460 ? 'Moyenne' : 'Courte'}
+                      </strong>
+                    </span>
+                    <span>
+                      Effet :{' '}
+                      <strong className="text-amber-200">
+                        {draftProfile.freezeHit ? 'Gel' : draftProfile.magnetRadius >= 80 ? 'Attraction' : 'Impact'}
+                      </strong>
+                    </span>
+                    <span>
+                      Mobilité :{' '}
+                      <strong className="text-amber-200">
+                        {draftProfile.speedMult >= 1.15 ? 'Rapide' : draftProfile.speedMult >= 1.03 ? 'Agile' : 'Solide'}
+                      </strong>
+                    </span>
+                  </div>
                   <div className="pt-0.5">{renderHeroStats(draftProfile)}</div>
                 </div>
               </div>
@@ -515,6 +543,12 @@ export function MenuOverlay({
                     <div className="grid grid-cols-3 gap-2">
                       {DIFFICULTIES.map((d) => {
                         const active = d.id === draftDifficulty;
+                        const recLabel =
+                          d.id === 'facile'
+                            ? 'Idéal pour débuter'
+                            : d.id === 'normale'
+                              ? 'Équilibré'
+                              : 'Défi';
                         return (
                           <button
                             key={d.id}
@@ -527,6 +561,9 @@ export function MenuOverlay({
                             }`}
                           >
                             <div className="text-xs sm:text-sm font-semibold">{d.label}</div>
+                            <div className="text-[9px] font-medium text-amber-200/85 mt-0.5">
+                              {recLabel}
+                            </div>
                             <div className="text-[10px] text-slate-400 tabular-nums mt-0.5">
                               {d.cols}×{d.rows} · {d.baseEnemies} enn.
                             </div>
@@ -905,10 +942,25 @@ export function MenuOverlay({
                   <button
                     type="button"
                     onClick={onContinue}
-                    className={`w-full min-h-[54px] rounded-xl text-base sm:text-lg inline-flex items-center justify-center gap-2.5 ${GOLD_BTN_CLASS}`}
+                    className={`w-full min-h-[58px] px-3.5 rounded-xl flex items-center justify-between gap-3 ${GOLD_BTN_CLASS}`}
                   >
-                    <Play className="w-5 h-5 fill-[#140a02]" />
-                    <span>Continuer la partie</span>
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <img
+                        src={getStageImage(continueHero?.id ?? displayedHeroId, activeEvoStage)}
+                        alt={continueHero?.label ?? activeProfile.label}
+                        referrerPolicy="no-referrer"
+                        className="w-9 h-9 rounded-full object-cover object-top ring-2 ring-[#140a02]/40 bg-[#140a02]/20 shrink-0"
+                      />
+                      <span className="text-left min-w-0 leading-tight">
+                        <span className="block text-sm sm:text-base font-bold truncate">
+                          Continuer la partie
+                        </span>
+                        <span className="block text-[11px] font-semibold text-[#140a02]/80 tabular-nums truncate">
+                          {continueHero?.label ?? activeProfile.label} · Niv. {continueLevel}
+                        </span>
+                      </span>
+                    </span>
+                    <Play className="w-5 h-5 fill-[#140a02] shrink-0" />
                   </button>
 
                   <div className="grid grid-cols-2 gap-2.5">
@@ -1070,6 +1122,74 @@ export function MenuOverlay({
           Joystick à gauche · Actions à droite · Tutoriel en haut
         </span>
       </footer>
+
+      {/* Session Summary Card */}
+      {sessionSummary && screen === 'TITLE_MENU' && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/72 backdrop-blur-sm animate-screen-fade p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Récapitulatif de session"
+          onClick={onDismissSessionSummary}
+        >
+          <div
+            className={`relative w-full max-w-md rounded-2xl p-6 space-y-5 animate-modal-in ${PANEL_CLASS}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-amber-300/65 to-transparent" />
+            <div className="flex items-center gap-3.5">
+              <img
+                src={CHARACTER_BY_ID[sessionSummary.character].image}
+                alt={CHARACTER_BY_ID[sessionSummary.character].label}
+                referrerPolicy="no-referrer"
+                className="w-12 h-12 rounded-full object-cover object-top ring-1 ring-amber-300/50 shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-300">
+                  Fin de session
+                </div>
+                <h2 className="font-display text-xl font-bold text-white truncate">
+                  Récapitulatif · {CHARACTER_BY_ID[sessionSummary.character].label}
+                </h2>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 tabular-nums text-center">
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                <div className="text-lg font-bold text-white">
+                  {Math.floor(sessionSummary.elapsedSec / 60)}:{String(sessionSummary.elapsedSec % 60).padStart(2, '0')}
+                </div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">Temps joué</div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                <div className="text-lg font-bold text-amber-300">+{sessionSummary.shardsEarned}</div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">Éclats gagnés</div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                <div className="text-lg font-bold text-emerald-300">{sessionSummary.levelsCompleted}</div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">Niveaux réussis</div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                <div className="text-lg font-bold text-sky-300">{sessionSummary.recordsBeaten}</div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">Records battus</div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-xs text-slate-300 border-t border-white/[0.08] pt-3 tabular-nums">
+              <span>Ennemis vaincus : <strong className="text-white">{sessionSummary.enemiesDefeated}</strong></span>
+              <span>Score : <strong className="text-amber-200">+{sessionSummary.scoreEarned} pts</strong></span>
+            </div>
+
+            <button
+              type="button"
+              onClick={onDismissSessionSummary}
+              className={`w-full min-h-[44px] rounded-xl text-sm font-bold ${GOLD_BTN_CLASS}`}
+            >
+              Continuer
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

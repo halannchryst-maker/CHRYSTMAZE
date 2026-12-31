@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
-import { Download, RotateCcw, Sliders, Smartphone, Sparkles, Upload, Volume2, VolumeX, X } from 'lucide-react';
+import { Download, Eye, RotateCcw, Sliders, Smartphone, Sparkles, Sun, Upload, Volume2, VolumeX, X } from 'lucide-react';
 import { DEFAULT_TOUCH_CONTROLS, MAX_SAVE_JSON_BYTES, exportSaveJson, getLastStorageError, importSaveJson, loadSave, updateSave } from '../game/storage';
 import type { GraphicsQuality, HudSnapshot, TouchControlsConfig } from '../game/types';
 
@@ -16,6 +16,8 @@ interface SettingsModalProps {
   onToggleMusicMute: () => void;
   onToggleSfxMute: () => void;
   onGraphicsQuality: (q: GraphicsQuality) => void;
+  onHighContrastChange?: (enabled: boolean) => void;
+  onMazeBrightnessChange?: (value: number) => void;
   onTouchConfigChange: (next: TouchControlsConfig) => void;
   onSaveImported: () => void;
   onToggleDevMode: () => void;
@@ -40,6 +42,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleMusicMute,
   onToggleSfxMute,
   onGraphicsQuality,
+  onHighContrastChange,
+  onMazeBrightnessChange,
   onTouchConfigChange,
   onSaveImported,
   onToggleDevMode,
@@ -264,6 +268,62 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 );
               })}
             </div>
+          </section>
+
+          {/* Accessibilité & Lisibilité */}
+          <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+            <div className="flex items-center gap-2 text-sm font-semibold text-amber-200">
+              <Eye className="h-4 w-4" />
+              <span>Accessibilité & Lisibilité</span>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 text-xs">
+              <div className="min-w-0">
+                <div className="font-semibold text-slate-100">Contraste élevé / Daltonisme</div>
+                <div className="text-[11px] text-slate-400">
+                  Formes distinctes et contours renforcés sur les clés, bulles, pièges et ennemis
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(hud.highContrastMode)}
+                onClick={() => onHighContrastChange?.(!hud.highContrastMode)}
+                className={`shrink-0 rounded-lg border px-3 py-1.5 font-semibold transition cursor-pointer ${
+                  hud.highContrastMode
+                    ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
+                    : 'border-white/15 bg-white/5 text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                {hud.highContrastMode ? 'Activé' : 'Désactivé'}
+              </button>
+            </div>
+
+            <label className="block space-y-1.5 pt-1 border-t border-white/[0.07]">
+              <div className="flex items-center justify-between text-xs text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <Sun className="h-3.5 w-3.5 text-amber-300" />
+                  Luminosité du labyrinthe
+                </span>
+                <span className="font-mono text-amber-200 tabular-nums">
+                  {Math.round((hud.mazeBrightness ?? 1) * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0.7}
+                max={1.45}
+                step={0.05}
+                value={hud.mazeBrightness ?? 1}
+                onChange={(e) => onMazeBrightnessChange?.(Number.parseFloat(e.target.value))}
+                className="w-full accent-amber-400 cursor-pointer"
+              />
+              <div className="flex justify-between text-[10px] text-slate-500">
+                <span>Ambiance sombre</span>
+                <span>Standard</span>
+                <span>Plein soleil</span>
+              </div>
+            </label>
           </section>
 
           {/* Commandes tactiles */}

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
-import { Award, CheckCircle2, Crown, Lock, Play, RotateCcw, Shield, Star, X } from 'lucide-react';
+import { Award, BookOpen, CheckCircle2, Crown, Lock, Play, RotateCcw, Shield, Star, X } from 'lucide-react';
 import { ACHIEVEMENTS } from '../game/achievements';
 import { CHARACTER_BY_ID, DIFFICULTIES, DIFFICULTY_BY_ID } from '../game/config';
 import { getHeroCampaign } from '../game/heroCampaigns';
@@ -54,7 +54,7 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
 }) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useModalFocus(open, dialogRef);
-  const [tab, setTab] = useState<'levels' | 'stats' | 'achievements'>('levels');
+  const [tab, setTab] = useState<'levels' | 'chronicles' | 'stats' | 'achievements'>('levels');
   const [diff, setDiff] = useState<DifficultyId>(currentDifficulty);
   const [selectedChapterId, setSelectedChapterId] = useState<ChapterId>('stone');
   const [levelFilter, setLevelFilter] = useState<LevelFilterId>('all');
@@ -154,13 +154,14 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
         <div className="flex items-center gap-1 border-b border-slate-800 px-4 py-2.5 sm:px-6 overflow-x-auto">
           {[
             { id: 'levels', label: `Chapitres (${heroChapters.length})` },
+            { id: 'chronicles', label: 'Chroniques' },
             { id: 'stats', label: 'Records & Stats' },
             { id: 'achievements', label: `Succès (${save.achievements.length}/${ACHIEVEMENTS.length})` },
           ].map((t) => (
             <button
               key={t.id}
               type="button"
-              onClick={() => setTab(t.id as 'levels' | 'stats' | 'achievements')}
+              onClick={() => setTab(t.id as 'levels' | 'chronicles' | 'stats' | 'achievements')}
               className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
                 tab === t.id
                   ? 'bg-amber-400 text-slate-950'
@@ -173,6 +174,87 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto slim-scroll p-4 sm:p-6">
+          {tab === 'chronicles' && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-amber-400/25 bg-amber-500/[0.06] p-4 space-y-1.5">
+                <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-amber-300">
+                  <BookOpen className="h-3.5 w-3.5" />
+                  <span>Prologue · {heroCampaign.realmName}</span>
+                </div>
+                <h3 className="font-display text-lg font-bold text-white">{heroCampaign.sagaTitle}</h3>
+                <p className="text-xs sm:text-sm italic text-slate-200/90 leading-relaxed">
+                  « {heroCampaign.prologue} »
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                {heroChapters.map((ch) => {
+                  const unlocked = unlockAllLevels || highestUnlocked >= ch.startLevel;
+                  const completed = isChapterComplete(save.levels, diff, ch);
+                  return (
+                    <article
+                      key={ch.id}
+                      className={`rounded-xl border p-4 space-y-2 transition ${
+                        unlocked
+                          ? 'border-slate-700/80 bg-slate-900/70'
+                          : 'border-slate-800/70 bg-slate-950/45 opacity-65'
+                      }`}
+                      style={{ borderLeftWidth: '4px', borderLeftColor: unlocked ? ch.accent : '#334155' }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="text-[11px] font-bold uppercase tracking-wider shrink-0"
+                            style={{ color: unlocked ? ch.accent : '#64748b' }}
+                          >
+                            Chapitre {ch.number}
+                          </span>
+                          <h4 className="font-display text-base font-bold text-white truncate">
+                            {ch.name}
+                          </h4>
+                        </div>
+                        {completed ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 shrink-0">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Accompli
+                          </span>
+                        ) : unlocked ? (
+                          <span className="text-[11px] font-medium text-amber-200 shrink-0">En cours</span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 shrink-0">
+                            <Lock className="h-3 w-3" />
+                            Verrouillé
+                          </span>
+                        )}
+                      </div>
+
+                      {unlocked ? (
+                        <>
+                          {ch.narrative && (
+                            <p className="text-xs sm:text-sm italic text-slate-200/95 leading-relaxed">
+                              « {ch.narrative} »
+                            </p>
+                          )}
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-1 border-t border-white/[0.06]">
+                            <span>{ch.questSummary ?? ch.mechanicSummary}</span>
+                            <span className="inline-flex items-center gap-1 font-semibold" style={{ color: ch.accent }}>
+                              <Crown className="h-3 w-3" />
+                              {ch.bossName}
+                            </span>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="text-xs text-slate-500 italic">
+                          {getChapterUnlockRequirement(ch) ?? `Atteins le niveau ${ch.startLevel} pour débloquer ce récit.`}
+                        </p>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {tab === 'levels' && (
             <div className="space-y-5">
               {/* Difficulty selector + summary */}

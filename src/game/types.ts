@@ -383,6 +383,16 @@ export interface ActiveEffectView {
   color: string;
 }
 
+export interface SessionSummary {
+  elapsedSec: number;
+  levelsCompleted: number;
+  shardsEarned: number;
+  enemiesDefeated: number;
+  recordsBeaten: number;
+  scoreEarned: number;
+  character: CharacterId;
+}
+
 export interface HudSnapshot {
   screen: GameScreenState;
   score: number;
@@ -507,6 +517,10 @@ export interface HudSnapshot {
   activeSaveSlot: SaveSlot | null;
   invincible: boolean;
   minimapVisible: boolean;
+  highContrastMode?: boolean;
+  mazeBrightness?: number;
+  lastSavedAt?: number | null;
+  sessionSummary?: SessionSummary | null;
   levelBonus: number;
   recentAchievement: AchievementDef | null;
   savedRun: SavedRunData | null;
@@ -526,5 +540,6 @@ export interface HudSnapshot {
     biomeId?: ChapterId;
     narrative?: string;
     mechanic?: string;
+    tip?: string;
   } | null;
 }

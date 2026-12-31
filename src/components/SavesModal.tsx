@@ -1,10 +1,19 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
-import { Check, CheckCircle2, Clock, FolderOpen, Lock, Pencil, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { Check, CheckCircle2, Clock, Download, FolderOpen, Lock, Pencil, Play, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react';
 import { CHARACTER_BY_ID, DIFFICULTY_BY_ID } from '../game/config';
 import { getHeroCampaign } from '../game/heroCampaigns';
 import { CAMPAIGN_LEVEL_COUNT, getLevelName } from '../game/levels';
-import { deleteSaveSlot, generateUniqueSaveName, listSaveSlots, renameSaveSlot } from '../game/storage';
+import {
+  deleteSaveSlot,
+  exportSaveJson,
+  generateUniqueSaveName,
+  importSaveJson,
+  listSaveSlots,
+  loadSave,
+  MAX_SAVE_JSON_BYTES,
+  renameSaveSlot,
+} from '../game/storage';
 import type { CharacterId, GameModeId, SaveSlot } from '../game/types';
 
 interface SavesModalProps {
@@ -57,6 +66,7 @@ export const SavesModal: React.FC<SavesModalProps> = ({
   const [newName, setNewName] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const slots: SaveSlot[] = useMemo(
     () => (open ? listSaveSlots() : []),
@@ -76,9 +86,44 @@ export const SavesModal: React.FC<SavesModalProps> = ({
     if (renameSaveSlot(slotId, draftName)) {
       setEditingId(null);
       setDraftName('');
-      setFeedback('Sauvegarde renommée.');
+      setFeedback('Sauvegardé ✓');
       setRefreshTick((t) => t + 1);
       onSlotsChanged();
+    }
+  };
+
+  const handleExport = () => {
+    const json = exportSaveJson(loadSave());
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `chrystmaze-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setFeedback('Sauvegarde exportée en JSON ✓');
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > MAX_SAVE_JSON_BYTES) {
+      setFeedback('Fichier trop volumineux (max. 1 Mo).');
+      return;
+    }
+    try {
+      const text = await file.text();
+      const res = importSaveJson(text);
+      if (res.ok) {
+        setRefreshTick((t) => t + 1);
+        onSlotsChanged();
+        setFeedback('Sauvegardes importées avec succès ✓');
+      } else {
+        setFeedback(res.error);
+      }
+    } catch {
+      setFeedback('Impossible de lire ce fichier JSON.');
     }
   };
 
@@ -133,7 +178,34 @@ export const SavesModal: React.FC<SavesModalProps> = ({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleExport}
+              title="Exporter toutes les sauvegardes (JSON)"
+              aria-label="Exporter en JSON"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/70 px-2.5 text-xs font-medium text-amber-200 transition hover:bg-slate-800 hover:text-amber-100 cursor-pointer"
+            >
+              <Download className="h-4 w-4 shrink-0" />
+              <span className="hidden md:inline">Exporter</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              title="Importer une sauvegarde (JSON)"
+              aria-label="Importer un JSON"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/70 px-2.5 text-xs font-medium text-sky-200 transition hover:bg-slate-800 hover:text-sky-100 cursor-pointer"
+            >
+              <Upload className="h-4 w-4 shrink-0" />
+              <span className="hidden md:inline">Importer</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleImportFile}
+              className="hidden"
+            />
             <button
               type="button"
               onClick={openCreateForm}

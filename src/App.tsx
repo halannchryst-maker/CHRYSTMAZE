@@ -97,6 +97,10 @@ const INITIAL_HUD: HudSnapshot = {
   invincible: false,
   levelBonus: 0,
   minimapVisible: true,
+  highContrastMode: false,
+  mazeBrightness: 1,
+  lastSavedAt: null,
+  sessionSummary: null,
   recentAchievement: null,
   savedRun: null,
   activeSaveSlotId: null,
@@ -131,6 +135,7 @@ export default function App() {
   const [savesOpen, setSavesOpen] = useState(false);
   const [savesNewGameError, setSavesNewGameError] = useState<string | null>(null);
   const [evolutionOpen, setEvolutionOpen] = useState(false);
+  const [mapExpanded, setMapExpanded] = useState(false);
   const [touchConfig, setTouchConfig] = useState<TouchControlsConfig>(() => loadSave().preferences.touchControls);
   const [devFlags, setDevFlags] = useState<DevFlags>(() => {
     const urlDev = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dev') === '1';
@@ -205,12 +210,15 @@ export default function App() {
 
   useEffect(() => {
     guideOpenRef.current = guideOpen;
-    modalOpenRef.current = guideOpen || settingsOpen || progressOpen || savesOpen || evolutionOpen;
-  }, [guideOpen, settingsOpen, progressOpen, savesOpen, evolutionOpen]);
+    modalOpenRef.current = guideOpen || settingsOpen || progressOpen || savesOpen || evolutionOpen || mapExpanded;
+  }, [guideOpen, settingsOpen, progressOpen, savesOpen, evolutionOpen, mapExpanded]);
 
   useEffect(() => {
     screenRef.current = hud.screen;
-  }, [hud.screen]);
+    if (hud.screen !== 'PLAYING' && mapExpanded) {
+      setMapExpanded(false);
+    }
+  }, [hud.screen, mapExpanded]);
 
   useEffect(() => {
     const win = window as unknown as { __chrystmazeBack?: () => boolean };
@@ -221,6 +229,7 @@ export default function App() {
         setProgressOpen(false);
         setSavesOpen(false);
         setEvolutionOpen(false);
+        setMapExpanded(false);
         return true;
       }
       const engine = engineRef.current;
@@ -338,6 +347,7 @@ export default function App() {
     engineRef.current = engine;
     engine.setReducedMotion(reducedMotion);
     engine.setCompactTouch(isTouch);
+    engine.setOnMinimapClick(() => setMapExpanded(true));
     engine.start();
 
     const handleResize = () => {
@@ -372,6 +382,7 @@ export default function App() {
           setSavesOpen(false);
           setSavesNewGameError(null);
           setEvolutionOpen(false);
+          setMapExpanded(false);
         } else if (!isTypingField && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
           e.preventDefault();
         }
@@ -509,6 +520,9 @@ export default function App() {
           activeEnvironmentLabel={hud.activeEnvironmentLabel}
           dailyLabel={hud.dailyLabel}
           dailyCompletedToday={hud.dailyCompletedToday}
+          sessionSummary={hud.sessionSummary ?? null}
+          onDismissSessionSummary={() => engineRef.current?.dismissSessionSummary()}
+          onPlayHeroSelect={(id) => engineRef.current?.playHeroSelect(id)}
           onStartDailyChallenge={() => {
             setGuideOpen(false);
             guideOpenRef.current = false;
@@ -602,6 +616,9 @@ export default function App() {
           onTouchSonar={() => engineRef.current?.triggerTouchSonar()}
           onSkipPortalExit={() => engineRef.current?.skipPortalExit()}
           onStarReveal={(starIdx) => engineRef.current?.playStarReveal(starIdx)}
+          mapExpanded={mapExpanded}
+          onToggleMapExpanded={setMapExpanded}
+          onRenderFullMap={(c) => engineRef.current?.renderFullMap(c)}
         />
       )}
 
@@ -635,6 +652,8 @@ export default function App() {
             onToggleMusicMute={() => engineRef.current?.toggleMusicMute()}
             onToggleSfxMute={() => engineRef.current?.toggleSfxMute()}
             onGraphicsQuality={(q) => engineRef.current?.setGraphicsQuality(q)}
+            onHighContrastChange={(enabled) => engineRef.current?.setHighContrastMode(enabled)}
+            onMazeBrightnessChange={(value) => engineRef.current?.setMazeBrightness(value)}
             onTouchConfigChange={setTouchConfig}
             onSaveImported={() => engineRef.current?.reloadFromSave()}
             onToggleDevMode={toggleDevMode}

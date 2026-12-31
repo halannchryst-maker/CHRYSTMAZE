@@ -1,4 +1,5 @@
 import { loadSave, updateSave } from './storage';
+import type { CharacterId } from './types';
 import {
   MENU_SIGNATURE_TRACK_ID,
   MODE_TRACK_POOL,
@@ -1596,6 +1597,26 @@ export class SoundManager {
     if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
     const factor = mult >= 3 ? 1.5 : mult >= 2 ? 1.28 : 1.12;
     this.playTone(440 * factor, 520 * factor, 0.12, 'triangle', 0.06);
+  }
+
+  /** Subtle signature chime unique to each hero when hovered/selected in the New Game page. */
+  public playHeroSelect(characterId: CharacterId) {
+    if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
+    const profiles: Record<CharacterId, { notes: number[]; wave: OscillatorType; dur: number; gain: number }> = {
+      Sorcier: { notes: [392.0, 587.33], wave: 'triangle', dur: 0.18, gain: 0.065 },
+      Archer: { notes: [523.25, 783.99], wave: 'sine', dur: 0.14, gain: 0.06 },
+      Mercenaire: { notes: [196.0, 293.66], wave: 'sawtooth', dur: 0.16, gain: 0.048 },
+      Sorciere: { notes: [466.16, 698.46], wave: 'sine', dur: 0.2, gain: 0.058 },
+      Robot: { notes: [659.25, 880.0], wave: 'square', dur: 0.1, gain: 0.036 },
+      Chevalier: { notes: [261.63, 392.0], wave: 'triangle', dur: 0.2, gain: 0.068 },
+      Magicienne: { notes: [587.33, 880.0], wave: 'sine', dur: 0.19, gain: 0.06 },
+    };
+    const p = profiles[characterId] ?? profiles.Sorcier;
+    p.notes.forEach((freq, i) => {
+      this.scheduleSfxTimeout(() => {
+        this.playTone(freq, freq * 1.015, p.dur, p.wave, p.gain);
+      }, i * 48);
+    });
   }
 
   /** Dramatic rising rumble when a Portal Guardian or Chapter Boss enters a new phase. */

@@ -8,7 +8,7 @@ import {
   PANEL_CLASS,
   SUBTLE_BTN_CLASS,
 } from './menu/menuConstants';
-import { ArrowRight, Award, BookOpen, Check, ChevronLeft, ChevronRight, Crown, Flame, Heart, HelpCircle, KeyRound, Map as MapIcon, Palette, Pause, Play, Radar, Repeat, RotateCcw, Settings, Shield, SlidersHorizontal, Sparkles, Star, Volume2, VolumeX, Crosshair, Disc, X, Zap } from 'lucide-react';
+import { ArrowRight, Award, BookOpen, Check, ChevronLeft, ChevronRight, Crown, Flame, Heart, HelpCircle, KeyRound, Map as MapIcon, Maximize2, Palette, Pause, Play, Radar, Repeat, RotateCcw, Settings, Shield, SlidersHorizontal, Sparkles, Star, Volume2, VolumeX, Crosshair, Disc, X, Zap } from 'lucide-react';
 import { CHARACTER_BY_ID, DIFFICULTY_BY_ID } from '../game/config';
 import { getUnifiedHeroDecors } from '../game/heroDecors';
 import { getStageImage } from '../game/evolution';
@@ -46,6 +46,9 @@ interface GameHudProps {
   onTouchSonar: () => void;
   onSkipPortalExit?: () => void;
   onStarReveal?: (starIndex: number) => void;
+  mapExpanded?: boolean;
+  onToggleMapExpanded?: (open: boolean) => void;
+  onRenderFullMap?: (canvas: HTMLCanvasElement) => void;
 }
 
 function formatTime(totalSeconds: number): string {
@@ -85,12 +88,42 @@ export function GameHud({
   onTouchSonar,
   onSkipPortalExit,
   onStarReveal,
+  mapExpanded = false,
+  onToggleMapExpanded,
+  onRenderFullMap,
 }: GameHudProps) {
   const [pauseTab, setPauseTab] = useState<'main' | 'ambiance'>('main');
   const [animatedScore, setAnimatedScore] = useState(0);
   const [animatedBonus, setAnimatedBonus] = useState(0);
+  const [showSavedToast, setShowSavedToast] = useState(false);
+  const lastSeenSaveRef = useRef<number | null>(hud.lastSavedAt ?? null);
+  const fullMapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const starRevealRef = useRef(onStarReveal);
   starRevealRef.current = onStarReveal;
+
+  useEffect(() => {
+    const ts = hud.lastSavedAt ?? null;
+    if (ts && ts !== lastSeenSaveRef.current) {
+      lastSeenSaveRef.current = ts;
+      setShowSavedToast(true);
+      const timer = window.setTimeout(() => setShowSavedToast(false), 2100);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [hud.lastSavedAt]);
+
+  useEffect(() => {
+    if (!mapExpanded || !onRenderFullMap) return;
+    let rafId = 0;
+    const draw = () => {
+      if (fullMapCanvasRef.current) {
+        onRenderFullMap(fullMapCanvasRef.current);
+      }
+      rafId = window.requestAnimationFrame(draw);
+    };
+    draw();
+    return () => window.cancelAnimationFrame(rafId);
+  }, [mapExpanded, onRenderFullMap]);
 
   useEffect(() => {
     if (hud.screen !== 'PAUSED' && pauseTab !== 'main') {
@@ -333,6 +366,17 @@ export function GameHud({
             >
               <MapIcon className="w-4 h-4" />
             </button>
+            {onToggleMapExpanded && hud.screen === 'PLAYING' && (
+              <button
+                type="button"
+                onClick={() => onToggleMapExpanded(!mapExpanded)}
+                aria-label="Agrandir la mini-carte"
+                title="Agrandir la carte"
+                className="hidden sm:inline-flex items-center justify-center w-8 h-8 xs:w-9 xs:h-9 rounded-lg text-slate-300 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={onToggleMute}
@@ -1318,7 +1362,7 @@ export function GameHud({
                 >
                   <RotateCcw className="w-4 h-4" />
                   <span>
-                    {hud.gameMode === 'arena' ? 'RÉESSAYER L’ARÈNE' : `RÉESSAYER · NIVEAU ${hud.level}`}
+                    {hud.gameMode === 'arena' ? 'REVANCHE IMMÉDIATE · ARÈNE' : `REVANCHE IMMÉDIATE · NIV. ${hud.level}`}
                   </span>
                 </button>
                 <button
@@ -1329,6 +1373,81 @@ export function GameHud({
                   Menu principal
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Subtle transient Sauvegardé ✓ confirmation toast */}
+      {showSavedToast && (
+        <div
+          className="pointer-events-none fixed bottom-4 right-4 z-30 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-[#071612]/90 px-3 py-1.5 text-xs font-semibold text-emerald-200 shadow-lg backdrop-blur-sm animate-modal-in"
+          role="status"
+          aria-live="polite"
+        >
+          <Check className="w-3.5 h-3.5 text-emerald-300" />
+          <span>Sauvegardé ✓</span>
+        </div>
+      )}
+
+      {/* Expandable interactive full-level map modal */}
+      {mapExpanded && hud.screen === 'PLAYING' && onToggleMapExpanded && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/78 backdrop-blur-sm p-4 animate-screen-fade"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Carte du niveau"
+          onClick={() => onToggleMapExpanded(false)}
+        >
+          <div
+            className={`relative w-full max-w-2xl rounded-2xl p-4 sm:p-5 space-y-3 animate-modal-in ${PANEL_CLASS}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="font-display text-base sm:text-lg font-bold text-amber-100 truncate">
+                  Carte du niveau {hud.level}
+                </h2>
+                <p className="text-[11px] text-slate-400 truncate">
+                  {hud.keysCollected}/{hud.keysTotal} clés · {hud.portalUnlocked ? 'Sortie déverrouillée' : 'Sortie scellée'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onToggleMapExpanded(false)}
+                aria-label="Fermer la carte"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/70 text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-hidden rounded-xl border border-slate-700/70 bg-[#070b14]">
+              <canvas
+                ref={fullMapCanvasRef}
+                width={680}
+                height={440}
+                className="block w-full h-auto max-h-[64dvh] object-contain"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-slate-300">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-white border border-slate-500" />
+                Héros
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-300" />
+                Clé / Gardien
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className={`w-2.5 h-2.5 rounded-full ${hud.portalUnlocked ? 'bg-emerald-400' : 'bg-amber-500'}`} />
+                Sortie
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
+                Ennemi proche
+              </span>
             </div>
           </div>
         </div>

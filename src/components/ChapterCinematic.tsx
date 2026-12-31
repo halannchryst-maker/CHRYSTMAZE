@@ -290,6 +290,15 @@ export function ChapterCinematic({
           </p>
         )}
 
+        {chapterBanner.tip && (
+          <div className="mx-auto max-w-md rounded-xl border border-amber-300/25 bg-black/45 px-4 py-2.5 text-left text-xs text-amber-100/90 leading-relaxed">
+            <span className="font-bold uppercase tracking-wider text-[10px] text-amber-300 block mb-0.5">
+              Astuce tactique
+            </span>
+            {chapterBanner.tip}
+          </div>
+        )}
+
         <div className="pt-4">
           <button
             type="button"

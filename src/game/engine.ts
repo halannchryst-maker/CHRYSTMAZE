@@ -80,6 +80,7 @@ import type {
   RandomEventId,
   Rect,
   RingEffect,
+  SessionSummary,
   TrapBubbleEntity,
 } from './types';
 
@@ -134,6 +135,7 @@ export class LabyrintheEngine {
     biomeId?: ChapterId;
     narrative?: string;
     mechanic?: string;
+    tip?: string;
   } | null = null;
   private lastBannerChapter = -1;
   private bossArrival: {
@@ -276,6 +278,20 @@ export class LabyrintheEngine {
   private touchMove = { x: 0, y: 0 };
   private mouse = { x: 0, y: 0, active: false, lastMoveTime: -99 };
   private minimapVisible = true;
+  private highContrastMode = false;
+  private mazeBrightness = 1;
+  private lastSavedAt: number | null = null;
+  private lastObjectiveProgressAt = 0;
+  private sessionActive = false;
+  private sessionElapsedSec = 0;
+  private sessionLevelsCompleted = 0;
+  private sessionShardsEarned = 0;
+  private sessionEnemiesDefeated = 0;
+  private sessionRecordsBeaten = 0;
+  private sessionScoreEarned = 0;
+  private sessionSummary: SessionSummary | null = null;
+  private minimapRect: { x: number; y: number; w: number; h: number } | null = null;
+  private onMinimapClickCallback: (() => void) | null = null;
   private reducedMotion = false;
   private compactTouch = false;
   private doorOpenProgress = 0;
@@ -317,6 +333,8 @@ export class LabyrintheEngine {
     this.characterId = CHARACTER_BY_ID[save.preferences.lastCharacter] ? save.preferences.lastCharacter : 'Sorcier';
     this.graphicsQuality = save.preferences.graphicsQuality;
     this.minimapVisible = save.preferences.minimapVisible;
+    this.highContrastMode = Boolean(save.preferences.highContrastMode);
+    this.mazeBrightness = save.preferences.mazeBrightness ?? 1;
     this.bestScore = save.bestScores[this.gameMode] ?? save.stats.bestScoreOverall ?? 0;
     // Always bind the initial active slot strictly to the selected hero
     const matchingSlot = getSaveSlotForCharacter(this.characterId);
@@ -867,9 +885,13 @@ export class LabyrintheEngine {
         slot.runSeed = this.runSeed;
         slot.trapCharges = Math.max(0, Math.min(4, this.checkpointTrapCharges));
       });
-      if (updated && !mismatched) return;
+      if (updated && !mismatched) {
+        this.lastSavedAt = Date.now();
+        return;
+      }
       if (mismatched) return;
     }
+    this.lastSavedAt = Date.now();
     saveActiveRun({
       level: levelOverride,
       score: this.checkpointScore,
@@ -984,6 +1006,8 @@ export class LabyrintheEngine {
     this.themeId = save.preferences.theme;
     this.graphicsQuality = save.preferences.graphicsQuality;
     this.minimapVisible = save.preferences.minimapVisible;
+    this.highContrastMode = Boolean(save.preferences.highContrastMode);
+    this.mazeBrightness = save.preferences.mazeBrightness ?? 1;
     const heroSlot = getSaveSlotForCharacter(this.characterId);
     this.activeSaveSlotId = heroSlot ? heroSlot.id : null;
     this.bestScore = save.bestScores[this.gameMode] ?? 0;
@@ -1101,6 +1125,39 @@ export class LabyrintheEngine {
     });
     this.audio.play('nav');
     this.emitHud();
+  }
+
+  public playHeroSelect(characterId: CharacterId) {
+    this.audio.unlock();
+    this.audio.playHeroSelect(characterId);
+  }
+
+  public setHighContrastMode(enabled: boolean) {
+    this.audio.unlock();
+    this.highContrastMode = Boolean(enabled);
+    updateSave((s) => {
+      s.preferences.highContrastMode = this.highContrastMode;
+    });
+    this.audio.play('nav');
+    this.emitHud();
+  }
+
+  public setMazeBrightness(value: number) {
+    const clamped = Math.max(0.7, Math.min(1.45, Number.isFinite(value) ? value : 1));
+    this.mazeBrightness = clamped;
+    updateSave((s) => {
+      s.preferences.mazeBrightness = clamped;
+    });
+    this.emitHud();
+  }
+
+  public dismissSessionSummary() {
+    this.sessionSummary = null;
+    this.emitHud();
+  }
+
+  public setOnMinimapClick(cb: (() => void) | null) {
+    this.onMinimapClickCallback = cb;
   }
 
   public startNewGame(options?: {
@@ -1306,6 +1363,27 @@ export class LabyrintheEngine {
     this.comboCount = 0;
     this.comboTimer = 0;
     this.isDailyChallenge = false;
+    if (
+      this.sessionActive &&
+      (this.sessionLevelsCompleted > 0 || this.sessionEnemiesDefeated > 0 || this.sessionElapsedSec >= 12)
+    ) {
+      this.sessionSummary = {
+        elapsedSec: Math.round(this.sessionElapsedSec),
+        levelsCompleted: this.sessionLevelsCompleted,
+        shardsEarned: this.sessionShardsEarned,
+        enemiesDefeated: this.sessionEnemiesDefeated,
+        recordsBeaten: this.sessionRecordsBeaten,
+        scoreEarned: this.sessionScoreEarned,
+        character: this.characterId,
+      };
+    }
+    this.sessionActive = false;
+    this.sessionElapsedSec = 0;
+    this.sessionLevelsCompleted = 0;
+    this.sessionShardsEarned = 0;
+    this.sessionEnemiesDefeated = 0;
+    this.sessionRecordsBeaten = 0;
+    this.sessionScoreEarned = 0;
     this.screen = 'TITLE_MENU';
     this.audio.transitionToMenuMusic(340, 820);
     this.audio.play('nav');
@@ -1384,6 +1462,17 @@ export class LabyrintheEngine {
   public handleCanvasClick(clientX: number, clientY: number) {
     this.audio.unlock();
     if (this.screen !== 'PLAYING') return;
+    if (this.minimapVisible && this.minimapRect && this.onMinimapClickCallback) {
+      const rect = this.canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      const m = this.minimapRect;
+      if (x >= m.x - 4 && x <= m.x + m.w + 4 && y >= m.y - 4 && y <= m.y + m.h + 4) {
+        this.audio.play('nav');
+        this.onMinimapClickCallback();
+        return;
+      }
+    }
     this.handleMouseMove(clientX, clientY);
     this.tryPlayerShoot(true);
   }
@@ -1654,6 +1743,8 @@ export class LabyrintheEngine {
     this.enemies.splice(index, 1);
     this.totalEnemiesDefeated += 1;
     this.levelEnemiesKilled += 1;
+    this.sessionEnemiesDefeated += 1;
+    this.lastObjectiveProgressAt = this.runTime;
     updateSave((s) => {
       s.stats.totalEnemiesDefeated += 1;
       if (isBoss) s.stats.totalBossesDefeated += 1;
@@ -1801,6 +1892,13 @@ export class LabyrintheEngine {
             this.audio.playBossArrival();
           }
         } else {
+          const heroProfile = this.getActiveProfile();
+          const tipByObjective: Record<string, string> = {
+            keys: `Suis le halo doré et active le sonar (V) pour repérer les fragments de clé. Ton pouvoir « ${heroProfile.abilityName} » reste précieux face aux patrouilles.`,
+            bubbles: `Recueille les bulles lumineuses sur ta route tout en récupérant les clés. Utilise « ${heroProfile.abilityName} » pour te frayer un passage rapide.`,
+            purge: `Élimine les cibles hostiles en posant des pièges (E) dans les couloirs étroits. « ${heroProfile.abilityName} » te donne l’avantage en combat.`,
+            guardian: `Un Gardien protège l’accès du chapitre. Esquive ses attaques télégraphiées et déclenche « ${heroProfile.abilityName} » au bon moment.`,
+          };
           this.chapterBanner = {
             chapterNumber: spec.chapterNumber,
             title: spec.chapter.name,
@@ -1810,6 +1908,7 @@ export class LabyrintheEngine {
             biomeId: spec.chapter.id,
             narrative: spec.chapter.narrative ?? spec.chapter.subtitle,
             mechanic: spec.chapter.questSummary ?? spec.chapter.mechanicSummary,
+            tip: tipByObjective[spec.objective] ?? tipByObjective.keys,
           };
           // Stay visible until the user explicitly clicks "Commencer"
           if (this.screen === 'PLAYING') {
@@ -1818,6 +1917,12 @@ export class LabyrintheEngine {
         }
       }
     }
+
+    if (this.screen === 'PLAYING') {
+      this.sessionActive = true;
+      this.sessionSummary = null;
+    }
+    this.lastObjectiveProgressAt = this.runTime;
 
     const targetCols = Math.min(47, diff.cols + spec.gridBonusCols);
     const targetRows = Math.min(33, diff.rows + spec.gridBonusRows);
@@ -2118,7 +2223,8 @@ export class LabyrintheEngine {
     if (this.activeEvent?.id === 'torch_dim') {
       base = Math.max(94, base * 0.72);
     }
-    return Math.max(94, base) + bonus;
+    const brightnessBoost = Math.max(0.85, Math.min(1.28, 0.8 + this.mazeBrightness * 0.2));
+    return Math.max(94, base * brightnessBoost) + bonus;
   }
 
   private getMistSpeed(): number {
@@ -2453,6 +2559,7 @@ export class LabyrintheEngine {
 
   private update(dt: number) {
     this.elapsedSeconds += dt;
+    if (this.sessionActive) this.sessionElapsedSec += dt;
     if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - dt * 28);
 
     // Timers
@@ -3337,6 +3444,7 @@ export class LabyrintheEngine {
       });
       this.lastLevelBestScore = recResult.newBestScore;
       this.isNewLevelRecord = recResult.isNewRecord;
+      if (recResult.isNewRecord) this.sessionRecordsBeaten += 1;
 
       // Grant evolution shards & hero XP (with bonus goal + daily 2x shards!)
       const todayKey = getDailyDateKey();
@@ -3353,6 +3461,9 @@ export class LabyrintheEngine {
       const totalXp = 45 + stars * 20 + (this.isReplayMode ? 0 : 25) + chapterXp + bonusGoalXp;
       this.lastLevelShardsEarned = totalShards;
       this.lastLevelXpEarned = totalXp;
+      this.sessionLevelsCompleted += 1;
+      this.sessionShardsEarned += totalShards;
+      this.sessionScoreEarned += levelScore;
 
       if (this.gameMode !== 'arena' && this.activeSaveSlotId && totalShards + totalXp > 0) {
         awardEvolutionProgress(this.activeSaveSlotId, this.characterId, {
@@ -3435,10 +3546,12 @@ export class LabyrintheEngine {
 
     if (b.type === 'cle') {
       this.keysCollected = Math.min(this.keysTotal, this.keysCollected + 1);
+      this.lastObjectiveProgressAt = this.runTime;
       updateSave((s) => {
         s.stats.totalKeysCollected += 1;
       });
       if (this.gameMode !== 'arena' && this.activeSaveSlotId) {
+        this.sessionShardsEarned += 1;
         awardEvolutionProgress(this.activeSaveSlotId, this.characterId, {
           shards: 1,
           xp: 12,
@@ -4189,10 +4302,53 @@ export class LabyrintheEngine {
         ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,0.65)';
       }
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.lineWidth = this.highContrastMode ? 2.4 : 1.2;
+      if (this.highContrastMode && !b.goldRain) {
+        ctx.save();
+        ctx.strokeStyle = '#020617';
+        ctx.fillStyle = meta.color;
+        const hr = b.radius + 1.5;
+        ctx.beginPath();
+        if (b.type === 'bonus') {
+          ctx.moveTo(b.x, b.y - hr * 1.15);
+          ctx.lineTo(b.x + hr * 1.05, b.y + hr * 0.9);
+          ctx.lineTo(b.x - hr * 1.05, b.y + hr * 0.9);
+          ctx.closePath();
+        } else if (b.type === 'malus') {
+          ctx.moveTo(b.x - hr * 1.05, b.y - hr * 0.9);
+          ctx.lineTo(b.x + hr * 1.05, b.y - hr * 0.9);
+          ctx.lineTo(b.x, b.y + hr * 1.15);
+          ctx.closePath();
+        } else if (b.type === 'lumiere') {
+          ctx.moveTo(b.x, b.y - hr * 1.18);
+          ctx.lineTo(b.x + hr * 1.18, b.y);
+          ctx.lineTo(b.x, b.y + hr * 1.18);
+          ctx.lineTo(b.x - hr * 1.18, b.y);
+          ctx.closePath();
+        } else if (b.type === 'gel') {
+          for (let k = 0; k < 6; k++) {
+            const ang = (k * Math.PI) / 3 - Math.PI / 6;
+            const px = b.x + Math.cos(ang) * hr * 1.1;
+            const py = b.y + Math.sin(ang) * hr * 1.1;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        } else {
+          ctx.arc(b.x, b.y, hr, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       if (b.goldRain) {
         ctx.textAlign = 'center';
@@ -4203,9 +4359,19 @@ export class LabyrintheEngine {
       } else if (b.type !== 'point') {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#0f172a';
-        ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = this.highContrastMode ? '#020617' : '#0f172a';
+        ctx.font = `${this.highContrastMode ? '800 12px' : '700 11px'} "Plus Jakarta Sans", sans-serif`;
         const glyph =
+          b.type === 'bonus'
+            ? '▲'
+            : b.type === 'malus'
+              ? '!'
+              : b.type === 'lumiere'
+                ? '◆'
+                : b.type === 'piege'
+                  ? '✕'
+                  : '❄';
+        const fallbackGlyph =
           b.type === 'bonus'
             ? '»'
             : b.type === 'malus'
@@ -4215,7 +4381,7 @@ export class LabyrintheEngine {
                 : b.type === 'piege'
                   ? '◎'
                   : '*';
-        ctx.fillText(glyph, b.x, b.y + 0.5);
+        ctx.fillText(this.highContrastMode ? glyph : fallbackGlyph, b.x, b.y + 0.5);
       }
     }
 
@@ -4223,21 +4389,32 @@ export class LabyrintheEngine {
     for (const tr of this.traps) {
       const r = tr.radius + Math.sin(tr.pulse) * 2.5;
       ctx.save();
-      ctx.fillStyle = 'rgba(232, 121, 249, 0.22)';
+      ctx.fillStyle = this.highContrastMode ? 'rgba(232, 121, 249, 0.34)' : 'rgba(232, 121, 249, 0.22)';
       ctx.beginPath();
       ctx.arc(tr.x, tr.y, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(232, 121, 249, 0.85)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = this.highContrastMode ? '#f5d0fe' : 'rgba(232, 121, 249, 0.85)';
+      ctx.lineWidth = this.highContrastMode ? 2.6 : 2;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
       ctx.arc(tr.x, tr.y, r, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = '#f5d0fe';
-      ctx.beginPath();
-      ctx.arc(tr.x, tr.y, 4, 0, Math.PI * 2);
-      ctx.fill();
+      if (this.highContrastMode) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(tr.x - 6, tr.y - 6);
+        ctx.lineTo(tr.x + 6, tr.y + 6);
+        ctx.moveTo(tr.x + 6, tr.y - 6);
+        ctx.lineTo(tr.x - 6, tr.y + 6);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#f5d0fe';
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
@@ -4318,6 +4495,35 @@ export class LabyrintheEngine {
         ctx.lineTo(eCx + e.size * 0.18, eCy - e.size * 0.4);
         ctx.closePath();
         ctx.fill();
+      }
+      if (this.highContrastMode) {
+        ctx.strokeStyle = isBoss ? '#fde047' : e.archetype === 'shooter' ? '#fda4af' : '#fdba74';
+        ctx.lineWidth = isBoss ? 3.2 : 2.6;
+        ctx.beginPath();
+        if (isBoss) {
+          for (let k = 0; k < 6; k++) {
+            const ang = (k * Math.PI) / 3;
+            const px = eCx + Math.cos(ang) * (e.size * 0.56);
+            const py = eCy + Math.sin(ang) * (e.size * 0.56);
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        } else if (e.archetype === 'shooter') {
+          const r = e.size * 0.58;
+          ctx.moveTo(eCx, eCy - r);
+          ctx.lineTo(eCx + r, eCy);
+          ctx.lineTo(eCx, eCy + r);
+          ctx.lineTo(eCx - r, eCy);
+          ctx.closePath();
+        } else {
+          const r = e.size * 0.58;
+          ctx.moveTo(eCx, eCy - r);
+          ctx.lineTo(eCx + r * 0.95, eCy + r * 0.8);
+          ctx.lineTo(eCx - r * 0.95, eCy + r * 0.8);
+          ctx.closePath();
+        }
+        ctx.stroke();
       }
       ctx.restore();
 
@@ -4630,7 +4836,8 @@ export class LabyrintheEngine {
       lCtx.globalCompositeOperation = 'source-over';
       lCtx.clearRect(0, 0, lw, lh);
       const darknessAlpha = this.gameMode === 'echo' ? 0.968 : diff.darknessAlpha;
-      lCtx.fillStyle = `rgba(${biome.fogColor}, ${darknessAlpha})`;
+      const effectiveDarkness = Math.max(0.18, Math.min(0.968, darknessAlpha / Math.max(0.7, this.mazeBrightness)));
+      lCtx.fillStyle = `rgba(${biome.fogColor}, ${effectiveDarkness})`;
       lCtx.fillRect(0, 0, lw, lh);
 
       const flicker = Math.sin(this.runTime * 7.2) * 3.5 + Math.cos(this.runTime * 11.5) * 2;
@@ -5052,14 +5259,29 @@ export class LabyrintheEngine {
           const dy = targetY - pCy;
           const d = Math.hypot(dx, dy);
           if (d > (portalUnlocked ? 140 : 170)) {
+            const stuckSec = Math.max(0, this.runTime - this.lastObjectiveProgressAt);
+            const assistPulse = portalUnlocked || stuckSec >= 4.0;
+            const pulse = assistPulse ? 0.5 + 0.5 * Math.sin(this.runTime * 5.2) : 0;
+            const scale = assistPulse ? 1.05 + pulse * 0.25 : 1;
             const angle = Math.atan2(dy, dx);
-            const ax = pCx - camX + Math.cos(angle) * 56;
-            const ay = pCy - camY + Math.sin(angle) * 56;
+            const distFromPlayer = assistPulse ? 60 + pulse * 5 : 56;
+            const ax = pCx - camX + Math.cos(angle) * distFromPlayer;
+            const ay = pCy - camY + Math.sin(angle) * distFromPlayer;
             ctx.save();
             ctx.translate(ax, ay);
             ctx.rotate(angle);
-            ctx.globalAlpha = portalUnlocked ? 0.95 : 0.7;
+            ctx.scale(scale, scale);
+            if (assistPulse && !portalUnlocked) {
+              ctx.globalAlpha = 0.28 + pulse * 0.28;
+              ctx.fillStyle = pointerColor;
+              ctx.beginPath();
+              ctx.arc(0, 0, 11, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.globalAlpha = portalUnlocked ? 0.95 : assistPulse ? 0.85 + pulse * 0.15 : 0.7;
             ctx.fillStyle = pointerColor;
+            ctx.strokeStyle = 'rgba(2, 6, 23, 0.85)';
+            ctx.lineWidth = this.highContrastMode ? 1.8 : 1;
             ctx.beginPath();
             ctx.moveTo(9, 0);
             ctx.lineTo(-5, -6);
@@ -5067,6 +5289,7 @@ export class LabyrintheEngine {
             ctx.lineTo(-5, 6);
             ctx.closePath();
             ctx.fill();
+            if (this.highContrastMode || assistPulse) ctx.stroke();
             ctx.restore();
           }
         }
@@ -5241,11 +5464,12 @@ export class LabyrintheEngine {
       entityInCorner(pScreenX, pScreenY) ||
       this.enemies.some((e) => entityInCorner(e.x + e.size / 2 - camX, e.y + e.size / 2 - camY));
 
+    this.minimapRect = { x: x0 - 5, y: y0 - 5, w: mw + 10, h: mh + 10 };
     ctx.save();
     ctx.globalAlpha = playerNearMap ? 0.28 : 0.92;
     ctx.fillStyle = 'rgba(11, 14, 20, 0.82)';
     ctx.fillRect(x0 - 5, y0 - 5, mw + 10, mh + 10);
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
     ctx.lineWidth = 1;
     ctx.strokeRect(x0 - 5, y0 - 5, mw + 10, mh + 10);
 
@@ -5333,7 +5557,135 @@ export class LabyrintheEngine {
     ctx.arc(x0 + (pCx / TILE_SIZE) * cellPx, y0 + (pCy / TILE_SIZE) * cellPx, 3, 0, Math.PI * 2);
     ctx.fill();
 
+    // Subtle tap-to-expand indicator in corner
+    if (this.onMinimapClickCallback) {
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.78)';
+      ctx.font = '700 9px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'top';
+      ctx.fillText('⤢', x0 + mw + 2, y0 - 3);
+    }
+
     ctx.restore();
+  }
+
+  /** Draws a crisp expanded full-level fog-of-war map inside the interactive map overlay canvas. */
+  public renderFullMap(targetCanvas: HTMLCanvasElement) {
+    const ctx = targetCanvas.getContext('2d');
+    if (!ctx) return;
+    const width = targetCanvas.width;
+    const height = targetCanvas.height;
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#070b14';
+    ctx.fillRect(0, 0, width, height);
+
+    const pad = 16;
+    const cellPx = Math.max(
+      4,
+      Math.min((width - pad * 2) / this.maze.cols, (height - pad * 2) / this.maze.rows),
+    );
+    const mw = this.maze.cols * cellPx;
+    const mh = this.maze.rows * cellPx;
+    const x0 = Math.floor((width - mw) / 2);
+    const y0 = Math.floor((height - mh) / 2);
+    const portalUnlocked = this.isExitUnlocked();
+
+    // Frame background
+    ctx.fillStyle = '#0c1220';
+    ctx.fillRect(x0 - 4, y0 - 4, mw + 8, mh + 8);
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.3)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x0 - 4, y0 - 4, mw + 8, mh + 8);
+
+    // Explored grid cells
+    for (let r = 0; r < this.maze.rows; r++) {
+      for (let c = 0; c < this.maze.cols; c++) {
+        if (!this.maze.explored[r][c]) {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.38)';
+          ctx.fillRect(x0 + c * cellPx, y0 + r * cellPx, Math.ceil(cellPx), Math.ceil(cellPx));
+          continue;
+        }
+        const val = this.maze.grid[r][c];
+        if (val === 1) ctx.fillStyle = '#475569';
+        else if (val === 2) ctx.fillStyle = portalUnlocked ? '#10b981' : '#f59e0b';
+        else ctx.fillStyle = '#1e293b';
+        ctx.fillRect(x0 + c * cellPx, y0 + r * cellPx, Math.ceil(cellPx), Math.ceil(cellPx));
+      }
+    }
+
+    // Rising mist front in Timed mode
+    if (this.gameMode === 'timed' && this.mistFrontX > 0) {
+      const mRatio = Math.max(0, Math.min(1, this.mistFrontX / (this.maze.cols * TILE_SIZE)));
+      ctx.fillStyle = 'rgba(147, 51, 234, 0.36)';
+      ctx.fillRect(x0, y0, mw * mRatio, mh);
+      ctx.fillStyle = '#d8b4fe';
+      ctx.fillRect(x0 + mw * mRatio - 1.5, y0, 3, mh);
+    }
+
+    // Exit beacon
+    if (this.gameMode !== 'arena') {
+      for (const et of this.maze.exitTiles) {
+        const ex = x0 + (et.col + 0.5) * cellPx;
+        const ey = y0 + (et.row + 0.5) * cellPx;
+        ctx.fillStyle = portalUnlocked ? '#10b981' : '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(ex, ey, Math.max(4, cellPx * 0.55), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+    }
+
+    // Enemies (boss always visible, others if explored/close)
+    const pCx = this.player.x + this.player.size / 2;
+    const pCy = this.player.y + this.player.size / 2;
+    const lightR = this.getCurrentLightRadius();
+    for (const e of this.enemies) {
+      const eCx = e.x + e.size / 2;
+      const eCy = e.y + e.size / 2;
+      const mx = x0 + (eCx / TILE_SIZE) * cellPx;
+      const my = y0 + (eCy / TILE_SIZE) * cellPx;
+      if (e.archetype === 'guardian') {
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(mx, my, Math.max(5.5, cellPx * 0.6), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else if (Math.hypot(eCx - pCx, eCy - pCy) <= lightR * 1.4) {
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(mx, my, Math.max(3, cellPx * 0.36), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Remaining keys
+    for (const b of this.bubbles) {
+      if (b.type !== 'cle') continue;
+      const mx = x0 + (b.x / TILE_SIZE) * cellPx;
+      const my = y0 + (b.y / TILE_SIZE) * cellPx;
+      this.drawKeyIcon(ctx, mx, my, Math.max(0.85, cellPx * 0.085), '#facc15', '#422006');
+    }
+    for (const e of this.enemies) {
+      if (!e.carriesKey) continue;
+      const mx = x0 + ((e.x + e.size / 2) / TILE_SIZE) * cellPx;
+      const my = y0 + ((e.y + e.size / 2) / TILE_SIZE) * cellPx;
+      this.drawKeyIcon(ctx, mx, my, Math.max(0.95, cellPx * 0.09), '#fde047', '#422006');
+    }
+
+    // Player marker
+    const px = x0 + (pCx / TILE_SIZE) * cellPx;
+    const py = y0 + (pCy / TILE_SIZE) * cellPx;
+    ctx.fillStyle = CHARACTER_BY_ID[this.characterId].accent;
+    ctx.beginPath();
+    ctx.arc(px, py, Math.max(5, cellPx * 0.5), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
   }
 
   private drawKeyIcon(
@@ -5517,6 +5869,10 @@ export class LabyrintheEngine {
       activeSaveSlot: activeSlot,
       invincible: this.devFlags.invincible,
       minimapVisible: this.minimapVisible,
+      highContrastMode: this.highContrastMode,
+      mazeBrightness: this.mazeBrightness,
+      lastSavedAt: this.lastSavedAt,
+      sessionSummary: this.sessionSummary,
       levelBonus: this.levelBonus,
       recentAchievement: this.recentAchievement,
       savedRun: activeSlot
