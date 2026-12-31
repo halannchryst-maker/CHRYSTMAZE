@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { GameHud } from './components/GameHud';
 import { MenuOverlay } from './components/MenuOverlay';
 import { OfflineBanner } from './components/OfflineBanner';
+import { SceneTransition } from './components/SceneTransition';
 import { SwUpdateToast } from './components/SwUpdateToast';
 import { TutorialOverlay, type TutorialSteps } from './components/TutorialOverlay';
 
@@ -458,6 +459,16 @@ export default function App() {
     <main className={`relative w-full h-[100dvh] overflow-hidden bg-[#080c17] select-none ${reducedMotion ? 'reduce-motion' : ''}`}>
       <OfflineBanner />
       <SwUpdateToast />
+      <SceneTransition
+        screen={hud.screen}
+        level={hud.level}
+        arenaWave={hud.arenaWave}
+        gameMode={hud.gameMode}
+        isCustomLevel={hud.isCustomLevel}
+        customLevelName={hud.customLevelName}
+        hasChapterBanner={Boolean(hud.chapterBanner)}
+        reducedMotion={reducedMotion}
+      />
       <canvas
         ref={canvasRef}
         onMouseMove={(e) => engineRef.current?.handleMouseMove(e.clientX, e.clientY)}

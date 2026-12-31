@@ -1,9 +1,17 @@
+import { useEffect, useState } from 'react';
 import { VirtualJoystick } from './hud/VirtualJoystick';
-import { Award, BookOpen, ChevronLeft, ChevronRight, Heart, HelpCircle, KeyRound, Map as MapIcon, Music, Palette, Pause, Play, Radar, Repeat, RotateCcw, Settings, Shield, Sparkles, Star, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
+import {
+  EMERALD_BTN_CLASS,
+  EqualizerBars,
+  GHOST_BTN_CLASS,
+  GOLD_BTN_CLASS,
+  PANEL_CLASS,
+  SUBTLE_BTN_CLASS,
+} from './menu/menuConstants';
+import { ArrowRight, Award, BookOpen, ChevronLeft, ChevronRight, Heart, HelpCircle, KeyRound, Map as MapIcon, Palette, Pause, Play, Radar, Repeat, RotateCcw, Settings, Shield, SlidersHorizontal, Sparkles, Star, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
 import { CHARACTER_BY_ID, DECOR_THEMES, DIFFICULTY_BY_ID } from '../game/config';
 import { getStageImage } from '../game/evolution';
-import { BOSS_VARIANT_COLORS } from '../game/levels';
-import { getLevelName } from '../game/levels';
+import { BOSS_VARIANT_COLORS, getLevelName } from '../game/levels';
 import type { DecorThemeId, EnvironmentMode, HudSnapshot, TouchControlsConfig } from '../game/types';
 
 interface GameHudProps {
@@ -72,6 +80,12 @@ export function GameHud({
   onTouchAbility,
   onTouchSonar,
 }: GameHudProps) {
+  const [pauseTab, setPauseTab] = useState<'main' | 'ambiance'>('main');
+  useEffect(() => {
+    if (hud.screen !== 'PAUSED' && pauseTab !== 'main') {
+      setPauseTab('main');
+    }
+  }, [hud.screen, pauseTab]);
   const profile = CHARACTER_BY_ID[hud.character];
   const diff = DIFFICULTY_BY_ID[hud.difficulty];
 
@@ -79,7 +93,7 @@ export function GameHud({
     <>
       {/* Unobtrusive single-row top HUD bar with safe-area notch support */}
       <div
-        className="pointer-events-none absolute top-0 left-0 right-0 z-10 flex items-center justify-between gap-2 sm:gap-4 bg-gradient-to-b from-[#080c17]/94 via-[#080c17]/72 to-transparent pt-[max(0.6rem,env(safe-area-inset-top))] pb-[0.6rem] pl-[max(0.85rem,env(safe-area-inset-left))] pr-[max(0.85rem,env(safe-area-inset-right))]"
+        className="pointer-events-none animate-hud-enter absolute top-0 left-0 right-0 z-10 flex items-center justify-between gap-2 sm:gap-4 bg-gradient-to-b from-[#060911]/92 via-[#060911]/62 to-transparent pt-[max(0.6rem,env(safe-area-inset-top))] pb-3 pl-[max(0.85rem,env(safe-area-inset-left))] pr-[max(0.85rem,env(safe-area-inset-right))]"
       >
         <div className="flex items-center gap-1.5 xs:gap-2.5 sm:gap-5 min-w-0">
           <div className="flex items-center gap-2 shrink-0">
@@ -390,22 +404,23 @@ export function GameHud({
       {/* Chapter discovery / Boss arrival banner */}
       {hud.chapterBanner && hud.screen === 'PLAYING' && (
         <div
-          className={`pointer-events-none fixed left-1/2 top-24 sm:top-28 -translate-x-1/2 z-20 max-w-[90vw] px-5 py-2.5 rounded-xl border bg-[#070b14]/92 backdrop-blur-sm text-center shadow-2xl animate-modal-in ${
-            hud.chapterBanner.isBoss ? 'border-rose-400/60' : 'border-amber-300/50'
+          className={`pointer-events-none fixed left-1/2 top-24 sm:top-28 -translate-x-1/2 z-20 max-w-[90vw] px-6 py-3 rounded-2xl border bg-[#070c16]/90 backdrop-blur-md text-center shadow-[0_20px_50px_rgba(0,0,0,0.7)] animate-modal-in ${
+            hud.chapterBanner.isBoss ? 'border-rose-400/50' : 'border-amber-300/35'
           }`}
         >
           <div
-            className="text-[10px] font-bold uppercase tracking-[0.2em]"
+            className="text-[10px] font-semibold uppercase tracking-[0.22em]"
             style={{ color: hud.chapterBanner.accent }}
           >
             {hud.chapterBanner.isBoss
               ? `Chapitre ${hud.chapterBanner.chapterNumber} · Gardien`
               : `Chapitre ${hud.chapterBanner.chapterNumber}`}
           </div>
-          <div className="font-display text-base sm:text-xl font-bold text-white truncate">
+          <div className="font-display text-lg sm:text-xl font-bold text-white tracking-[0.03em] truncate mt-0.5">
             {hud.chapterBanner.title}
           </div>
-          <div className="text-[11px] text-slate-300 truncate">{hud.chapterBanner.subtitle}</div>
+          <div className="mx-auto mt-1.5 mb-1 h-[1px] w-16 bg-gradient-to-r from-transparent via-amber-300/55 to-transparent" />
+          <div className="text-[11px] text-slate-300/90 truncate">{hud.chapterBanner.subtitle}</div>
         </div>
       )}
 
@@ -592,359 +607,472 @@ export function GameHud({
         </div>
       )}
 
-      {/* Pause modal */}
+      {/* Pause modal — clean studio layout with Partie / Audio & Décor tabs */}
       {hud.screen === 'PAUSED' && (
-        <div
-          className="absolute inset-0 z-20 flex items-center justify-center bg-[#080c17]/78 backdrop-blur-sm animate-screen-fade"
-          style={{
-            paddingTop: 'max(1rem, env(safe-area-inset-top))',
-            paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
-            paddingLeft: 'max(1rem, env(safe-area-inset-left))',
-            paddingRight: 'max(1rem, env(safe-area-inset-right))',
-          }}
-        >
-          <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl bg-slate-900/96 ring-1 ring-slate-700/75 p-6 text-center space-y-4 shadow-2xl animate-modal-in">
-            <h2 className="font-display text-3xl font-bold text-white">Pause</h2>
-            <div className="text-sm text-slate-300 tabular-nums space-y-1">
-              <p>Score : {hud.score} pts · Niveau {hud.level}</p>
-              <p>Ennemis restants : {hud.enemiesRemaining}</p>
-            </div>
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-3 text-xs text-slate-300">
-                <span className="whitespace-nowrap">Volume</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={hud.muted ? 0 : hud.volume}
-                  onChange={(e) => onVolumeChange(Number.parseFloat(e.target.value))}
-                  aria-label="Volume sonore"
-                  className="flex-1 accent-amber-400 cursor-pointer"
-                />
-                <span className="w-9 text-right tabular-nums">{hud.muted ? '0%' : `${Math.round(hud.volume * 100)}%`}</span>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-950/75 ring-1 ring-slate-700/60 text-xs text-slate-300">
-                <Music className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <button
-                  type="button"
-                  onClick={onPrevTrack}
-                  aria-label="Piste précédente"
-                  className="p-1 hover:text-white cursor-pointer"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span className="flex-1 truncate text-center tabular-nums">
-                  {hud.trackIndex + 1}/{hud.trackCount} · {hud.trackName}
-                </span>
-                <button
-                  type="button"
-                  onClick={onNextTrack}
-                  aria-label="Piste suivante"
-                  className="p-1 hover:text-white cursor-pointer"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onTogglePlaylistAuto}
-                  aria-label={hud.playlistAuto ? 'Désactiver enchaînement auto' : 'Activer enchaînement auto'}
-                  title={hud.playlistAuto ? 'Enchaînement auto activé' : 'Enchaînement auto désactivé'}
-                  className={`p-1 cursor-pointer ${hud.playlistAuto ? 'text-amber-300' : 'text-slate-500 hover:text-slate-300'}`}
-                >
-                  <Repeat className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="space-y-1.5 text-left">
-                <div className="flex items-center justify-between gap-1.5 text-xs text-slate-400">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Palette className="w-3.5 h-3.5 text-amber-300" />
-                    <span>Décor</span>
-                  </span>
-                  {hud.activeEnvironmentLabel && (
-                    <span className="text-[10px] text-amber-200/80 truncate">{hud.activeEnvironmentLabel}</span>
-                  )}
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060911]/80 backdrop-blur-sm animate-screen-fade pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
+          <div className={`relative w-full max-w-sm max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl overflow-hidden animate-modal-in ${PANEL_CLASS}`}>
+            <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-amber-300/65 to-transparent" />
+            <div className="relative p-6 space-y-5 text-center">
+              {/* Header */}
+              <div className="space-y-1">
+                <div className="text-[10px] font-semibold tracking-[0.22em] text-amber-300/90 uppercase">
+                  {hud.gameMode === 'arena' ? `Arène · Vague ${hud.arenaWave}` : `Niveau ${hud.level} · ${getLevelName(hud.level)}`}
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {onSetEnvironmentMode && (
+                <h2 className="font-display text-3xl font-bold tracking-[0.06em] text-white">
+                  Pause
+                </h2>
+              </div>
+
+              {/* Clean unboxed stat strip */}
+              <div className="grid grid-cols-3 divide-x divide-white/[0.08] border-y border-white/[0.08] py-3 tabular-nums">
+                <div>
+                  <div className="text-base font-bold text-white">{hud.score}</div>
+                  <div className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">Score</div>
+                </div>
+                <div>
+                  <div className="text-base font-bold text-white">
+                    {hud.gameMode === 'arena' ? hud.enemiesRemaining : `${hud.keysCollected}/${hud.keysTotal}`}
+                  </div>
+                  <div className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">
+                    {hud.gameMode === 'arena' ? 'Ennemis' : 'Clés'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-base font-bold text-white">{formatTime(hud.elapsedSeconds)}</div>
+                  <div className="text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">Temps</div>
+                </div>
+              </div>
+
+              {/* Sleek 2-tab switcher */}
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/[0.07]" role="tablist" aria-label="Sections du menu pause">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={pauseTab === 'main'}
+                  onClick={() => setPauseTab('main')}
+                  className={`py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    pauseTab === 'main'
+                      ? 'bg-white/[0.11] text-amber-100'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Partie
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={pauseTab === 'ambiance'}
+                  onClick={() => setPauseTab('ambiance')}
+                  className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    pauseTab === 'ambiance'
+                      ? 'bg-white/[0.11] text-amber-100'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>Audio & Décor</span>
+                </button>
+              </div>
+
+              {pauseTab === 'main' ? (
+                <div className="flex flex-col gap-2.5 animate-screen-fade">
+                  <button
+                    type="button"
+                    onClick={onTogglePause}
+                    className={`w-full min-h-[50px] rounded-xl text-sm inline-flex items-center justify-center gap-2 ${GOLD_BTN_CLASS}`}
+                  >
+                    <Play className="w-4 h-4 fill-[#140a02]" />
+                    <span>REPRENDRE</span>
+                  </button>
+
+                  <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => onSetEnvironmentMode('auto')}
-                      className={`col-span-2 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
-                        hud.environmentMode === 'auto'
-                          ? 'bg-amber-400 text-slate-950 font-bold'
-                          : 'bg-slate-950/75 text-slate-300 hover:text-white ring-1 ring-slate-700/60'
-                      }`}
+                      onClick={onOpenGuide}
+                      className={`${GHOST_BTN_CLASS} min-h-[42px] gap-1.5 text-xs`}
                     >
-                      <Sparkles className="w-3 h-3 shrink-0" />
-                      <span>Auto (par chapitre)</span>
+                      <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+                      <span>Guide</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onStartTutorial}
+                      className={`${GHOST_BTN_CLASS} min-h-[42px] gap-1.5 text-xs`}
+                    >
+                      <Play className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Tutoriel</span>
+                    </button>
+                  </div>
+
+                  {onOpenEvolution && (
+                    <button
+                      type="button"
+                      onClick={onOpenEvolution}
+                      className={`${GHOST_BTN_CLASS} w-full min-h-[42px] gap-2 text-xs text-amber-100 border-amber-300/25`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                      <span>Évolution ({hud.evolutionShards ?? 0} éclats)</span>
+                      {(hud.evolutionReadyCount ?? 0) > 0 && (
+                        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-400 text-[#04140d] text-[10px] font-bold flex items-center justify-center tabular-nums">
+                          {hud.evolutionReadyCount}
+                        </span>
+                      )}
                     </button>
                   )}
-                  {DECOR_THEMES.map((t) => {
-                    const active = hud.environmentMode !== 'auto' && t.id === hud.theme;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => (onSetEnvironmentMode ? onSetEnvironmentMode(t.id) : onSelectTheme(t.id))}
-                        title={t.desc}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
-                          t.id === 'classic' ? 'col-span-2 justify-center' : ''
-                        } ${
-                          active
-                            ? 'bg-slate-100 text-slate-950'
-                            : 'bg-slate-950/75 text-slate-300 hover:text-white ring-1 ring-slate-700/60'
-                        }`}
-                      >
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: t.swatch }}
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">{t.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
 
-              <button
-                type="button"
-                onClick={onToggleReducedMotion}
-                aria-pressed={reducedMotion}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-slate-950/75 ring-1 ring-slate-700/60 text-xs text-slate-300 hover:text-white transition-colors cursor-pointer"
-              >
-                <span>Réduire les animations</span>
-                <span className={`font-semibold ${reducedMotion ? 'text-amber-300' : 'text-slate-500'}`}>
-                  {reducedMotion ? 'Activé' : 'Désactivé'}
-                </span>
-              </button>
-            </div>
-            <div className="flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={onTogglePause}
-                className="w-full py-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
-              >
-                Reprendre
-              </button>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={onOpenGuide}
-                  className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-xs transition-colors cursor-pointer"
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-amber-300" />
-                  Guide
-                </button>
-                <button
-                  type="button"
-                  onClick={onStartTutorial}
-                  className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-xs transition-colors cursor-pointer"
-                >
-                  <Play className="w-3.5 h-3.5 text-emerald-400" />
-                  Tutoriel
-                </button>
-              </div>
-              {onOpenEvolution && (
-                <button
-                  type="button"
-                  onClick={onOpenEvolution}
-                  className="relative w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 min-h-[42px] rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 font-semibold text-sm transition-colors cursor-pointer"
-                >
-                  <Sparkles className="w-4 h-4 text-amber-300" />
-                  <span>Évolution ({hud.evolutionShards ?? 0} éclats)</span>
-                  {(hud.evolutionReadyCount ?? 0) > 0 && (
-                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-400 text-[#04140d] text-[10px] font-bold flex items-center justify-center">
-                      {hud.evolutionReadyCount}
-                    </span>
+                  {hud.gameMode !== 'arena' && !hud.isCustomLevel ? (
+                    <button
+                      type="button"
+                      onClick={onRetryLevel}
+                      className={`${GHOST_BTN_CLASS} w-full min-h-[42px] gap-2 text-xs sm:text-sm`}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
+                      <span>Réessayer le niveau {hud.level}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onRestart}
+                      className={`${GHOST_BTN_CLASS} w-full min-h-[42px] gap-2 text-xs sm:text-sm`}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
+                      <span>Recommencer</span>
+                    </button>
                   )}
-                </button>
-              )}
-              {hud.gameMode !== 'arena' && !hud.isCustomLevel ? (
-                <button
-                  type="button"
-                  onClick={onRetryLevel}
-                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 min-h-[42px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4 text-amber-300" />
-                  Réessayer le niveau {hud.level}
-                </button>
+
+                  <button
+                    type="button"
+                    onClick={onReturnToMenu}
+                    className={`${SUBTLE_BTN_CLASS} w-full min-h-[40px] text-xs sm:text-sm`}
+                  >
+                    Menu principal
+                  </button>
+                </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={onRestart}
-                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 min-h-[42px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4 text-amber-300" />
-                  Recommencer
-                </button>
+                <div className="space-y-4 text-left animate-screen-fade">
+                  {/* Volume */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs text-slate-300 tabular-nums">
+                      <span>Volume général</span>
+                      <span className="text-amber-200 font-medium">
+                        {hud.muted ? '0%' : `${Math.round(hud.volume * 100)}%`}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={hud.muted ? 0 : hud.volume}
+                      onChange={(e) => onVolumeChange(Number.parseFloat(e.target.value))}
+                      aria-label="Volume sonore"
+                      className="w-full accent-amber-400 cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Track Controls */}
+                  <div className="flex items-center gap-1.5 py-2 border-y border-white/[0.08] text-xs text-slate-300">
+                    <EqualizerBars active={!hud.muted} />
+                    <button
+                      type="button"
+                      onClick={onPrevTrack}
+                      aria-label="Piste précédente"
+                      className="p-1.5 text-slate-400 hover:text-amber-200 rounded-lg hover:bg-white/[0.05] cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <span className="flex-1 truncate text-center text-[11px] tabular-nums">
+                      {hud.trackIndex + 1}/{hud.trackCount} · {hud.trackName}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onNextTrack}
+                      aria-label="Piste suivante"
+                      className="p-1.5 text-slate-400 hover:text-amber-200 rounded-lg hover:bg-white/[0.05] cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onTogglePlaylistAuto}
+                      aria-label={hud.playlistAuto ? 'Désactiver enchaînement auto' : 'Activer enchaînement auto'}
+                      title={hud.playlistAuto ? 'Enchaînement auto activé' : 'Enchaînement auto désactivé'}
+                      className={`p-1.5 rounded-lg hover:bg-white/[0.05] cursor-pointer ${
+                        hud.playlistAuto ? 'text-amber-300' : 'text-slate-500 hover:text-slate-300'
+                      }`}
+                    >
+                      <Repeat className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Decor Switcher */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs text-slate-400">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Palette className="w-3.5 h-3.5 text-amber-300" />
+                        <span>Ambiance</span>
+                      </span>
+                      {hud.activeEnvironmentLabel && (
+                        <span className="text-[11px] text-amber-200/80 truncate">{hud.activeEnvironmentLabel}</span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {onSetEnvironmentMode && (
+                        <button
+                          type="button"
+                          onClick={() => onSetEnvironmentMode('auto')}
+                          className={`col-span-2 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                            hud.environmentMode === 'auto'
+                              ? 'bg-amber-400/[0.14] border-amber-300/75 text-amber-100'
+                              : 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          <Sparkles className="w-3 h-3 shrink-0 text-amber-300" />
+                          <span>Auto (par chapitre)</span>
+                        </button>
+                      )}
+                      {DECOR_THEMES.map((t) => {
+                        const active = hud.environmentMode !== 'auto' && t.id === hud.theme;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => (onSetEnvironmentMode ? onSetEnvironmentMode(t.id) : onSelectTheme(t.id))}
+                            title={t.desc}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                              t.id === 'classic' ? 'col-span-2 justify-center' : ''
+                            } ${
+                              active
+                                ? 'bg-amber-400/[0.14] border-amber-300/75 text-amber-100'
+                                : 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: t.swatch }}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{t.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Reduced motion toggle */}
+                  <button
+                    type="button"
+                    onClick={onToggleReducedMotion}
+                    aria-pressed={reducedMotion}
+                    className={`${GHOST_BTN_CLASS} w-full justify-between px-3.5 py-2.5 text-xs`}
+                  >
+                    <span>Réduire les animations</span>
+                    <span className={`font-semibold ${reducedMotion ? 'text-amber-300' : 'text-slate-500'}`}>
+                      {reducedMotion ? 'Activé' : 'Désactivé'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onTogglePause}
+                    className={`w-full min-h-[46px] rounded-xl text-sm inline-flex items-center justify-center gap-2 ${GOLD_BTN_CLASS}`}
+                  >
+                    <Play className="w-4 h-4 fill-[#140a02]" />
+                    <span>REPRENDRE</span>
+                  </button>
+                </div>
               )}
-              <button
-                type="button"
-                onClick={onReturnToMenu}
-                className="w-full py-2.5 min-h-[42px] rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 font-medium text-sm transition-colors cursor-pointer"
-              >
-                Quitter vers le menu
-              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Level complete modal */}
+      {/* Level complete modal — celebratory obsidian & emerald crest */}
       {hud.screen === 'LEVEL_COMPLETE' && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#080c17]/82 backdrop-blur-sm px-4 py-4 animate-screen-fade">
-          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl bg-slate-900/96 ring-1 ring-emerald-500/45 p-6 sm:p-8 text-center space-y-5 shadow-2xl animate-modal-in">
-            <div className="space-y-2">
-              <div className="flex items-center justify-center gap-1.5">
-                {[1, 2, 3].map((s) => (
-                  <Star
-                    key={s}
-                    className={`h-7 w-7 ${
-                      s <= hud.lastLevelStars
-                        ? 'fill-amber-400 text-amber-400 drop-shadow-[0_0_10px_rgba(251,191,36,0.65)]'
-                        : 'text-slate-600'
-                    }`}
-                  />
-                ))}
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#050b0e]/84 backdrop-blur-sm animate-screen-fade pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
+          <div className={`relative w-full max-w-md max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl overflow-hidden animate-modal-in ${PANEL_CLASS}`}>
+            <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-emerald-300/70 to-transparent" />
+            <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-48 rounded-full bg-emerald-400/16 blur-3xl pointer-events-none" />
+            <div className="relative p-6 sm:p-8 text-center space-y-6">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-center gap-2.5">
+                  {[1, 2, 3].map((s, idx) => (
+                    <Star
+                      key={s}
+                      className={`h-8 w-8 animate-star-pop ${
+                        s <= hud.lastLevelStars
+                          ? 'fill-amber-300 text-amber-300 drop-shadow-[0_0_14px_rgba(251,191,36,0.65)]'
+                          : 'text-white/15'
+                      }`}
+                      style={{ animationDelay: `${120 + idx * 130}ms` }}
+                    />
+                  ))}
+                </div>
+
+                <div>
+                  <div className="text-[10px] font-semibold tracking-[0.22em] text-emerald-300/90 uppercase">
+                    {hud.isReplayMode ? 'Rediffusion terminée' : 'Portail franchi'}
+                  </div>
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-[0.04em] mt-1">
+                    {hud.isCustomLevel
+                      ? (hud.customLevelName ?? 'Niveau perso')
+                      : `Niveau ${hud.level} terminé`}
+                  </h2>
+                  {!hud.isCustomLevel && (
+                    <p className="text-sm text-slate-300 mt-0.5">{getLevelName(hud.level)}</p>
+                  )}
+                </div>
+
+                {!hud.isCustomLevel && hud.lastLevelBestScore > 0 && (
+                  <p className={`text-xs font-semibold tracking-wide tabular-nums ${hud.isNewLevelRecord ? 'text-amber-300' : 'text-slate-400'}`}>
+                    {hud.isNewLevelRecord
+                      ? `Nouveau record · ${hud.lastLevelScore} pts`
+                      : `Record conservé · ${hud.lastLevelBestScore} pts`}
+                  </p>
+                )}
               </div>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-emerald-400">
-                {hud.isCustomLevel
-                  ? `${hud.customLevelName ?? 'Niveau perso'} terminé`
-                  : `Niveau ${hud.level} terminé`}
-              </h2>
-              {!hud.isCustomLevel && (
-                <p className="text-sm font-medium text-slate-200">{getLevelName(hud.level)}</p>
-              )}
-              <p className="text-xs sm:text-sm text-slate-300">
-                {hud.isReplayMode
-                  ? 'Rediffusion terminée — ta progression générale reste intacte.'
-                  : `Portail franchi · Bonus de passage : +${hud.levelBonus} pts.`}
-              </p>
-              {!hud.isCustomLevel && hud.lastLevelBestScore > 0 && (
-                <p className={`text-xs font-semibold tabular-nums ${hud.isNewLevelRecord ? 'text-amber-300' : 'text-slate-400'}`}>
-                  {hud.isNewLevelRecord
-                    ? `Nouveau record du niveau : ${hud.lastLevelScore} pts !`
-                    : `Record du niveau conservé : ${hud.lastLevelBestScore} pts`}
+
+              <div className="grid grid-cols-3 divide-x divide-white/[0.08] border-y border-white/[0.08] py-4 tabular-nums">
+                <div>
+                  <div className="text-xl font-bold text-white">{hud.lastLevelScore}</div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">Score niv.</div>
+                </div>
+                <div>
+                  <div className="text-xl font-bold text-white">{hud.bubblesCollected}</div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">Bulles</div>
+                </div>
+                <div>
+                  <div className="text-xl font-bold text-white">{formatTime(hud.elapsedSeconds)}</div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">Temps</div>
+                </div>
+              </div>
+
+              {!hud.isReplayMode && hud.levelBonus > 0 && (
+                <p className="text-xs text-slate-400 tabular-nums -mt-3">
+                  Bonus de passage inclus : <span className="text-emerald-300 font-semibold">+{hud.levelBonus} pts</span>
                 </p>
               )}
+
+              {hud.isReplayMode ? (
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={onRetryLevel}
+                    className={`flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] rounded-xl text-sm ${EMERALD_BTN_CLASS}`}
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>REJOUER</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onReturnToMenu}
+                    className={`${GHOST_BTN_CLASS} flex-1 min-h-[48px] text-sm`}
+                  >
+                    Menu principal
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={onNextLevel}
+                    className={`w-full inline-flex items-center justify-center gap-2 min-h-[52px] rounded-xl text-sm sm:text-base ${EMERALD_BTN_CLASS}`}
+                  >
+                    <span>NIVEAU SUIVANT</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onReturnToMenu}
+                    className={`${SUBTLE_BTN_CLASS} w-full min-h-[42px] text-xs sm:text-sm`}
+                  >
+                    Menu principal
+                  </button>
+                </div>
+              )}
             </div>
-            <div className="grid grid-cols-3 gap-3 text-center tabular-nums border-y border-slate-700/60 py-4">
-              <div>
-                <div className="text-lg sm:text-xl font-bold text-white">{hud.lastLevelScore}</div>
-                <div className="text-[11px] sm:text-xs text-slate-400">Score niveau</div>
+          </div>
+        </div>
+      )}
+
+      {/* Game over modal — dignified crimson obsidian screen */}
+      {hud.screen === 'GAME_OVER' && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#14070a]/86 backdrop-blur-sm animate-screen-fade pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
+          <div className={`relative w-full max-w-md max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl overflow-hidden animate-modal-in ${PANEL_CLASS}`}>
+            <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-rose-400/65 to-transparent" />
+            <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-48 rounded-full bg-rose-500/18 blur-3xl pointer-events-none" />
+            <div className="relative p-6 sm:p-8 text-center space-y-6">
+              <div className="flex flex-col items-center gap-2.5">
+                <div className="w-16 h-16 rounded-full bg-black/50 ring-1 ring-rose-400/40 flex items-center justify-center overflow-hidden">
+                  <img
+                    src={getStageImage(hud.character, hud.evolutionStage ?? 1)}
+                    alt={profile.label}
+                    referrerPolicy="no-referrer"
+                    className="w-14 h-14 object-contain grayscale opacity-80"
+                  />
+                </div>
+                <div>
+                  <div className="text-[10px] font-semibold tracking-[0.22em] text-rose-300/90 uppercase tabular-nums">
+                    {hud.gameMode === 'arena'
+                      ? `Arène · Vague ${hud.arenaWave}`
+                      : hud.isCustomLevel
+                        ? (hud.customLevelName ?? 'Niveau personnalisé')
+                        : `Niveau ${hud.level} · ${getLevelName(hud.level)}`}
+                  </div>
+                  <h2 className="font-display text-3xl font-bold text-rose-300 tracking-[0.06em] mt-0.5">
+                    Défaite
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-1">
+                    {hud.gameMode === 'arena'
+                      ? 'Appuie sur R pour relancer une arène immédiatement.'
+                      : 'Ta sauvegarde, tes niveaux terminés et tes records restent intacts.'}
+                  </p>
+                </div>
               </div>
-              <div>
-                <div className="text-lg sm:text-xl font-bold text-white">{hud.bubblesCollected}</div>
-                <div className="text-[11px] sm:text-xs text-slate-400">Bulles</div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08] border-y border-white/[0.08] py-3.5 tabular-nums">
+                <div className="py-1.5 sm:py-0">
+                  <div className="text-lg font-bold text-white">{hud.lastLevelScore}</div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">Score niv.</div>
+                </div>
+                <div className="py-1.5 sm:py-0">
+                  <div className="text-lg font-bold text-white">{hud.score}</div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">Total</div>
+                </div>
+                <div className="py-1.5 sm:py-0">
+                  <div className="text-lg font-bold text-amber-300">{hud.bestScore}</div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">Record</div>
+                </div>
+                <div className="py-1.5 sm:py-0">
+                  <div className="text-lg font-bold text-white">{hud.enemiesDefeated}</div>
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">Éliminés</div>
+                </div>
               </div>
-              <div>
-                <div className="text-lg sm:text-xl font-bold text-white">{formatTime(hud.elapsedSeconds)}</div>
-                <div className="text-[11px] sm:text-xs text-slate-400">Temps</div>
+
+              <div className="text-xs text-slate-400 tabular-nums -mt-3">
+                Temps : {formatTime(hud.elapsedSeconds)}
+                {hud.activeSaveSlotName ? ` · ${hud.activeSaveSlotName}` : ''}
               </div>
-            </div>
-            {hud.isReplayMode ? (
-              <div className="flex flex-col sm:flex-row gap-2.5">
+
+              <div className="flex flex-col gap-2">
                 <button
                   type="button"
-                  onClick={onRetryLevel}
-                  className="flex-1 inline-flex items-center justify-center gap-2 py-3 min-h-[44px] rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
+                  onClick={hud.gameMode === 'arena' ? onRestart : onRetryLevel}
+                  className={`w-full inline-flex items-center justify-center gap-2 min-h-[52px] rounded-xl text-sm sm:text-base ${GOLD_BTN_CLASS}`}
                 >
                   <RotateCcw className="w-4 h-4" />
-                  Rejouer ce niveau
+                  <span>
+                    {hud.gameMode === 'arena' ? 'RÉESSAYER L’ARÈNE' : `RÉESSAYER · NIVEAU ${hud.level}`}
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={onReturnToMenu}
-                  className="flex-1 py-3 min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
+                  className={`${GHOST_BTN_CLASS} w-full min-h-[44px] text-sm`}
                 >
                   Menu principal
                 </button>
               </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={onNextLevel}
-                  className="w-full py-3 min-h-[44px] rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
-                >
-                  Niveau suivant
-                </button>
-                <button
-                  type="button"
-                  onClick={onReturnToMenu}
-                  className="w-full py-2.5 min-h-[40px] rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 font-medium text-xs sm:text-sm transition-colors cursor-pointer"
-                >
-                  Quitter vers le menu
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Game over modal */}
-      {hud.screen === 'GAME_OVER' && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#19090c]/86 backdrop-blur-sm px-4 py-4 animate-screen-fade">
-          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl bg-slate-900/96 ring-1 ring-rose-500/45 p-6 sm:p-8 text-center space-y-5 shadow-2xl animate-modal-in">
-            <div className="space-y-1.5">
-              <h2 className="font-display text-3xl font-bold text-rose-400">Défaite</h2>
-              <p className="text-sm font-medium text-slate-200 tabular-nums">
-                {hud.gameMode === 'arena'
-                  ? `Vague ${hud.arenaWave} · Arène`
-                  : hud.isCustomLevel
-                    ? (hud.customLevelName ?? 'Niveau personnalisé')
-                    : `Niveau ${hud.level} · ${getLevelName(hud.level)}`}
-              </p>
-              <p className="text-xs text-slate-400">
-                {hud.gameMode === 'arena'
-                  ? 'Appuie sur R ou clique ci-dessous pour relancer une arène.'
-                  : 'Ta sauvegarde, tes niveaux terminés et tes records restent intacts.'}
-              </p>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center tabular-nums border-y border-slate-700/60 py-4">
-              <div>
-                <div className="text-lg font-bold text-white">{hud.lastLevelScore}</div>
-                <div className="text-[11px] text-slate-400">Score niv.</div>
-              </div>
-              <div>
-                <div className="text-lg font-bold text-white">{hud.score}</div>
-                <div className="text-[11px] text-slate-400">Total</div>
-              </div>
-              <div>
-                <div className="text-lg font-bold text-amber-400">{hud.bestScore}</div>
-                <div className="text-[11px] text-slate-400">Record</div>
-              </div>
-              <div>
-                <div className="text-lg font-bold text-white">{hud.enemiesDefeated}</div>
-                <div className="text-[11px] text-slate-400">Éliminés</div>
-              </div>
-            </div>
-            <div className="text-xs text-slate-400 tabular-nums">
-              Temps : {formatTime(hud.elapsedSeconds)}
-              {hud.activeSaveSlotName ? ` · Sauvegarde : ${hud.activeSaveSlotName}` : ''}
-            </div>
-            <div className="flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={hud.gameMode === 'arena' ? onRestart : onRetryLevel}
-                className="w-full inline-flex items-center justify-center gap-2 py-3 min-h-[46px] rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                {hud.gameMode === 'arena'
-                  ? 'Réessayer l’arène'
-                  : `Réessayer · Niveau ${hud.level}`}
-              </button>
-              <button
-                type="button"
-                onClick={onReturnToMenu}
-                className="w-full py-2.5 min-h-[42px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm transition-colors cursor-pointer"
-              >
-                Quitter vers le menu
-              </button>
             </div>
           </div>
         </div>

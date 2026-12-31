@@ -42,24 +42,35 @@ export const GAME_MODES: {
 ];
 
 export const GOLD_BTN_CLASS =
-  'relative overflow-hidden bg-gradient-to-b from-[#fcd34d] via-[#f59e0b] to-[#c26d07] text-[#140a02] font-display font-bold tracking-wider shadow-[0_6px_0_#78350f,0_14px_30px_rgba(245,158,11,0.38),inset_0_1px_0_rgba(255,255,255,0.65)] hover:brightness-110 active:translate-y-[3px] active:shadow-[0_3px_0_#78350f,0_8px_18px_rgba(245,158,11,0.3)] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200';
+  'relative overflow-hidden bg-gradient-to-b from-[#f8d06b] via-[#e69f1f] to-[#bd7209] text-[#140a02] font-display font-bold tracking-[0.08em] border border-amber-200/55 shadow-[0_10px_26px_rgba(245,158,11,0.28),inset_0_1px_0_rgba(255,250,235,0.65)] hover:brightness-[1.06] active:scale-[0.985] transition-[filter,transform,box-shadow] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 focus-visible:ring-offset-2 focus-visible:ring-offset-[#080c17]';
+
+export const EMERALD_BTN_CLASS =
+  'relative overflow-hidden bg-gradient-to-b from-[#5eead4] via-[#10b981] to-[#059669] text-[#041b13] font-display font-bold tracking-[0.08em] border border-emerald-200/55 shadow-[0_10px_26px_rgba(16,185,129,0.26),inset_0_1px_0_rgba(236,253,245,0.6)] hover:brightness-[1.06] active:scale-[0.985] transition-[filter,transform,box-shadow] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 focus-visible:ring-offset-2 focus-visible:ring-offset-[#080c17]';
 
 export const PANEL_CLASS =
-  'bg-gradient-to-b from-[#111827]/92 to-[#090d16]/95 border border-amber-200/18 shadow-[0_18px_40px_rgba(0,0,0,0.62),inset_0_1px_0_rgba(255,255,255,0.08)]';
+  'bg-[#0b111e]/88 backdrop-blur-md border border-white/10 shadow-[0_24px_60px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.06)]';
+
+export const GHOST_BTN_CLASS =
+  'inline-flex items-center justify-center rounded-xl bg-white/[0.045] hover:bg-white/[0.09] border border-white/12 hover:border-amber-300/40 text-slate-100 hover:text-amber-100 font-medium transition-colors duration-150 active:scale-[0.985] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400';
+
+export const SUBTLE_BTN_CLASS =
+  'inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.05] font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400';
 
 export const ICON_BTN_CLASS =
-  'inline-flex items-center justify-center rounded-lg bg-gradient-to-b from-slate-800/95 to-slate-950/95 border border-slate-500/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_4px_10px_rgba(0,0,0,0.45)] hover:border-amber-300/60 hover:text-amber-200 active:translate-y-px transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400';
+  'inline-flex items-center justify-center rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 hover:border-amber-300/45 text-slate-200 hover:text-amber-200 transition-colors duration-150 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400';
 
 export function EqualizerBars({ active }: { active: boolean }) {
   return (
     <span className="inline-flex items-end gap-[2px] h-3 w-3 shrink-0" aria-hidden="true">
-      {[0.45, 1, 0.65].map((h, i) => (
+      {[0, 1, 2].map((i) => (
         <span
           key={i}
-          className={`w-[3px] rounded-xs bg-amber-300 transition-all ${active ? 'animate-pulse' : 'opacity-40'}`}
+          className={`w-[2.5px] h-full rounded-[1px] bg-amber-300/90 transition-opacity ${
+            active ? 'animate-eq-beat' : 'opacity-30 scale-y-[0.28]'
+          }`}
           style={{
-            height: active ? `${Math.round(h * 100)}%` : '28%',
-            animationDelay: `${i * 180}ms`,
+            animationDelay: `${i * 190}ms`,
+            animationDuration: `${780 + i * 160}ms`,
           }}
         />
       ))}
@@ -80,21 +91,23 @@ export function HeroStatRow({
   max: number;
   color: string;
 }) {
-  const pct = Math.max(12, Math.min(100, Math.round((value / max) * 100)));
+  const pct = Math.max(10, Math.min(100, Math.round((value / max) * 100)));
   return (
-    <div className="flex items-center gap-2 text-[11px]">
-      <Icon className="w-3.5 h-3.5 shrink-0 text-slate-300" />
-      <span className="w-14 text-slate-300 shrink-0 text-left">{label}</span>
-      <div className="flex-1 h-2 rounded-xs bg-black/65 border border-white/10 overflow-hidden">
+    <div className="flex items-center gap-2.5 text-[11px]">
+      <Icon className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+      <span className="w-14 text-slate-300/90 font-medium shrink-0 text-left">{label}</span>
+      <div className="flex-1 h-[5px] rounded-full bg-white/[0.07] overflow-hidden">
         <div
-          className="h-full rounded-xs transition-all duration-300"
+          className="h-full rounded-full transition-[width] duration-300 ease-out"
           style={{
             width: `${pct}%`,
-            background: `linear-gradient(90deg, ${color}bb, ${color})`,
-            boxShadow: `0 0 8px ${color}88`,
+            backgroundColor: color,
           }}
         />
       </div>
+      <span className="w-6 text-right text-[10px] font-medium text-slate-400 tabular-nums shrink-0">
+        {pct}
+      </span>
     </div>
   );
 }

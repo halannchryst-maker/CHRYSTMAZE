@@ -22,6 +22,7 @@ import {
   Sparkles,
   GraduationCap,
   Wrench,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { CHARACTER_BY_ID, CHARACTERS, DECOR_THEMES, DIFFICULTIES, DIFFICULTY_BY_ID } from '../game/config';
 import {
@@ -46,6 +47,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import {
   EqualizerBars,
   GAME_MODES,
+  GHOST_BTN_CLASS,
   GOLD_BTN_CLASS,
   HeroStatRow,
   ICON_BTN_CLASS,
@@ -157,18 +159,18 @@ export function MenuOverlay({
   const themeMeta = DECOR_THEMES.find((t) => t.id === theme) ?? DECOR_THEMES[0];
   const displayedEnvLabel =
     environmentMode === 'auto'
-      ? `Auto (${activeEnvironmentLabel ?? themeMeta.label})`
+      ? `Auto · ${activeEnvironmentLabel ?? themeMeta.label}`
       : themeMeta.label;
   const themeTex = THEME_TEXTURE_BG[theme];
 
   const embers = useMemo(
     () =>
-      Array.from({ length: 18 }, (_, i) => ({
-        left: `${(i * 19 + 7) % 94}%`,
-        top: `${(i * 29 + 11) % 88}%`,
-        size: 2 + (i % 3),
-        delay: `${(i * 0.45).toFixed(2)}s`,
-        duration: `${3.2 + (i % 4) * 0.9}s`,
+      Array.from({ length: 12 }, (_, i) => ({
+        left: `${(i * 23 + 9) % 92}%`,
+        top: `${(i * 31 + 13) % 86}%`,
+        size: 2 + (i % 2),
+        delay: `${(i * 0.55).toFixed(2)}s`,
+        duration: `${4.2 + (i % 3) * 1.1}s`,
       })),
     [],
   );
@@ -217,11 +219,11 @@ export function MenuOverlay({
     window.setTimeout(() => {
       setConfirming(null);
       onBackToMenu();
-    }, 460);
+    }, 340);
   };
 
   const renderHeroStats = (profile: typeof activeProfile) => (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <HeroStatRow label="Vie" icon={Heart} value={profile.maxHp} max={6} color="#fb7185" />
       <HeroStatRow
         label="Vitesse"
@@ -235,7 +237,7 @@ export function MenuOverlay({
         icon={Crosshair}
         value={Math.round((0.6 - profile.fireCooldown) * 100)}
         max={42}
-        color="#fbbf24"
+        color="#f5b942"
       />
       <HeroStatRow
         label="Torche"
@@ -254,50 +256,41 @@ export function MenuOverlay({
           src={MENU_BG_URL}
           alt=""
           referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover opacity-28 pointer-events-none"
+          className="absolute inset-0 w-full h-full object-cover opacity-22 pointer-events-none"
         />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(245,158,11,0.16),rgba(6,9,17,0.92)_68%)] pointer-events-none" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_18%,rgba(245,158,11,0.12),rgba(6,9,17,0.92)_64%)] pointer-events-none" />
 
-        <div
-          className="relative z-10 flex items-center justify-between gap-2 bg-gradient-to-b from-black/85 to-black/35 border-b border-amber-300/20 shrink-0"
-          style={{
-            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-            paddingBottom: '0.75rem',
-            paddingLeft: 'max(1rem, env(safe-area-inset-left))',
-            paddingRight: 'max(1rem, env(safe-area-inset-right))',
-          }}
-        >
+        <header className="relative z-10 flex items-center justify-between gap-3 bg-gradient-to-b from-[#060911]/95 to-transparent border-b border-white/[0.08] shrink-0 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
           <button
             type="button"
             onClick={onBackToMenu}
-            className={`${ICON_BTN_CLASS} h-9 px-3 gap-1.5 text-xs sm:text-sm font-medium text-slate-200 whitespace-nowrap shrink-0`}
+            className={`${ICON_BTN_CLASS} h-10 px-3.5 gap-2 text-xs sm:text-sm font-medium shrink-0`}
           >
             <ArrowLeft className="w-4 h-4 shrink-0 text-amber-300" />
             <span className="hidden xs:inline">Retour</span>
           </button>
-          <span className="font-display text-base sm:text-xl font-bold bg-gradient-to-b from-amber-100 to-amber-400 bg-clip-text text-transparent truncate">
-            Choisir un héros
-          </span>
+          <div className="text-center min-w-0">
+            <h1 className="font-display text-base sm:text-xl font-bold tracking-[0.06em] text-amber-100 truncate">
+              Choisir un héros
+            </h1>
+            <p className="text-[11px] text-slate-400 tabular-nums hidden xs:block">
+              {CHARACTERS.length} combattants · {evolutionShards} éclats disponibles
+            </p>
+          </div>
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={muted ? 'Activer le son' : 'Couper le son'}
-            className={`${ICON_BTN_CLASS} w-9 h-9 text-slate-200 shrink-0`}
+            className={`${ICON_BTN_CLASS} w-10 h-10 shrink-0`}
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
-        </div>
+        </header>
 
-        <div
-          className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain slim-scroll flex flex-col items-center py-4 sm:py-6"
-          style={{
-            paddingLeft: 'max(0.85rem, env(safe-area-inset-left))',
-            paddingRight: 'max(0.85rem, env(safe-area-inset-right))',
-            paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))',
-          }}
-        >
-          <div className="w-full max-w-5xl my-auto flex flex-col items-center gap-4 sm:gap-6 shrink-0">
-            <div className="w-full grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3">
+        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain slim-scroll flex flex-col items-center py-5 sm:py-7 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1.75rem,env(safe-area-inset-bottom))]">
+          <div className="w-full max-w-5xl my-auto flex flex-col items-center gap-5 sm:gap-7 shrink-0 animate-stage-enter">
+            {/* Hero Roster Grid */}
+            <div className="w-full grid grid-cols-2 xs:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3">
               {CHARACTERS.map((hero) => {
                 const isSelected = hero.id === character;
                 const heroEvo = getCharacterEvolutionState(activeSaveSlot?.evolution, hero.id);
@@ -308,71 +301,63 @@ export function MenuOverlay({
                     key={hero.id}
                     type="button"
                     onClick={() => onSelectCharacter(hero.id)}
-                    className={`relative group flex flex-col items-center gap-2 p-2.5 sm:p-3 rounded-xl border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                    className={`relative group flex flex-col items-center gap-2 p-3 rounded-xl border transition-[background-color,border-color,transform] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                       isSelected
-                        ? 'bg-gradient-to-b from-slate-800/95 to-slate-950/95 border-amber-400 shadow-[0_0_22px_rgba(251,191,36,0.28)] -translate-y-0.5'
-                        : 'bg-black/45 hover:bg-slate-900/80 border-white/10 hover:border-amber-200/40'
+                        ? 'bg-white/[0.08] border-amber-300/75 -translate-y-0.5'
+                        : 'bg-white/[0.02] hover:bg-white/[0.055] border-white/[0.07] hover:border-white/20'
                     }`}
                   >
                     {heroReady && (
                       <span
-                        className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] animate-pulse"
+                        className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#060911]"
                         title="Évolution prête"
                       />
                     )}
                     <div className="relative w-16 h-16 sm:w-20 sm:h-20 flex items-end justify-center shrink-0">
-                      {heroEvo.stage >= 2 && (
-                        <div
-                          className="absolute inset-1 rounded-full blur-md opacity-55 pointer-events-none"
-                          style={{ background: heroEvo.stage === 3 ? 'rgba(253,224,71,0.55)' : `${hero.accent}66` }}
-                        />
-                      )}
                       <img
                         src={getStageImage(hero.id, heroEvo.stage)}
                         alt={hero.label}
                         referrerPolicy="no-referrer"
-                        className="relative z-10 w-16 h-16 sm:w-20 sm:h-20 object-contain object-bottom drop-shadow-[0_6px_12px_rgba(0,0,0,0.85)] transition-transform duration-200 group-hover:scale-110"
+                        className="relative z-10 w-16 h-16 sm:w-20 sm:h-20 object-contain object-bottom drop-shadow-[0_6px_12px_rgba(0,0,0,0.8)] transition-transform duration-200 group-hover:scale-105"
                       />
-                      <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1px] rounded text-[9px] font-bold bg-slate-950 border border-amber-300/65 text-amber-200 leading-none">
-                        {roman}
-                      </span>
                     </div>
-                    <div className="text-center min-w-0 max-w-full">
-                      <div className="text-xs sm:text-sm font-bold text-white truncate">
+                    <div className="text-center min-w-0 max-w-full space-y-0.5">
+                      <div className="text-xs sm:text-sm font-semibold text-white truncate">
                         {hero.label}
                       </div>
-                      <div className="text-[11px] truncate" style={{ color: hero.accent }}>
-                        {hero.role}
+                      <div className="text-[10px] font-medium tracking-wide text-slate-400 truncate">
+                        {hero.role} · {roman}
                       </div>
                     </div>
+                    {isSelected && (
+                      <span className="absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-amber-300" />
+                    )}
                   </button>
                 );
               })}
             </div>
 
-            <div className={`w-full max-w-3xl rounded-2xl p-4 sm:p-6 flex flex-col sm:flex-row items-center gap-4 sm:gap-6 relative overflow-hidden ${PANEL_CLASS}`}>
+            {/* Selected Hero Showcase */}
+            <div className={`w-full max-w-3xl rounded-2xl p-5 sm:p-7 flex flex-col sm:flex-row items-center gap-5 sm:gap-8 relative overflow-hidden ${PANEL_CLASS}`}>
               <div
-                className="absolute -top-16 -right-16 w-56 h-56 rounded-full blur-3xl opacity-30 pointer-events-none"
+                className="absolute -top-24 -left-24 w-72 h-72 rounded-full blur-3xl opacity-22 pointer-events-none transition-colors duration-300"
                 style={{ backgroundColor: activeProfile.accent }}
               />
               <div
-                className={`relative w-32 h-36 sm:w-40 sm:h-44 flex items-end justify-center shrink-0 ${
+                className={`relative w-36 h-40 sm:w-44 sm:h-48 flex items-end justify-center shrink-0 ${
                   confirming === activeProfile.id ? 'animate-confirm-pop' : ''
                 }`}
               >
                 <div
-                  className="absolute inset-2 rounded-full blur-2xl opacity-70 pointer-events-none"
+                  className="absolute inset-3 rounded-full blur-2xl opacity-55 pointer-events-none"
                   style={{
-                    background: activeEvoStage === 3 ? 'rgba(253,224,71,0.52)' : activeProfile.auraColor,
+                    background: activeEvoStage === 3 ? 'rgba(253,224,71,0.45)' : activeProfile.auraColor,
                   }}
                 />
                 <div
-                  className="absolute bottom-1 left-1/2 -translate-x-1/2 w-4/5 h-3.5 rounded-full pointer-events-none"
+                  className="absolute bottom-1 left-1/2 -translate-x-1/2 w-4/5 h-3 rounded-full pointer-events-none"
                   style={{
-                    background:
-                      activeEvoStage === 3
-                        ? `radial-gradient(ellipse, rgba(254,240,138,0.8), ${activeProfile.accent}66, transparent 78%)`
-                        : `radial-gradient(ellipse, ${activeProfile.accent}77, transparent 78%)`,
+                    background: `radial-gradient(ellipse, ${activeProfile.accent}66, transparent 78%)`,
                   }}
                 />
                 <img
@@ -383,38 +368,39 @@ export function MenuOverlay({
                     activeEvoStage === 3 ? 'animate-evo-float' : ''
                   }`}
                   style={{
-                    filter:
-                      activeEvoStage === 3
-                        ? `drop-shadow(0 10px 20px rgba(0,0,0,0.85)) drop-shadow(0 0 18px rgba(253,224,71,0.52))`
-                        : `drop-shadow(0 8px 16px rgba(0,0,0,0.82)) drop-shadow(0 0 12px ${activeProfile.auraColor})`,
+                    filter: `drop-shadow(0 12px 20px rgba(0,0,0,0.85))`,
                   }}
                 />
               </div>
 
-              <div className="relative flex-1 min-w-0 w-full text-center sm:text-left space-y-2.5">
+              <div className="relative flex-1 min-w-0 w-full text-center sm:text-left space-y-3">
                 <div>
-                  <div className="text-[11px] font-bold tracking-wider uppercase" style={{ color: activeProfile.accent }}>
-                    {activeProfile.role}
+                  <div
+                    className="text-[11px] font-semibold tracking-[0.16em] uppercase"
+                    style={{ color: activeProfile.accent }}
+                  >
+                    {activeProfile.role} · Stade {activeProfile.stageRoman}
                   </div>
-                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5">
                     {activeProfile.label}
                   </h2>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-200">{activeProfile.bonusLabel}</p>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/50 border border-amber-300/25 text-xs text-amber-200 max-w-full">
-                  <Zap className="w-3.5 h-3.5 shrink-0" />
-                  <span className="font-semibold truncate">{activeProfile.abilityName}</span>
-                  <span className="text-slate-400 shrink-0">· {activeProfile.abilityCooldown}s</span>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{activeProfile.bonusLabel}</p>
+                <div className="border-t border-white/[0.08] pt-2.5 flex items-center justify-center sm:justify-start gap-2 text-xs">
+                  <Zap className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                  <span className="font-semibold text-amber-100">{activeProfile.abilityName}</span>
+                  <span className="text-slate-500">·</span>
+                  <span className="text-slate-400 tabular-nums">{activeProfile.abilityCooldown}s</span>
                 </div>
-                <p className="text-[11px] text-slate-400">{activeProfile.abilityDesc}</p>
-                {renderHeroStats(activeProfile)}
+                <p className="text-[11px] text-slate-400 -mt-1.5">{activeProfile.abilityDesc}</p>
+                <div className="pt-1">{renderHeroStats(activeProfile)}</div>
               </div>
 
-              <div className="flex flex-col gap-2 w-full sm:w-auto shrink-0">
+              <div className="relative flex flex-col gap-2.5 w-full sm:w-44 shrink-0">
                 <button
                   type="button"
                   onClick={() => handleConfirmCharacter(activeProfile.id)}
-                  className={`relative w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-[48px] rounded-xl text-sm whitespace-nowrap shrink-0 ${GOLD_BTN_CLASS}`}
+                  className={`w-full inline-flex items-center justify-center gap-2 px-5 min-h-[48px] rounded-xl text-sm whitespace-nowrap ${GOLD_BTN_CLASS}`}
                 >
                   <Check className="w-4 h-4" />
                   <span>VALIDER</span>
@@ -423,12 +409,12 @@ export function MenuOverlay({
                   <button
                     type="button"
                     onClick={onOpenEvolution}
-                    className={`${ICON_BTN_CLASS} relative w-full sm:w-auto px-4 min-h-[40px] gap-1.5 text-xs font-semibold text-amber-200 whitespace-nowrap`}
+                    className={`${GHOST_BTN_CLASS} w-full px-4 min-h-[44px] gap-2 text-xs sm:text-sm whitespace-nowrap`}
                   >
                     <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                     <span>Évolution ({activeProfile.stageRoman})</span>
                     {evolutionReadyCount > 0 && (
-                      <span className="ml-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-emerald-400 text-[#04140d] text-[10px] font-bold flex items-center justify-center">
+                      <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-400 text-[#04140d] text-[10px] font-bold flex items-center justify-center tabular-nums">
                         {evolutionReadyCount}
                       </span>
                     )}
@@ -444,21 +430,21 @@ export function MenuOverlay({
 
   return (
     <div className="absolute inset-0 z-20 flex flex-col justify-between bg-[#060911] text-slate-100 animate-screen-fade overflow-hidden">
-      {/* Original full-bleed backdrop */}
+      {/* Atmospheric full-bleed backdrop */}
       <img
         src={MENU_BG_URL}
         alt=""
         referrerPolicy="no-referrer"
-        className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none scale-[1.03]"
+        className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none scale-[1.03] opacity-85"
       />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_25%,rgba(245,158,11,0.16)_0%,rgba(8,12,23,0.72)_52%,rgba(4,6,12,0.95)_100%)] pointer-events-none" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_22%,rgba(245,158,11,0.11)_0%,rgba(6,10,19,0.78)_48%,rgba(4,6,12,0.96)_100%)] pointer-events-none" />
 
-      {/* Ambient golden embers */}
+      {/* Subtle ambient embers */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
         {embers.map((e, i) => (
           <span
             key={i}
-            className="absolute rounded-full bg-amber-300/65 animate-float-slow"
+            className="absolute rounded-full bg-amber-300/45 animate-float-slow"
             style={{
               left: e.left,
               top: e.top,
@@ -466,52 +452,41 @@ export function MenuOverlay({
               height: `${e.size}px`,
               animationDelay: e.delay,
               animationDuration: e.duration,
-              boxShadow: '0 0 8px rgba(251,191,36,0.75)',
             }}
           />
         ))}
       </div>
 
-      {/* Crafted Metallic Top Bar */}
-      <header
-        className="relative z-20 shrink-0 flex items-center justify-between gap-1.5 sm:gap-2 bg-gradient-to-b from-black/85 to-black/35 border-b border-amber-300/20"
-        style={{
-          paddingTop: 'max(0.55rem, env(safe-area-inset-top))',
-          paddingBottom: '0.55rem',
-          paddingLeft: 'max(0.6rem, env(safe-area-inset-left))',
-          paddingRight: 'max(0.6rem, env(safe-area-inset-right))',
-        }}
-      >
-        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
-          <div className="p-[2px] rounded-lg bg-gradient-to-br from-amber-200 via-amber-500 to-amber-900 shadow-lg shrink-0">
-            <img
-              src={ICON_URL}
-              alt="Icône officielle ChrystMaze"
-              referrerPolicy="no-referrer"
-              className="w-7 h-7 xs:w-8 xs:h-8 sm:w-9 sm:h-9 rounded-[6px] object-cover block"
-            />
-          </div>
+      {/* Restrained Studio Header */}
+      <header className="relative z-20 shrink-0 flex items-center justify-between gap-2 bg-gradient-to-b from-[#060911]/90 via-[#060911]/55 to-transparent border-b border-white/[0.07] pt-[max(0.6rem,env(safe-area-inset-top))] pb-2.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src={ICON_URL}
+            alt="Icône officielle ChrystMaze"
+            referrerPolicy="no-referrer"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-cover block ring-1 ring-amber-300/45 shrink-0"
+          />
           <div className="min-w-0 leading-tight">
-            <h1 className="font-display text-sm xs:text-base sm:text-xl font-bold bg-gradient-to-b from-amber-100 to-amber-400 bg-clip-text text-transparent truncate">
+            <h1 className="font-display text-sm xs:text-base sm:text-lg font-bold tracking-[0.09em] text-amber-100 truncate">
               CHRYSTMAZE
             </h1>
-            <div className="text-[10px] sm:text-[11px] text-amber-200/80 tabular-nums truncate">
+            <div className="text-[10px] sm:text-[11px] text-slate-400 tabular-nums truncate">
               {bestScore > 0 ? `Record ${bestScore}` : 'Find the Way'}
               {activeSaveSlot ? ` · ${completedCount}/${CAMPAIGN_LEVEL_COUNT}` : ''}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <nav className="flex items-center gap-1 sm:gap-1.5 shrink-0" aria-label="Outils du menu">
           <PWAInstallButton />
           <button
             type="button"
             onClick={onOpenGuide}
             aria-label="Ouvrir le guide du joueur"
             title="Guide du joueur"
-            className={`${ICON_BTN_CLASS} w-8 h-8 xs:w-9 xs:h-9 sm:w-auto sm:px-2.5 gap-1.5 text-xs font-semibold text-amber-200`}
+            className={`${ICON_BTN_CLASS} w-9 h-9 sm:w-auto sm:px-3 gap-1.5 text-xs font-medium`}
           >
-            <BookOpen className="w-4 h-4 shrink-0" />
+            <BookOpen className="w-4 h-4 shrink-0 text-amber-200/85" />
             <span className="hidden lg:inline">Guide</span>
           </button>
           <button
@@ -519,9 +494,9 @@ export function MenuOverlay({
             onClick={onStartTutorial}
             aria-label="Lancer le tutoriel interactif"
             title="Tutoriel interactif"
-            className={`${ICON_BTN_CLASS} hidden xs:inline-flex w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 text-xs font-semibold text-emerald-300`}
+            className={`${ICON_BTN_CLASS} hidden xs:inline-flex w-9 h-9 sm:w-auto sm:px-3 gap-1.5 text-xs font-medium`}
           >
-            <GraduationCap className="w-4 h-4 shrink-0" />
+            <GraduationCap className="w-4 h-4 shrink-0 text-slate-300" />
             <span className="hidden lg:inline">Tutoriel</span>
           </button>
           {onOpenEditor && (
@@ -530,9 +505,9 @@ export function MenuOverlay({
               onClick={onOpenEditor}
               aria-label="Ouvrir l’éditeur de niveaux"
               title="Éditeur de niveaux"
-              className={`${ICON_BTN_CLASS} hidden xs:inline-flex w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 text-xs font-semibold text-violet-300`}
+              className={`${ICON_BTN_CLASS} hidden sm:inline-flex w-9 h-9 xl:w-auto xl:px-3 gap-1.5 text-xs font-medium`}
             >
-              <Wrench className="w-4 h-4 shrink-0" />
+              <Wrench className="w-4 h-4 shrink-0 text-slate-300" />
               <span className="hidden xl:inline">Éditeur</span>
             </button>
           )}
@@ -541,11 +516,12 @@ export function MenuOverlay({
             onClick={onOpenProgress}
             aria-label="Ouvrir la progression et les succès"
             title="Progression & Succès"
-            className={`${ICON_BTN_CLASS} w-8 h-8 xs:w-9 xs:h-9 sm:w-auto sm:px-2.5 gap-1.5 text-xs font-semibold text-amber-200`}
+            className={`${ICON_BTN_CLASS} w-9 h-9 sm:w-auto sm:px-3 gap-1.5 text-xs font-medium`}
           >
-            <Trophy className="w-4 h-4 shrink-0" />
+            <Trophy className="w-4 h-4 shrink-0 text-amber-200/85" />
             <span className="hidden lg:inline">Succès</span>
           </button>
+          <span className="hidden md:block w-px h-5 bg-white/10 mx-1" aria-hidden="true" />
           <input
             type="range"
             min={0}
@@ -554,14 +530,14 @@ export function MenuOverlay({
             value={muted ? 0 : volume}
             onChange={(e) => onVolumeChange(Number.parseFloat(e.target.value))}
             aria-label="Volume sonore"
-            className="hidden md:block w-16 accent-amber-400 cursor-pointer mx-0.5"
+            className="hidden md:block w-16 accent-amber-400 cursor-pointer"
           />
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={muted ? 'Activer le son' : 'Couper le son'}
             title={muted ? 'Activer le son' : 'Couper le son'}
-            className={`${ICON_BTN_CLASS} w-8 h-8 xs:w-9 xs:h-9 text-slate-200`}
+            className={`${ICON_BTN_CLASS} w-9 h-9`}
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -570,37 +546,26 @@ export function MenuOverlay({
             onClick={onOpenSettings}
             aria-label="Ouvrir les paramètres"
             title="Paramètres"
-            className={`${ICON_BTN_CLASS} w-8 h-8 xs:w-9 xs:h-9 text-slate-200`}
+            className={`${ICON_BTN_CLASS} w-9 h-9`}
           >
             <Settings className="w-4 h-4" />
           </button>
-        </div>
+        </nav>
       </header>
 
-      {/* Center Split Stage */}
-      <div
-        className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain slim-scroll flex items-center justify-center py-3 sm:py-5"
-        style={{
-          paddingLeft: 'max(0.85rem, env(safe-area-inset-left))',
-          paddingRight: 'max(0.85rem, env(safe-area-inset-right))',
-        }}
-      >
-        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch my-auto">
-          {/* HERO STAGE */}
-          <section className={`lg:col-span-7 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 relative overflow-hidden ${PANEL_CLASS}`}>
-            <div
-              className="absolute -top-20 -right-20 w-64 h-64 rounded-full blur-3xl pointer-events-none opacity-35 transition-colors duration-300"
-              style={{ backgroundColor: activeProfile.accent }}
-            />
-
-            <div className="relative flex flex-col sm:flex-row items-center gap-4">
-              {/* Framed Portrait with non-clipping mobile prev/next */}
-              <div className="flex items-center justify-center gap-2.5 shrink-0">
+      {/* Main Split Stage */}
+      <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain slim-scroll flex items-center justify-center py-4 sm:py-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
+        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-center my-auto animate-stage-enter">
+          {/* LEFT: Open Hero Pedestal (no clunky box-in-box nesting) */}
+          <section className="lg:col-span-7 flex flex-col justify-between gap-5 relative">
+            <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-7">
+              {/* Framed Hero Portrait */}
+              <div className="flex items-center justify-center gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={() => cycleHero(-1)}
                   aria-label="Héros précédent"
-                  className={`${ICON_BTN_CLASS} sm:hidden w-9 h-9 rounded-full text-amber-200 shrink-0`}
+                  className={`${ICON_BTN_CLASS} sm:hidden w-10 h-10 rounded-full shrink-0`}
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -608,33 +573,23 @@ export function MenuOverlay({
                   type="button"
                   onClick={onOpenCharacters}
                   aria-label={`Ouvrir la sélection des héros (${activeProfile.label})`}
-                  className="relative w-32 h-36 sm:w-44 sm:h-48 flex items-end justify-center cursor-pointer transition-transform hover:scale-[1.04] active:scale-[0.98]"
+                  className="group relative w-36 h-40 sm:w-48 sm:h-56 flex items-end justify-center cursor-pointer transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded-2xl"
                 >
-                  {/* Ambient radial aura behind real evolved artwork */}
                   <div
-                    className="absolute inset-2 rounded-full blur-2xl pointer-events-none transition-all duration-500"
+                    className="absolute inset-2 rounded-full blur-3xl pointer-events-none transition-all duration-500"
                     style={{
                       background:
                         activeEvoStage === 3
-                          ? `radial-gradient(circle, rgba(253,224,71,0.6), ${activeProfile.auraColor}, transparent 74%)`
+                          ? `radial-gradient(circle, rgba(253,224,71,0.48), ${activeProfile.auraColor}, transparent 72%)`
                           : activeEvoStage === 2
                             ? `radial-gradient(circle, ${activeProfile.auraColor}, transparent 72%)`
-                            : `radial-gradient(circle, ${activeProfile.accent}33, transparent 70%)`,
+                            : `radial-gradient(circle, ${activeProfile.accent}2c, transparent 70%)`,
                     }}
                   />
-                  {activeEvoStage === 3 && (
-                    <div
-                      className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 sm:w-40 sm:h-40 rounded-full border border-dashed border-amber-300/45 animate-spin pointer-events-none"
-                      style={{ animationDuration: '14s' }}
-                    />
-                  )}
                   <div
-                    className="absolute bottom-1.5 left-1/2 -translate-x-1/2 w-4/5 h-3.5 rounded-full pointer-events-none"
+                    className="absolute bottom-2 left-1/2 -translate-x-1/2 w-4/5 h-3.5 rounded-full pointer-events-none"
                     style={{
-                      background:
-                        activeEvoStage === 3
-                          ? `radial-gradient(ellipse, rgba(254,240,138,0.85), ${activeProfile.accent}77 52%, transparent 80%)`
-                          : `radial-gradient(ellipse, ${activeProfile.accent}66, transparent 78%)`,
+                      background: `radial-gradient(ellipse, ${activeProfile.accent}5c, transparent 78%)`,
                     }}
                   />
                   <img
@@ -647,82 +602,83 @@ export function MenuOverlay({
                     style={{
                       filter:
                         activeEvoStage === 3
-                          ? `drop-shadow(0 12px 22px rgba(0,0,0,0.88)) drop-shadow(0 0 20px rgba(253,224,71,0.55))`
-                          : activeEvoStage === 2
-                            ? `drop-shadow(0 10px 18px rgba(0,0,0,0.85)) drop-shadow(0 0 14px ${activeProfile.auraColor})`
-                            : 'drop-shadow(0 8px 14px rgba(0,0,0,0.82))',
+                          ? 'drop-shadow(0 14px 24px rgba(0,0,0,0.88)) drop-shadow(0 0 18px rgba(253,224,71,0.42))'
+                          : 'drop-shadow(0 12px 20px rgba(0,0,0,0.85))',
                     }}
                   />
-                  <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 z-20 px-2.5 py-0.5 rounded-md bg-slate-950/95 border border-amber-300/75 text-[10px] font-bold tracking-[0.18em] text-amber-200 shadow-lg">
-                    {activeProfile.stageRoman}
-                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => cycleHero(1)}
                   aria-label="Héros suivant"
-                  className={`${ICON_BTN_CLASS} sm:hidden w-9 h-9 rounded-full text-amber-200 shrink-0`}
+                  className={`${ICON_BTN_CLASS} sm:hidden w-10 h-10 rounded-full shrink-0`}
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="flex-1 min-w-0 w-full space-y-2.5 text-center sm:text-left">
-                <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-1">
-                  <div className="min-w-0">
-                    <div
-                      className="text-[11px] font-bold tracking-widest uppercase"
-                      style={{ color: activeProfile.accent }}
-                    >
-                      {activeProfile.role} · {activeProfile.stageTitle}
-                    </div>
-                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-white truncate">
-                      {activeProfile.label}
-                    </h2>
+              {/* Clean Typographic Hero Details */}
+              <div className="flex-1 min-w-0 w-full space-y-3 text-center sm:text-left">
+                <div>
+                  <div
+                    className="text-[11px] font-semibold tracking-[0.18em] uppercase"
+                    style={{ color: activeProfile.accent }}
+                  >
+                    {activeProfile.role} · {activeProfile.stageTitle} ({activeProfile.stageRoman})
                   </div>
-                  <div className="flex items-center justify-center sm:justify-end gap-2 shrink-0">
-                    {onOpenEvolution && (
+                  <h2 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-[0.02em] mt-0.5 truncate">
+                    {activeProfile.label}
+                  </h2>
+                </div>
+
+                {/* Hairline-separated Ability & Evolution metadata (zero pill clutter) */}
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1.5 text-xs text-slate-300 border-y border-white/[0.08] py-2">
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <Zap className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                    <span className="font-medium text-amber-100 truncate">{activeProfile.abilityName}</span>
+                    <span className="text-slate-500 tabular-nums">{activeProfile.abilityCooldown}s</span>
+                  </span>
+                  {onOpenEvolution && (
+                    <>
+                      <span className="text-white/15" aria-hidden="true">|</span>
                       <button
                         type="button"
                         onClick={onOpenEvolution}
-                        className="relative inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-300/45 text-[11px] font-bold text-amber-200 cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1.5 text-amber-200/90 hover:text-amber-100 font-medium cursor-pointer transition-colors"
                       >
-                        <Sparkles className="w-3 h-3 text-amber-300" />
+                        <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                         <span>Évolution</span>
                         {evolutionShards > 0 && (
-                          <span className="text-amber-300/90 tabular-nums">· {evolutionShards}</span>
+                          <span className="text-slate-400 tabular-nums">({evolutionShards})</span>
                         )}
                         {evolutionReadyCount > 0 && (
                           <span
-                            className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399] animate-pulse"
+                            className="w-1.5 h-1.5 rounded-full bg-emerald-400"
                             aria-label={`${evolutionReadyCount} évolution prête`}
                           />
                         )}
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={onOpenCharacters}
-                      className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 cursor-pointer shrink-0"
-                    >
-                      7 héros →
-                    </button>
-                  </div>
-                </div>
-
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/50 border border-amber-300/25 text-xs text-amber-200 max-w-full">
-                  <Zap className="w-3.5 h-3.5 shrink-0" />
-                  <span className="font-semibold truncate">{activeProfile.abilityName}</span>
-                  <span className="text-slate-400 shrink-0">· {activeProfile.abilityCooldown}s</span>
+                    </>
+                  )}
                 </div>
 
                 {renderHeroStats(activeProfile)}
+
+                <div className="pt-0.5 flex items-center justify-center sm:justify-start">
+                  <button
+                    type="button"
+                    onClick={onOpenCharacters}
+                    className="text-xs font-medium text-amber-300/90 hover:text-amber-200 tracking-wide cursor-pointer transition-colors"
+                  >
+                    Voir les 7 héros →
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* 7 Original Characters Quick Strip */}
-            <div className="relative pt-2.5 border-t border-white/10">
-              <div className="flex items-center justify-between gap-1.5 overflow-x-auto pb-1 slim-scroll">
+            {/* Minimal Bottom Hero Roster Strip */}
+            <div className="pt-3 border-t border-white/[0.08]">
+              <div className="flex items-center justify-between gap-1 sm:gap-2 overflow-x-auto pb-1 slim-scroll">
                 {CHARACTERS.map((hero) => {
                   const active = hero.id === character;
                   const heroEvo = getCharacterEvolutionState(activeSaveSlot?.evolution, hero.id);
@@ -732,15 +688,15 @@ export function MenuOverlay({
                       key={hero.id}
                       type="button"
                       onClick={() => onSelectCharacter(hero.id)}
-                      className={`relative flex flex-col items-center gap-1 p-1.5 rounded-xl shrink-0 transition-all cursor-pointer border ${
+                      className={`relative flex flex-col items-center gap-1.5 px-2 pt-1.5 pb-2 rounded-lg shrink-0 transition-[background-color,opacity] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                         active
-                          ? 'bg-slate-800/95 border-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.28)]'
-                          : 'bg-black/35 border-transparent opacity-70 hover:opacity-100 hover:border-white/20'
+                          ? 'bg-white/[0.07] opacity-100'
+                          : 'opacity-60 hover:opacity-95 hover:bg-white/[0.03]'
                       }`}
                     >
                       {heroReady && (
                         <span
-                          className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399] animate-pulse"
+                          className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-400 ring-1 ring-[#060911]"
                           title="Évolution prête"
                         />
                       )}
@@ -749,17 +705,19 @@ export function MenuOverlay({
                           src={getStageImage(hero.id, heroEvo.stage)}
                           alt={hero.label}
                           referrerPolicy="no-referrer"
-                          className="w-11 h-11 sm:w-12 sm:h-12 object-contain object-bottom drop-shadow-[0_3px_6px_rgba(0,0,0,0.85)]"
+                          className="w-11 h-11 sm:w-12 sm:h-12 object-contain object-bottom drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)]"
                         />
-                        {heroEvo.stage > 1 && (
-                          <span className="absolute -bottom-1 -right-1 px-1 rounded bg-slate-950 border border-amber-300/70 text-[8px] font-bold text-amber-200 leading-tight">
-                            {heroEvo.stage === 3 ? 'III' : 'II'}
-                          </span>
-                        )}
                       </div>
-                      <span className="text-[10px] font-semibold text-slate-100 leading-none">
+                      <span
+                        className={`text-[10px] font-medium leading-none ${
+                          active ? 'text-amber-100' : 'text-slate-300'
+                        }`}
+                      >
                         {hero.label}
                       </span>
+                      {active && (
+                        <span className="absolute inset-x-2.5 bottom-0 h-[2px] rounded-full bg-amber-300" />
+                      )}
                     </button>
                   );
                 })}
@@ -767,231 +725,217 @@ export function MenuOverlay({
             </div>
           </section>
 
-          {/* COMMAND DECK */}
-          <section className={`lg:col-span-5 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3.5 ${PANEL_CLASS}`}>
-            {/* Active Save / Campaign Banner */}
-            <div className="relative overflow-hidden rounded-xl border border-amber-300/30 p-3.5 bg-black/50">
+          {/* RIGHT: Unified Obsidian Command Deck */}
+          <section className={`lg:col-span-5 rounded-2xl overflow-hidden flex flex-col ${PANEL_CLASS}`}>
+            {/* Subtle Biome Header */}
+            <div className="relative px-5 py-4 border-b border-white/[0.08] overflow-hidden">
               <img
                 src={themeTex.image}
                 alt=""
                 referrerPolicy="no-referrer"
-                className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+                className="absolute inset-0 w-full h-full object-cover opacity-22 pointer-events-none"
               />
               <div className="absolute inset-0 pointer-events-none" style={{ background: themeTex.gradient }} />
-              <div className="relative flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-[10px] font-bold tracking-widest text-amber-300 uppercase truncate">
-                    {canContinue
-                      ? `${activeSaveSlot ? activeSaveSlot.name : 'Partie en cours'} · ${displayedEnvLabel}`
-                      : `Prêt à entrer · ${displayedEnvLabel}`}
-                  </div>
-                  <div className="font-display text-lg font-bold text-white truncate">
-                    {canContinue ? `Niv. ${continueLevel} · ${continueLevelName}` : 'Find the Way. Escape the Maze'}
-                  </div>
-                  <div className="text-xs text-slate-200 tabular-nums truncate">
-                    {canContinue
-                      ? `${continueMode.label} · ${continueDiff?.label ?? diffMeta.label}${continueHero ? ` · ${continueHero.label}` : ''}${activeSaveSlot ? ` · ${activeSaveSlot.totalScore} pts` : ''}`
-                      : `${modeMeta.label} · ${diffMeta.label} · ${activeProfile.label}`}
-                  </div>
+              <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-amber-300/60 to-transparent" />
+              <div className="relative space-y-0.5">
+                <div className="text-[10px] font-semibold tracking-[0.18em] text-amber-300 uppercase truncate">
+                  {canContinue
+                    ? `${activeSaveSlot ? activeSaveSlot.name : 'Partie en cours'} · ${displayedEnvLabel}`
+                    : `Nouvelle expédition · ${displayedEnvLabel}`}
                 </div>
-                <Sparkles className="w-6 h-6 text-amber-300 shrink-0" />
+                <div className="font-display text-lg sm:text-xl font-bold text-white truncate">
+                  {canContinue ? `Niv. ${continueLevel} — ${continueLevelName}` : 'Escape the Maze'}
+                </div>
+                <div className="text-xs text-slate-300/90 tabular-nums truncate">
+                  {canContinue
+                    ? `${continueMode.label} · ${continueDiff?.label ?? diffMeta.label}${continueHero ? ` · ${continueHero.label}` : ''}${activeSaveSlot ? ` · ${activeSaveSlot.totalScore} pts` : ''}`
+                    : `${modeMeta.label} · ${diffMeta.label} · ${activeProfile.label}`}
+                </div>
               </div>
             </div>
 
-            {showNewGameForm ? (
-              <form
-                onSubmit={handleCreateNewGame}
-                className="rounded-xl bg-slate-950/92 border border-amber-400/55 p-3.5 text-left space-y-2.5 shadow-2xl animate-modal-in"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="new-save-name" className="text-xs sm:text-sm font-semibold text-amber-200">
-                    Nouvelle sauvegarde indépendante
-                  </label>
+            {/* Deck Controls */}
+            <div className="p-5 space-y-4">
+              {showNewGameForm ? (
+                <form onSubmit={handleCreateNewGame} className="space-y-3 animate-modal-in">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="new-save-name" className="text-sm font-semibold text-amber-100">
+                      Nouvelle sauvegarde
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowNewGameForm(false);
+                        setNewGameError(null);
+                      }}
+                      aria-label="Annuler la nouvelle partie"
+                      className="p-1 text-slate-400 hover:text-white rounded cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Tes autres parties et records restent intacts. Départ au Niveau 1 ({diffMeta.label} · {activeProfile.label}).
+                  </p>
+                  <input
+                    id="new-save-name"
+                    type="text"
+                    maxLength={32}
+                    value={newGameName}
+                    onChange={(e) => {
+                      setNewGameName(e.target.value);
+                      if (newGameError) setNewGameError(null);
+                    }}
+                    placeholder={`Ex. Partie ${saveSlotsCount + 1}`}
+                    autoFocus
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-black/45 border border-white/15 focus:border-amber-400 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                  />
+                  {newGameError && <p className="text-xs text-rose-300">{newGameError}</p>}
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowNewGameForm(false);
+                        setNewGameError(null);
+                      }}
+                      className={`${GHOST_BTN_CLASS} min-h-[42px] px-4 text-xs sm:text-sm`}
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="submit"
+                      className={`min-h-[42px] inline-flex items-center gap-1.5 px-5 rounded-xl text-xs sm:text-sm ${GOLD_BTN_CLASS}`}
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>CRÉER & JOUER</span>
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  {/* Dominant Primary Action */}
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowNewGameForm(false);
-                      setNewGameError(null);
-                    }}
-                    aria-label="Annuler la nouvelle partie"
-                    className="p-1 text-slate-400 hover:text-white rounded cursor-pointer"
+                    onClick={canContinue ? onContinue : handleOpenNewGame}
+                    className={`w-full min-h-[56px] rounded-xl text-base sm:text-lg inline-flex items-center justify-center gap-2.5 ${GOLD_BTN_CLASS}`}
                   >
-                    <X className="w-4 h-4" />
+                    <Play className="w-5 h-5 fill-[#140a02]" />
+                    <span>{canContinue ? 'CONTINUER' : 'JOUER'}</span>
                   </button>
-                </div>
-                <p className="text-[11px] text-slate-400">
-                  Tes autres sauvegardes et tes records restent intacts. Départ : Niveau 1 ({diffMeta.label} · {activeProfile.label}).
-                </p>
-                <input
-                  id="new-save-name"
-                  type="text"
-                  maxLength={32}
-                  value={newGameName}
-                  onChange={(e) => {
-                    setNewGameName(e.target.value);
-                    if (newGameError) setNewGameError(null);
-                  }}
-                  placeholder={`Ex. Partie ${saveSlotsCount + 1}`}
-                  autoFocus
-                  className="w-full min-h-[42px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none text-sm text-white placeholder:text-slate-500"
-                />
-                {newGameError && <p className="text-xs text-rose-300">{newGameError}</p>}
-                <div className="flex items-center justify-end gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowNewGameForm(false);
-                      setNewGameError(null);
-                    }}
-                    className={`${ICON_BTN_CLASS} min-h-[40px] px-3.5 text-xs font-medium text-slate-200`}
-                  >
-                    Annuler
-                  </button>
-                  <button
-                    type="submit"
-                    className={`min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-lg text-xs ${GOLD_BTN_CLASS}`}
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>CRÉER & JOUER</span>
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <>
-                {/* Sculpted Gold Primary CTA */}
+
+                  {/* Secondary Actions */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleOpenNewGame}
+                      className={`${GHOST_BTN_CLASS} min-h-[44px] px-3 gap-2 text-xs sm:text-sm whitespace-nowrap`}
+                    >
+                      <Plus className="w-4 h-4 text-amber-300 shrink-0" />
+                      <span className="truncate">Nouvelle partie</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenSaves}
+                      className={`${GHOST_BTN_CLASS} min-h-[44px] px-3 gap-2 text-xs sm:text-sm whitespace-nowrap`}
+                    >
+                      <FolderOpen className="w-4 h-4 text-amber-300 shrink-0" />
+                      <span className="truncate tabular-nums">Parties ({saveSlotsCount})</span>
+                    </button>
+                  </div>
+                  {newGameError && <p className="text-xs text-rose-300">{newGameError}</p>}
+                </>
+              )}
+
+              {/* Hairline-Separated Mode & Decor Selector */}
+              <div className="pt-3 border-t border-white/[0.08] space-y-3">
                 <button
                   type="button"
-                  onClick={canContinue ? onContinue : handleOpenNewGame}
-                  className={`w-full min-h-[56px] rounded-xl text-base sm:text-lg inline-flex items-center justify-center gap-2.5 ${GOLD_BTN_CLASS}`}
+                  onClick={() => setShowModesDrawer(true)}
+                  className="w-full py-2 px-1 -mx-1 rounded-lg hover:bg-white/[0.04] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
                 >
-                  <Play className="w-5 h-5 fill-[#140a02]" />
-                  <span>{canContinue ? 'CONTINUER' : 'JOUER'}</span>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <SlidersHorizontal className="w-4 h-4 text-amber-300 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-semibold text-white truncate">
+                        {modeMeta.label} · {diffMeta.label}
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate">
+                        {displayedEnvLabel} · {modeMeta.bonus}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="text-xs font-medium text-amber-300/90 shrink-0">Modifier</span>
                 </button>
 
-                {/* Secondary Crafted Actions */}
-                <div className="grid grid-cols-2 gap-2">
+                {/* Minimal Music Strip */}
+                <div className="flex items-center gap-1.5 pt-2.5 border-t border-white/[0.07] text-xs text-slate-300">
+                  <EqualizerBars active={!muted} />
                   <button
                     type="button"
-                    onClick={handleOpenNewGame}
-                    className={`${ICON_BTN_CLASS} min-h-[44px] px-3 gap-1.5 text-xs sm:text-sm font-semibold text-white whitespace-nowrap`}
+                    onClick={onPrevTrack}
+                    aria-label="Piste précédente"
+                    className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] text-slate-400 hover:text-amber-200 cursor-pointer shrink-0 rounded-lg hover:bg-white/[0.05] transition-colors"
                   >
-                    <Plus className="w-4 h-4 text-amber-300 shrink-0" />
-                    <span className="truncate">Nouvelle partie</span>
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <span className="flex-1 min-w-0 truncate text-center text-[11px] sm:text-xs font-medium text-slate-300 tabular-nums">
+                    {trackIndex + 1}/{trackCount} · {trackName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onNextTrack}
+                    aria-label="Piste suivante"
+                    className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] text-slate-400 hover:text-amber-200 cursor-pointer shrink-0 rounded-lg hover:bg-white/[0.05] transition-colors"
+                  >
+                    <ChevronRight className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
-                    onClick={onOpenSaves}
-                    className={`${ICON_BTN_CLASS} min-h-[44px] px-3 gap-1.5 text-xs sm:text-sm font-semibold text-white whitespace-nowrap`}
+                    onClick={onTogglePlaylistAuto}
+                    aria-label={playlistAuto ? 'Désactiver la playlist auto' : 'Activer la playlist auto'}
+                    title={playlistAuto ? 'Enchaînement auto activé' : 'Enchaînement auto désactivé'}
+                    className={`inline-flex items-center justify-center min-w-[32px] min-h-[32px] cursor-pointer transition-colors shrink-0 rounded-lg hover:bg-white/[0.05] ${
+                      playlistAuto ? 'text-amber-300' : 'text-slate-500 hover:text-slate-300'
+                    }`}
                   >
-                    <FolderOpen className="w-4 h-4 text-amber-300 shrink-0" />
-                    <span className="truncate tabular-nums">Sauvegardes ({saveSlotsCount})</span>
+                    <Repeat className="w-3.5 h-3.5" />
                   </button>
-                </div>
-                {newGameError && <p className="text-xs text-rose-300">{newGameError}</p>}
-              </>
-            )}
-
-            {/* Mode / Difficulty / Decor Launcher */}
-            <button
-              type="button"
-              onClick={() => setShowModesDrawer(true)}
-              className="w-full p-3 rounded-xl bg-black/45 border border-white/15 hover:border-amber-400/60 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: `${modeMeta.accent}25`, color: modeMeta.accent }}
-                >
-                  <modeMeta.icon className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-white truncate">
-                    {modeMeta.label} · {diffMeta.label}
-                  </div>
-                  <div className="text-[11px] text-slate-400 truncate">
-                    Décor : {displayedEnvLabel} ({modeMeta.bonus})
-                  </div>
                 </div>
               </div>
-              <span className="text-[11px] font-bold text-amber-300 shrink-0">Changer</span>
-            </button>
-
-            {/* Integrated Audio Bar with Equalizer */}
-            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/55 border border-amber-200/15 text-xs text-slate-200">
-              <EqualizerBars active={!muted} />
-              <button
-                type="button"
-                onClick={onPrevTrack}
-                aria-label="Piste précédente"
-                className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] text-slate-400 hover:text-amber-300 cursor-pointer shrink-0 rounded-md hover:bg-white/5"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="flex-1 min-w-0 truncate text-center font-medium tabular-nums">
-                {trackIndex + 1}/{trackCount} · {trackName}
-              </span>
-              <button
-                type="button"
-                onClick={onNextTrack}
-                aria-label="Piste suivante"
-                className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] text-slate-400 hover:text-amber-300 cursor-pointer shrink-0 rounded-md hover:bg-white/5"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={onTogglePlaylistAuto}
-                aria-label={playlistAuto ? 'Désactiver la playlist auto' : 'Activer la playlist auto'}
-                title={playlistAuto ? 'Enchaînement auto activé' : 'Enchaînement auto désactivé'}
-                className={`inline-flex items-center justify-center min-w-[32px] min-h-[32px] cursor-pointer transition-colors shrink-0 rounded-md hover:bg-white/5 ${
-                  playlistAuto ? 'text-amber-300' : 'text-slate-500 hover:text-slate-300'
-                }`}
-              >
-                <Repeat className="w-3.5 h-3.5" />
-              </button>
             </div>
           </section>
         </div>
       </div>
 
       {/* Subtle Control Footer */}
-      <footer
-        className="relative z-10 shrink-0 text-center text-[11px] text-slate-400 px-4 bg-black/60 border-t border-white/10"
-        style={{
-          paddingTop: '0.45rem',
-          paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
-          paddingLeft: 'max(1rem, env(safe-area-inset-left))',
-          paddingRight: 'max(1rem, env(safe-area-inset-right))',
-        }}
-      >
-        <span className="hidden md:inline">
-          Déplacement : Flèches / ZQSD / WASD · Tir : Espace / Clic · Piège : E · Pouvoir : F / Shift · Sonar : V · Carte : M · Pause : P / Échap
+      <footer className="relative z-10 shrink-0 text-center text-[11px] text-slate-400/90 bg-gradient-to-t from-[#060911]/92 to-transparent border-t border-white/[0.06] pt-2 pb-[max(0.55rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
+        <span className="hidden md:inline tracking-wide">
+          Flèches / ZQSD / WASD · Tir Espace / Clic · Piège E · Pouvoir F · Sonar V · Carte M · Pause Échap
         </span>
         <span className="md:hidden">
-          Joystick à gauche · Actions tactiles à droite · Tutoriel accessible en haut
+          Joystick à gauche · Actions à droite · Tutoriel en haut
         </span>
       </footer>
 
       {/* Mode / Difficulty / Decor Modal Drawer */}
       {showModesDrawer && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/72 backdrop-blur-sm p-0 sm:p-4 animate-screen-fade"
           onClick={() => setShowModesDrawer(false)}
         >
           <div
-            className={`w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl p-5 max-h-[86dvh] overflow-y-auto slim-scroll space-y-5 animate-modal-in ${PANEL_CLASS}`}
-            style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
+            className={`w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 max-h-[86dvh] overflow-y-auto slim-scroll space-y-6 animate-modal-in pb-[max(1.25rem,env(safe-area-inset-bottom))] ${PANEL_CLASS}`}
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
             aria-label="Paramètres de partie"
           >
-            <div className="flex items-center justify-between gap-2 border-b border-amber-200/15 pb-3">
+            <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-3.5">
               <div>
-                <h3 className="font-display text-lg font-bold text-amber-200">
+                <h3 className="font-display text-lg font-bold text-amber-100 tracking-[0.04em]">
                   Paramètres de Partie
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-400 mt-0.5">
                   Mode de jeu, difficulté et ambiance du labyrinthe
                 </p>
               </div>
@@ -999,17 +943,17 @@ export function MenuOverlay({
                 type="button"
                 onClick={() => setShowModesDrawer(false)}
                 aria-label="Fermer les paramètres de partie"
-                className={`${ICON_BTN_CLASS} w-9 h-9 text-slate-200`}
+                className={`${ICON_BTN_CLASS} w-10 h-10`}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-2">
-              <div className="text-xs font-display tracking-wider text-amber-300/90">
-                MODE DE JEU
+            <div className="space-y-2.5">
+              <div className="text-[11px] font-semibold tracking-[0.16em] text-amber-300/90 uppercase">
+                Mode de jeu
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {GAME_MODES.map((m) => {
                   const active = m.id === gameMode;
                   const Icon = m.icon;
@@ -1018,29 +962,24 @@ export function MenuOverlay({
                       key={m.id}
                       type="button"
                       onClick={() => onSelectGameMode(m.id)}
-                      className={`flex items-start gap-3 p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      className={`flex items-start gap-3 p-3.5 rounded-xl border text-left transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                         active
-                          ? 'bg-slate-800/95 border-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.18)]'
-                          : 'bg-slate-950/65 border-slate-700/60 hover:border-slate-500'
+                          ? 'bg-amber-400/[0.09] border-amber-300/70'
+                          : 'bg-white/[0.025] border-white/[0.08] hover:border-white/25 hover:bg-white/[0.05]'
                       }`}
                     >
-                      <span
-                        className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border border-white/15"
-                        style={{ backgroundColor: `${m.accent}22`, color: m.accent }}
-                      >
-                        <Icon className="w-4 h-4" />
-                      </span>
+                      <Icon
+                        className="w-4 h-4 mt-0.5 shrink-0"
+                        style={{ color: active ? '#fcd34d' : m.accent }}
+                      />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-white truncate">{m.label}</span>
-                          <span
-                            className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/50 shrink-0"
-                            style={{ color: m.accent }}
-                          >
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-sm font-semibold text-white truncate">{m.label}</span>
+                          <span className="text-[11px] font-medium text-slate-400 shrink-0 tabular-nums">
                             {m.bonus}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-400 mt-0.5">{m.desc}</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">{m.desc}</p>
                       </div>
                     </button>
                   );
@@ -1048,11 +987,11 @@ export function MenuOverlay({
               </div>
             </div>
 
-            <div className="space-y-2">
-              <div className="text-xs font-display tracking-wider text-amber-300/90">
-                DIFFICULTÉ
+            <div className="space-y-2.5">
+              <div className="text-[11px] font-semibold tracking-[0.16em] text-amber-300/90 uppercase">
+                Difficulté
               </div>
-              <div className="grid grid-cols-1 xs:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 xs:grid-cols-3 gap-2.5">
                 {DIFFICULTIES.map((d) => {
                   const active = d.id === difficulty;
                   return (
@@ -1060,15 +999,15 @@ export function MenuOverlay({
                       key={d.id}
                       type="button"
                       onClick={() => onSelectDifficulty(d.id)}
-                      className={`py-2.5 px-2 rounded-xl border text-center transition-all cursor-pointer ${
+                      className={`py-3 px-3 rounded-xl border text-center transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                         active
-                          ? 'bg-gradient-to-b from-amber-300/25 to-amber-500/15 border-amber-400 text-amber-200'
-                          : 'bg-slate-950/65 border-slate-700/60 text-slate-300 hover:border-slate-500'
+                          ? 'bg-amber-400/[0.11] border-amber-300/75 text-amber-100'
+                          : 'bg-white/[0.025] border-white/[0.08] text-slate-300 hover:border-white/25 hover:bg-white/[0.05]'
                       }`}
                     >
-                      <div className="text-xs sm:text-sm font-bold">{d.label}</div>
-                      <div className="text-[10px] text-slate-400 tabular-nums mt-0.5">
-                        {d.cols}×{d.rows} · {d.baseEnemies} ennemis
+                      <div className="text-sm font-semibold">{d.label}</div>
+                      <div className="text-[11px] text-slate-400 tabular-nums mt-0.5">
+                        {d.cols}×{d.rows} · {d.baseEnemies} enn.
                       </div>
                     </button>
                   );
@@ -1076,30 +1015,30 @@ export function MenuOverlay({
               </div>
             </div>
 
-            <div className="space-y-2">
-              <div className="text-xs font-display tracking-wider text-amber-300/90">
-                DÉCOR DU LABYRINTHE
+            <div className="space-y-2.5">
+              <div className="text-[11px] font-semibold tracking-[0.16em] text-amber-300/90 uppercase">
+                Décor du labyrinthe
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {onSetEnvironmentMode && (
                   <button
                     type="button"
                     onClick={() => onSetEnvironmentMode('auto')}
-                    className={`relative overflow-hidden rounded-xl border p-2.5 h-16 flex flex-col justify-end text-left transition-all cursor-pointer col-span-2 sm:col-span-3 ${
+                    className={`relative overflow-hidden rounded-xl border p-3 min-h-[60px] flex flex-col justify-end text-left transition-colors duration-150 cursor-pointer col-span-2 sm:col-span-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                       environmentMode === 'auto'
-                        ? 'border-amber-400 ring-1 ring-amber-400/60 bg-gradient-to-r from-amber-500/20 via-emerald-500/15 to-sky-500/20'
-                        : 'border-white/15 hover:border-white/35 bg-slate-950/70'
+                        ? 'border-amber-300/75 bg-amber-400/[0.09]'
+                        : 'border-white/[0.08] hover:border-white/25 bg-white/[0.025]'
                     }`}
                   >
                     <div className="flex items-center justify-between w-full gap-1">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white truncate">
+                      <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-white truncate">
                         <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                         <span>Auto (Évolutif par chapitre)</span>
                       </span>
-                      {environmentMode === 'auto' && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
+                      {environmentMode === 'auto' && <Check className="w-4 h-4 text-amber-300 shrink-0" />}
                     </div>
-                    <span className="text-[10px] text-slate-300 truncate">
-                      Pierre → Émeraude → Glace → Magma → Crypte selon ta progression
+                    <span className="text-[11px] text-slate-400 truncate mt-0.5">
+                      Pierre → Émeraude → Glace → Magma → Crypte
                     </span>
                   </button>
                 )}
@@ -1112,21 +1051,21 @@ export function MenuOverlay({
                       type="button"
                       onClick={() => (onSetEnvironmentMode ? onSetEnvironmentMode(t.id) : onSelectTheme(t.id))}
                       title={t.desc}
-                      className={`relative overflow-hidden rounded-xl border p-2.5 h-16 flex items-end text-left transition-all cursor-pointer ${
+                      className={`relative overflow-hidden rounded-xl border p-3 h-16 flex items-end text-left transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                         active
-                          ? 'border-amber-400 ring-1 ring-amber-400/60'
-                          : 'border-white/15 hover:border-white/35'
+                          ? 'border-amber-300/80'
+                          : 'border-white/10 hover:border-white/30'
                       }`}
                     >
                       <img
                         src={tex.image}
                         alt=""
                         referrerPolicy="no-referrer"
-                        className="absolute inset-0 w-full h-full object-cover opacity-55"
+                        className="absolute inset-0 w-full h-full object-cover opacity-48"
                       />
                       <div className="absolute inset-0" style={{ background: tex.gradient }} />
                       <div className="relative flex items-center justify-between w-full gap-1">
-                        <span className="text-xs font-bold text-white drop-shadow truncate">
+                        <span className="text-xs font-semibold text-white drop-shadow truncate">
                           {t.label}
                         </span>
                         {active && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
@@ -1140,9 +1079,9 @@ export function MenuOverlay({
             <button
               type="button"
               onClick={() => setShowModesDrawer(false)}
-              className={`w-full min-h-[46px] rounded-xl text-sm ${GOLD_BTN_CLASS}`}
+              className={`w-full min-h-[48px] rounded-xl text-sm ${GOLD_BTN_CLASS}`}
             >
-              VALIDER
+              APPLIQUER
             </button>
           </div>
         </div>
