@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useModalFocus } from '../hooks/useModalFocus';
 import { Award, CheckCircle2, Crown, Lock, Play, RotateCcw, Shield, Star, Trophy, X } from 'lucide-react';
 import { ACHIEVEMENTS } from '../game/achievements';
 import { DIFFICULTIES, DIFFICULTY_BY_ID } from '../game/config';
@@ -46,6 +47,8 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
   onClose,
   onSelectLevel,
 }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useModalFocus(open, dialogRef);
   const [tab, setTab] = useState<'levels' | 'stats' | 'achievements'>('levels');
   const [diff, setDiff] = useState<DifficultyId>(currentDifficulty);
   const [selectedChapterId, setSelectedChapterId] = useState<ChapterId>('stone');
@@ -77,14 +80,9 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 backdrop-blur-sm animate-screen-fade"
-      style={{
-        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
-        paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
-      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 backdrop-blur-sm animate-screen-fade pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
       role="dialog"
+      ref={dialogRef}
       aria-modal="true"
       aria-label="Progression et chapitres"
       onClick={onClose}

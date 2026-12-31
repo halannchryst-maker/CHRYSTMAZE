@@ -1,3 +1,15 @@
+import '@fontsource/cinzel/latin-600.css';
+import '@fontsource/cinzel/latin-700.css';
+import '@fontsource/cinzel/latin-ext-600.css';
+import '@fontsource/cinzel/latin-ext-700.css';
+import '@fontsource/plus-jakarta-sans/latin-400.css';
+import '@fontsource/plus-jakarta-sans/latin-500.css';
+import '@fontsource/plus-jakarta-sans/latin-600.css';
+import '@fontsource/plus-jakarta-sans/latin-700.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-400.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-500.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-600.css';
+import '@fontsource/plus-jakarta-sans/latin-ext-700.css';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
@@ -33,13 +45,17 @@ const ensureOfficialFavicon = () => {
 
 ensureOfficialFavicon();
 
-// Register PWA service worker only in production; in dev, clear stale SW/caches
+// Notify app cleanly when a new PWA version is ready instead of force-reloading mid-game
 if ('serviceWorker' in navigator) {
   if (import.meta.env.PROD) {
-    registerSW({
+    const updateSW = registerSW({
       immediate: true,
       onNeedRefresh() {
-        window.location.reload();
+        window.dispatchEvent(
+          new CustomEvent('chrystmaze:sw-update', {
+            detail: { apply: () => void updateSW(true) },
+          }),
+        );
       },
     });
   } else {
@@ -53,6 +69,16 @@ if ('serviceWorker' in navigator) {
     }
   }
 }
+
+// Recover gracefully if a lazy-loaded chunk fails after a new deployment
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  window.dispatchEvent(
+    new CustomEvent('chrystmaze:sw-update', {
+      detail: { apply: () => window.location.reload() },
+    }),
+  );
+});
 
 const rootEl = document.getElementById('root')!;
 createRoot(rootEl).render(

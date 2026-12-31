@@ -28,6 +28,13 @@ export const SAVE_VERSION = 3;
 export const SAVE_STORAGE_KEY = 'chrystmaze_save_v3';
 export const SAVE_V2_BACKUP_KEY = 'chrystmaze_save_v2';
 export const MAX_SAVE_SLOTS = 20;
+export const MAX_SAVE_JSON_BYTES = 1_000_000;
+const MAX_LEVEL_ENTRIES = 1000;
+const MAX_CUSTOM_LEVELS = 50;
+const MAX_ACHIEVEMENTS = 200;
+const MAX_CLAIMED_REWARDS = 50;
+const VALID_LEVEL_KEY_RE = /^(facile|normale|difficile):[1-9]\d{0,2}$/;
+const UNSAFE_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 // Legacy keys read safely for automatic one-time migration without deleting them
 const LEGACY_KEYS = {
@@ -179,8 +186,11 @@ function getStorage(): Storage | null {
 
 function normalizeLevelProgressMap(raw: unknown): Record<string, LevelProgress> {
   const out: Record<string, LevelProgress> = {};
-  if (!raw || typeof raw !== 'object') return out;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  let count = 0;
   for (const [k, v] of Object.entries(raw as Record<string, Partial<LevelProgress>>)) {
+    if (count >= MAX_LEVEL_ENTRIES) break;
+    if (UNSAFE_OBJECT_KEYS.has(k) || !VALID_LEVEL_KEY_RE.test(k)) continue;
     if (!v || typeof v !== 'object') continue;
     out[k] = {
       completed: Boolean(v.completed),
@@ -189,6 +199,7 @@ function normalizeLevelProgressMap(raw: unknown): Record<string, LevelProgress> 
       bestScore: Math.max(0, Math.floor(clamp(v.bestScore ?? 0, 0, 1e9, 0))),
       plays: Math.max(0, Math.floor(clamp(v.plays ?? 0, 0, 1e7, 0))),
     };
+    count += 1;
   }
   return out;
 }
@@ -226,7 +237,13 @@ function normalizeSaveSlot(raw: unknown): SaveSlot | null {
     completedLevels,
     levelProgress: normalizeLevelProgressMap(s.levelProgress),
     claimedChapterRewards: Array.isArray(s.claimedChapterRewards)
-      ? Array.from(new Set(s.claimedChapterRewards.filter((id): id is string => typeof id === 'string')))
+      ? Array.from(
+          new Set(
+            s.claimedChapterRewards
+              .filter((id): id is string => typeof id === 'string' && id.trim().length > 0 && id.length <= 64)
+              .map((id) => id.trim()),
+          ),
+        ).slice(0, MAX_CLAIMED_REWARDS)
       : [],
     evolution: normalizeEvolution(s.evolution),
     totalScore: Math.max(0, Math.floor(clamp(s.totalScore ?? 0, 0, 1e9, 0))),
@@ -335,15 +352,33 @@ export function normalizeSave(raw: unknown): SaveDataV2 {
 
   if (Array.isArray(obj.achievements)) {
     base.achievements = Array.from(
-      new Set(obj.achievements.filter((a): a is AchievementId => typeof a === 'string')),
-    ) as AchievementId[];
+      new Set(
+        obj.achievements
+          .filter((a): a is AchievementId => typeof a === 'string' && a.trim().length > 0 && a.length <= 64)
+          .map((a) => a.trim() as AchievementId),
+      ),
+    ).slice(0, MAX_ACHIEVEMENTS);
   }
 
   if (Array.isArray(obj.customLevels)) {
-    base.customLevels = obj.customLevels.filter(
-      (lvl): lvl is CustomLevelData =>
-        Boolean(lvl && typeof lvl === 'object' && typeof lvl.id === 'string' && Array.isArray(lvl.grid)),
-    );
+    base.customLevels = obj.customLevels
+      .filter(
+        (lvl): lvl is CustomLevelData =>
+          Boolean(
+            lvl &&
+              typeof lvl === 'object' &&
+              typeof lvl.id === 'string' &&
+              lvl.id.trim().length > 0 &&
+              lvl.id.length <= 64 &&
+              Array.isArray(lvl.grid) &&
+              lvl.grid.length >= 5 &&
+              lvl.grid.length <= 25 &&
+              Array.isArray(lvl.grid[0]) &&
+              lvl.grid[0].length >= 5 &&
+              lvl.grid[0].length <= 35,
+          ),
+      )
+      .slice(0, MAX_CUSTOM_LEVELS);
   }
 
   // Normalize legacy savedRun checkpoint
@@ -382,7 +417,9 @@ export function normalizeSave(raw: unknown): SaveDataV2 {
         slots.push(normalized);
       }
     }
-    base.saveSlots = slots;
+    base.saveSlots = slots
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, MAX_SAVE_SLOTS);
   }
 
   // Automatic lossless migration from v2 savedRun / levels into a preserved SaveSlot
@@ -609,9 +646,12 @@ export function importSaveJson(
   jsonText: string,
   customStorage?: Storage,
 ): { ok: true; save: SaveDataV2 } | { ok: false; error: string } {
+  if (typeof jsonText !== 'string' || jsonText.length > MAX_SAVE_JSON_BYTES) {
+    return { ok: false, error: 'Fichier de sauvegarde trop volumineux (max 1 Mo).' };
+  }
   try {
     const parsed = JSON.parse(jsonText);
-    if (!parsed || typeof parsed !== 'object') {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return { ok: false, error: 'Format JSON invalide.' };
     }
     const normalized = normalizeSave(parsed);

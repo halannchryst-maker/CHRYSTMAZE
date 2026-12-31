@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useModalFocus } from '../hooks/useModalFocus';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -98,6 +99,8 @@ function resizeLevelGrid(prev: CustomLevelData, newCols: number, newRows: number
 }
 
 export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClose, onTestLevel }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useModalFocus(open, dialogRef);
   const [level, setLevel] = useState<CustomLevelData>(() => {
     const saved = loadSave().customLevels;
     return saved[0] ?? createEmptyCustomLevel('Niveau Perso 1', 15, 11);
@@ -274,14 +277,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({ open, onClos
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm"
-      style={{
-        paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
-        paddingLeft: 'max(0.5rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
-      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]"
       role="dialog"
+      ref={dialogRef}
       aria-modal="true"
       aria-label="Éditeur de niveaux"
       onClick={onClose}

@@ -9,8 +9,7 @@ export function OfflineBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-full bg-amber-500/95 px-3.5 py-1.5 text-xs font-semibold text-slate-950 shadow-lg"
-      style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}
+      className="pointer-events-none fixed left-1/2 -translate-x-1/2 top-[max(0.75rem,env(safe-area-inset-top))] z-50 flex items-center gap-2 rounded-full bg-amber-500/95 px-3.5 py-1.5 text-xs font-semibold text-slate-950 shadow-lg"
     >
       <WifiOff className="w-3.5 h-3.5 shrink-0" />
       <span>Mode hors ligne — jeu disponible</span>

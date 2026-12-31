@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useModalFocus } from '../hooks/useModalFocus';
 import {
   Check,
   Crosshair,
@@ -221,6 +222,8 @@ export function EvolutionModal({
   onSelectCharacter,
   onEvolved,
 }: EvolutionModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useModalFocus(open, dialogRef);
   const [selectedId, setSelectedId] = useState<CharacterId>(initialCharacter);
   const [error, setError] = useState<string | null>(null);
   const [celebration, setCelebration] = useState<{
@@ -261,6 +264,7 @@ export function EvolutionModal({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 backdrop-blur-sm p-2 sm:p-4 animate-screen-fade"
       onClick={onClose}
       role="dialog"

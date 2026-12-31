@@ -13,6 +13,7 @@ android {
     defaultConfig {
         applicationId "com.chryst.maze"
         minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode (project.findProperty("CHRYSTMAZE_VERSION_CODE") ?: System.getenv("ANDROID_VERSION_CODE") ?: 1) as Integer
         versionName (project.findProperty("CHRYSTMAZE_VERSION_NAME") ?: System.getenv("ANDROID_VERSION_NAME") ?: "1.0.0") as String
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { useModalFocus } from '../hooks/useModalFocus';
 import { Check, CheckCircle2, Clock, FolderOpen, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import { CHARACTER_BY_ID, DIFFICULTY_BY_ID } from '../game/config';
 import { CAMPAIGN_LEVEL_COUNT, getLevelName } from '../game/levels';
@@ -44,6 +45,8 @@ export const SavesModal: React.FC<SavesModalProps> = ({
   onNewGame,
   onSlotsChanged,
 }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useModalFocus(open, dialogRef);
   const [refreshTick, setRefreshTick] = useState(0);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
@@ -85,14 +88,9 @@ export const SavesModal: React.FC<SavesModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 backdrop-blur-sm animate-screen-fade"
-      style={{
-        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
-        paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
-      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 backdrop-blur-sm animate-screen-fade pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
       role="dialog"
+      ref={dialogRef}
       aria-modal="true"
       aria-label="Mes sauvegardes"
       onClick={onClose}

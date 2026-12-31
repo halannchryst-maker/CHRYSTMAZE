@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { GameHud } from './components/GameHud';
 import { MenuOverlay } from './components/MenuOverlay';
 import { OfflineBanner } from './components/OfflineBanner';
+import { SwUpdateToast } from './components/SwUpdateToast';
 import { TutorialOverlay, type TutorialSteps } from './components/TutorialOverlay';
 
 const GuideModal = lazy(() => import('./components/GuideModal').then((m) => ({ default: m.GuideModal })));
@@ -343,10 +344,15 @@ export default function App() {
       engine.resize(window.innerWidth, window.innerHeight);
     };
 
+    let orientationTimer: number | null = null;
     const handleOrientation = () => {
       engine.clearInputs();
       handleResize();
-      window.setTimeout(handleResize, 120);
+      if (orientationTimer !== null) window.clearTimeout(orientationTimer);
+      orientationTimer = window.setTimeout(() => {
+        orientationTimer = null;
+        handleResize();
+      }, 120);
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -431,6 +437,7 @@ export default function App() {
     }
 
     return () => {
+      if (orientationTimer !== null) window.clearTimeout(orientationTimer);
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleOrientation);
       window.removeEventListener('keydown', handleKeyDown);
@@ -450,6 +457,7 @@ export default function App() {
   return (
     <main className={`relative w-full h-[100dvh] overflow-hidden bg-[#080c17] select-none ${reducedMotion ? 'reduce-motion' : ''}`}>
       <OfflineBanner />
+      <SwUpdateToast />
       <canvas
         ref={canvasRef}
         onMouseMove={(e) => engineRef.current?.handleMouseMove(e.clientX, e.clientY)}

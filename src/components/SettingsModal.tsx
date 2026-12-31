@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { useModalFocus } from '../hooks/useModalFocus';
 import { Download, RotateCcw, Sliders, Smartphone, Sparkles, Upload, Volume2, VolumeX, X } from 'lucide-react';
 import { DEFAULT_TOUCH_CONTROLS, exportSaveJson, getLastStorageError, importSaveJson, loadSave, updateSave } from '../game/storage';
 import type { GraphicsQuality, HudSnapshot, TouchControlsConfig } from '../game/types';
@@ -43,6 +44,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSaveImported,
   onToggleDevMode,
 }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useModalFocus(open, dialogRef);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [versionTaps, setVersionTaps] = useState(0);
   const tapTimerRef = useRef<number | null>(null);
@@ -116,14 +119,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm"
-      style={{
-        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
-        paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
-      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
       role="dialog"
+      ref={dialogRef}
       aria-modal="true"
       aria-label="Paramètres"
       onClick={onClose}

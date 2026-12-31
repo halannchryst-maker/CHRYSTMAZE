@@ -412,4 +412,60 @@ describe('Versioned storage & migration', () => {
       resetSaveCache();
     }
   });
+
+  it('rejects oversized save JSON, arrays, unsafe level keys, and enforces collection caps', async () => {
+    const { MAX_SAVE_JSON_BYTES, MAX_SAVE_SLOTS } = await import('../storage');
+    const store = createMemoryStorage();
+
+    // Oversized import rejected
+    const huge = 'x'.repeat(MAX_SAVE_JSON_BYTES + 1);
+    expect(importSaveJson(huge, store).ok).toBe(false);
+
+    // Non-object root rejected
+    expect(importSaveJson('[1,2,3]', store).ok).toBe(false);
+
+    // Unsafe and malformed level keys dropped while valid ones preserved
+    const rawWithUnsafe = JSON.parse('{"levels":{"__proto__":{"completed":true},"constructor":{"completed":true},"badkey":{"completed":true},"normale:1":{"completed":true,"stars":3,"bestScore":500,"plays":1}}}');
+    const normalized = normalizeSave(rawWithUnsafe);
+    expect(Object.keys(normalized.levels)).toEqual(['normale:1']);
+    expect(normalized.levels['normale:1'].bestScore).toBe(500);
+
+    // Slot cap enforced during normalization (keeps newest MAX_SAVE_SLOTS)
+    const manySlots = Array.from({ length: MAX_SAVE_SLOTS + 8 }, (_, idx) => ({
+      id: `slot_${idx}`,
+      name: `Slot ${idx}`,
+      character: 'Sorcier',
+      difficulty: 'normale',
+      gameMode: 'classic',
+      theme: 'classic',
+      runSeed: idx + 1,
+      currentLevel: 1,
+      completedLevels: [],
+      levelProgress: {},
+      totalScore: idx,
+      elapsedSeconds: 0,
+      enemiesDefeated: 0,
+      trapCharges: 2,
+      status: 'in_progress',
+      createdAt: idx * 100,
+      updatedAt: idx * 100,
+    }));
+    const capped = normalizeSave({ saveSlots: manySlots });
+    expect(capped.saveSlots.length).toBe(MAX_SAVE_SLOTS);
+    expect(capped.saveSlots[0].id).toBe(`slot_${MAX_SAVE_SLOTS + 7}`);
+
+    // Invalid custom levels dropped
+    const withBadCustom = normalizeSave({
+      customLevels: [
+        { id: '', grid: [[0]] },
+        { id: 'too_small', grid: [[1, 1], [1, 1]] },
+        {
+          id: 'valid_lvl',
+          grid: Array.from({ length: 5 }, () => Array.from({ length: 5 }, () => 0)),
+        },
+      ],
+    });
+    expect(withBadCustom.customLevels.length).toBe(1);
+    expect(withBadCustom.customLevels[0].id).toBe('valid_lvl');
+  });
 });

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useModalFocus } from '../hooks/useModalFocus';
 import { BookOpen, Compass, Gamepad2, Lightbulb, ShieldAlert, Sparkles, Users, X, Play } from 'lucide-react';
 import { BUBBLE_META, CHARACTERS, DIFFICULTIES } from '../game/config';
 import type { BubbleType } from '../game/types';
@@ -43,17 +44,14 @@ const CONTROLS: { action: string; keyboard: string; other: string }[] = [
 ];
 
 export function GuideModal({ onClose, onStartTutorial }: GuideModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useModalFocus(true, dialogRef);
   const [tab, setTab] = useState<GuideTab>('objectif');
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#06080d]/84 backdrop-blur-sm animate-screen-fade"
-      style={{
-        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
-        paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
-      }}
+      ref={dialogRef}
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#06080d]/84 backdrop-blur-sm animate-screen-fade pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="guide-modal-title"

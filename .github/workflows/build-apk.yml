@@ -46,7 +46,7 @@ jobs:
         run: node scripts/apply-android-assets.mjs
 
       - name: Sync Capacitor Android
-        run: npx cap sync android
+        run: npx --yes @capacitor/cli@9 sync android
 
       - name: Verify official Android icon & Splash Screen after sync
         run: |
