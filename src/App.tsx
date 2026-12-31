@@ -60,8 +60,8 @@ const INITIAL_HUD: HudSnapshot = {
   companionCharges: 0,
   companionChargesNeeded: 5,
   trackIndex: 0,
-  trackName: 'Ombres du Labyrinthe',
-  trackCount: 5,
+  trackName: 'Thème de ChrystMaze',
+  trackCount: 9,
   playlistAuto: true,
   effects: [],
   fireReadyRatio: 1,
@@ -177,6 +177,7 @@ export default function App() {
   }, []);
 
   const toggleReducedMotion = useCallback(() => {
+    engineRef.current?.playNav();
     setReducedMotion((prev) => {
       const next = !prev;
       try {
@@ -281,12 +282,15 @@ export default function App() {
   const openGuide = useCallback(() => {
     if (hud.screen === 'PLAYING') {
       engineRef.current?.togglePause();
+    } else {
+      engineRef.current?.playNav();
     }
     setGuideOpen(true);
     guideOpenRef.current = true;
   }, [hud.screen]);
 
   const closeGuide = useCallback(() => {
+    engineRef.current?.playNav();
     setGuideOpen(false);
     guideOpenRef.current = false;
   }, []);
@@ -396,10 +400,15 @@ export default function App() {
       engine.setBackgrounded(false);
     };
 
+    const handleFirstPointerUnlock = () => {
+      engine.unlockAudio();
+    };
+
     window.addEventListener('resize', handleResize);
     window.addEventListener('orientationchange', handleOrientation);
     window.addEventListener('keydown', handleKeyDown, { passive: false });
     window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('pointerdown', handleFirstPointerUnlock, { capture: true, passive: true });
     window.addEventListener('blur', handleBlur);
     window.addEventListener('pagehide', handlePageHide);
     window.addEventListener('pageshow', handlePageShow);
@@ -415,6 +424,7 @@ export default function App() {
       window.removeEventListener('orientationchange', handleOrientation);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('pointerdown', handleFirstPointerUnlock, { capture: true });
       window.removeEventListener('blur', handleBlur);
       window.removeEventListener('pagehide', handlePageHide);
       window.removeEventListener('pageshow', handlePageShow);
@@ -459,11 +469,20 @@ export default function App() {
           saveSlotsCount={hud.saveSlotsCount}
           onStart={startGame}
           onContinue={() => engineRef.current?.continueSavedRun()}
-          onOpenSaves={() => setSavesOpen(true)}
+          onOpenSaves={() => {
+            engineRef.current?.playNav();
+            setSavesOpen(true);
+          }}
           onOpenGuide={openGuide}
           onStartTutorial={launchTutorial}
-          onOpenProgress={() => setProgressOpen(true)}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenProgress={() => {
+            engineRef.current?.playNav();
+            setProgressOpen(true);
+          }}
+          onOpenSettings={() => {
+            engineRef.current?.playNav();
+            setSettingsOpen(true);
+          }}
           onSelectCharacter={(id) => engineRef.current?.setCharacter(id)}
           onSelectDifficulty={(id) => engineRef.current?.setDifficulty(id)}
           onSelectGameMode={(mode) => engineRef.current?.setGameMode(mode)}
@@ -490,7 +509,10 @@ export default function App() {
             engineRef.current?.toggleMinimap();
           }}
           onOpenGuide={openGuide}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => {
+            engineRef.current?.playNav();
+            setSettingsOpen(true);
+          }}
           onStartTutorial={launchTutorial}
           onVolumeChange={(v) => engineRef.current?.setVolume(v)}
           onPrevTrack={() => engineRef.current?.prevTrack()}
@@ -541,7 +563,10 @@ export default function App() {
             hud={hud}
             touchConfig={touchConfig}
             devModeEnabled={devFlags.enabled}
-            onClose={() => setSettingsOpen(false)}
+            onClose={() => {
+              engineRef.current?.playNav();
+              setSettingsOpen(false);
+            }}
             onMusicVolume={(v) => engineRef.current?.setMusicVolume(v)}
             onSfxVolume={(v) => engineRef.current?.setSfxVolume(v)}
             onToggleMute={() => engineRef.current?.toggleMute()}
@@ -559,7 +584,10 @@ export default function App() {
             open={progressOpen}
             currentDifficulty={hud.difficulty}
             unlockAllLevels={devFlags.unlockAllLevels}
-            onClose={() => setProgressOpen(false)}
+            onClose={() => {
+              engineRef.current?.playNav();
+              setProgressOpen(false);
+            }}
             onSelectLevel={(diff: DifficultyId, lvl: number) => {
               setProgressOpen(false);
               engineRef.current?.replayLevel(diff, lvl);
@@ -571,7 +599,10 @@ export default function App() {
           <SavesModal
             open={savesOpen}
             activeSlotId={hud.activeSaveSlotId}
-            onClose={() => setSavesOpen(false)}
+            onClose={() => {
+              engineRef.current?.playNav();
+              setSavesOpen(false);
+            }}
             onContinueSlot={(slotId) => {
               setSavesOpen(false);
               engineRef.current?.continueSavedRun(slotId);

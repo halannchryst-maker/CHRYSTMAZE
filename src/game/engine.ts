@@ -335,6 +335,9 @@ export class LabyrintheEngine {
       this.hudEmitAccum += dt;
       if (this.hudEmitAccum >= 0.08) {
         this.hudEmitAccum = 0;
+        if (!this.backgrounded && this.screen === 'PLAYING') {
+          this.syncMusic();
+        }
         this.emitHud();
       }
       this.rafId = requestAnimationFrame(tick);
@@ -387,7 +390,17 @@ export class LabyrintheEngine {
     this.compactTouch = enabled;
   }
 
+  public unlockAudio() {
+    this.audio.unlock();
+  }
+
+  public playNav() {
+    this.audio.unlock();
+    this.audio.play('nav');
+  }
+
   public setCharacter(id: CharacterId) {
+    this.audio.unlock();
     this.characterId = id;
     updateSave((s) => {
       s.preferences.lastCharacter = id;
@@ -397,6 +410,7 @@ export class LabyrintheEngine {
   }
 
   public setDifficulty(id: DifficultyId) {
+    this.audio.unlock();
     this.difficultyId = id;
     updateSave((s) => {
       s.preferences.lastDifficulty = id;
@@ -406,6 +420,7 @@ export class LabyrintheEngine {
   }
 
   public setGameMode(mode: GameModeId) {
+    this.audio.unlock();
     this.gameMode = mode;
     const save = updateSave((s) => {
       s.preferences.lastMode = mode;
@@ -417,6 +432,7 @@ export class LabyrintheEngine {
 
   public setTheme(theme: DecorThemeId) {
     if (!(theme in DECOR_THEME_BY_ID)) return;
+    this.audio.unlock();
     this.themeId = theme;
     updateSave((s) => {
       s.preferences.theme = theme;
@@ -435,8 +451,13 @@ export class LabyrintheEngine {
   }
 
   public setScreen(screen: GameScreenState) {
+    const changed = this.screen !== screen;
     this.screen = screen;
     this.syncMusic();
+    if (changed) {
+      this.audio.unlock();
+      this.audio.play('nav');
+    }
     this.emitHud();
   }
 
@@ -814,9 +835,11 @@ export class LabyrintheEngine {
     } else if (this.screen === 'PLAYING') {
       const hasBoss = this.enemies.some((e) => e.archetype === 'guardian');
       const chasing = this.enemies.some((e) => e.state === 'chase');
+      const portalUnlocked = this.gameMode !== 'arena' && this.keysTotal > 0 && this.keysCollected >= this.keysTotal;
       if (hasBoss) this.audio.setMusicMode('boss');
       else if (this.player.hp <= 1) this.audio.setMusicMode('danger');
       else if (chasing) this.audio.setMusicMode('suspense');
+      else if (portalUnlocked || this.enemies.length === 0) this.audio.setMusicMode('calm');
       else this.audio.setMusicMode('play');
     } else {
       this.audio.setMusicMode('menu');
@@ -829,6 +852,7 @@ export class LabyrintheEngine {
   }
 
   public toggleMinimap() {
+    this.audio.unlock();
     this.minimapVisible = !this.minimapVisible;
     updateSave((s) => {
       s.preferences.minimapVisible = this.minimapVisible;
@@ -895,6 +919,7 @@ export class LabyrintheEngine {
   }
 
   public togglePause() {
+    this.audio.unlock();
     if (this.screen === 'PLAYING') {
       this.clearInputs();
       this.screen = 'PAUSED';
@@ -910,6 +935,7 @@ export class LabyrintheEngine {
   }
 
   public returnToMenu() {
+    this.audio.unlock();
     this.clearInputs();
     this.screen = 'TITLE_MENU';
     this.syncMusic();
@@ -982,12 +1008,16 @@ export class LabyrintheEngine {
   }
 
   public handleCanvasClick(clientX: number, clientY: number) {
+    this.audio.unlock();
     if (this.screen !== 'PLAYING') return;
     this.handleMouseMove(clientX, clientY);
     this.tryPlayerShoot(true);
   }
 
   public setTouchMove(dx: number, dy: number) {
+    if (dx !== 0 || dy !== 0) {
+      this.audio.unlock();
+    }
     this.touchMove.x = dx;
     this.touchMove.y = dy;
   }
@@ -1053,7 +1083,9 @@ export class LabyrintheEngine {
     const py = this.player.y + this.player.size / 2;
 
     this.player.abilityCooldown = profile.abilityCooldown;
-    this.audio.play('trap');
+    if (this.characterId !== 'Archer' && this.characterId !== 'Robot') {
+      this.audio.play('trap');
+    }
 
     switch (this.characterId) {
       case 'Sorcier': {
@@ -2543,6 +2575,7 @@ export class LabyrintheEngine {
     }
 
     this.screen = 'LEVEL_COMPLETE';
+    this.syncMusic();
     this.audio.play('level');
     this.emitHud();
   }
@@ -2757,6 +2790,8 @@ export class LabyrintheEngine {
 
     if (this.player.hp <= 0) {
       this.triggerGameOver();
+    } else {
+      this.syncMusic();
     }
   }
 

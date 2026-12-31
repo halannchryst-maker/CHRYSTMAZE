@@ -61,13 +61,27 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2,mp3}'],
-          globIgnores: ['android-assets/**', 'splash-*.png', 'assets/aistudio/**', 'src/assets/**'],
+          globIgnores: ['android-assets/**', 'splash-*.png', 'assets/aistudio/**', 'assets/sounds/music/**', 'src/assets/**'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
           ignoreURLParametersMatching: [/^v$/],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/sounds\/music\/.*\.mp3$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'chrystmaze-music-cache',
+                expiration: {
+                  maxEntries: 20,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

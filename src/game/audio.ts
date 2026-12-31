@@ -1,100 +1,5 @@
 import { loadSave, updateSave } from './storage';
 
-export interface MusicTrackDef {
-  id: string;
-  name: string;
-  stepMs: number;
-  padType: OscillatorType;
-  filterHz: number;
-  heartbeat: boolean;
-  arpWave: OscillatorType;
-  chords: number[][];
-  stepsPerCycle: number;
-}
-
-export const MUSIC_TRACKS: MusicTrackDef[] = [
-  {
-    id: 'shadows',
-    name: 'Ombres du Labyrinthe',
-    stepMs: 1650,
-    padType: 'sawtooth',
-    filterHz: 210,
-    heartbeat: true,
-    arpWave: 'triangle',
-    stepsPerCycle: 16,
-    chords: [
-      [110.0, 164.81, 220.0, 261.63],   // Am
-      [103.83, 155.56, 207.65, 246.94], // G#dim tension
-      [98.0, 146.83, 196.0, 233.08],    // Gm
-      [87.31, 130.81, 174.61, 220.0],   // Fmaj7 dark
-    ],
-  },
-  {
-    id: 'stalker',
-    name: 'Traque Souterraine',
-    stepMs: 1380,
-    padType: 'sawtooth',
-    filterHz: 260,
-    heartbeat: true,
-    arpWave: 'square',
-    stepsPerCycle: 20,
-    chords: [
-      [82.41, 123.47, 164.81, 196.0],   // Em phrygian
-      [87.31, 130.81, 174.61, 207.65],  // F
-      [73.42, 110.0, 146.83, 185.0],    // D
-      [77.78, 123.47, 164.81, 246.94],  // tension
-    ],
-  },
-  {
-    id: 'obsidian',
-    name: 'Cœur d’Obsidienne',
-    stepMs: 1520,
-    padType: 'triangle',
-    filterHz: 185,
-    heartbeat: true,
-    arpWave: 'sine',
-    stepsPerCycle: 16,
-    chords: [
-      [65.41, 98.0, 155.56, 196.0],     // Cm
-      [61.74, 92.5, 146.83, 185.0],     // B tension
-      [58.27, 87.31, 138.59, 174.61],   // Bbm
-      [65.41, 103.83, 155.56, 196.0],   // Ab/C
-    ],
-  },
-  {
-    id: 'crimson_mist',
-    name: 'Brume Écarlate',
-    stepMs: 1180,
-    padType: 'sawtooth',
-    filterHz: 310,
-    heartbeat: true,
-    arpWave: 'sawtooth',
-    stepsPerCycle: 24,
-    chords: [
-      [92.5, 138.59, 185.0, 220.0],     // F#m
-      [98.0, 146.83, 196.0, 233.08],    // G
-      [82.41, 123.47, 164.81, 207.65],  // E
-      [92.5, 130.81, 185.0, 261.63],    // tritone suspense
-    ],
-  },
-  {
-    id: 'last_corridor',
-    name: 'Le Dernier Couloir',
-    stepMs: 1280,
-    padType: 'sawtooth',
-    filterHz: 290,
-    heartbeat: true,
-    arpWave: 'triangle',
-    stepsPerCycle: 20,
-    chords: [
-      [73.42, 110.0, 146.83, 174.61],   // Dm
-      [69.3, 103.83, 138.59, 174.61],   // C# tension
-      [65.41, 98.0, 130.81, 164.81],    // C
-      [55.0, 110.0, 164.81, 207.65],    // A7 dark
-    ],
-  },
-];
-
 export type MusicMode =
   | 'menu'
   | 'play'
@@ -106,7 +11,303 @@ export type MusicMode =
   | 'defeat'
   | 'stopped';
 
+export interface MusicTrackDef {
+  id: string;
+  name: string;
+  url: string;
+  durationSec: number;
+  /** Relative gain compensation computed from measured mean volume (-18.8 dB target). */
+  gainScale: number;
+  /** True for short ~20-30 s musical cues/stingers rather than full-length themes. */
+  isCue: boolean;
+  /** Game moods where this track fits naturally. */
+  moods: MusicMode[];
+  /** Whether a non-playlist mood plays this track once (e.g. victory/defeat). */
+  oneShot?: boolean;
+  /** Fallback Web Audio synthesizer parameters if an audio file cannot load. */
+  stepMs: number;
+  padType: OscillatorType;
+  filterHz: number;
+  heartbeat: boolean;
+  arpWave: OscillatorType;
+  chords: number[][];
+  stepsPerCycle: number;
+}
+
+export const MENU_SIGNATURE_TRACK_ID = 'menu_theme';
+
+export const MUSIC_TRACKS: MusicTrackDef[] = [
+  {
+    id: 'menu_theme',
+    name: 'Thème de ChrystMaze',
+    url: '/assets/sounds/music/menu-theme.mp3',
+    durationSec: 180.85,
+    gainScale: 0.98,
+    isCue: false,
+    moods: ['menu', 'play'],
+    stepMs: 1650,
+    padType: 'sawtooth',
+    filterHz: 210,
+    heartbeat: true,
+    arpWave: 'triangle',
+    stepsPerCycle: 16,
+    chords: [
+      [110.0, 164.81, 220.0, 261.63],
+      [103.83, 155.56, 207.65, 246.94],
+      [98.0, 146.83, 196.0, 233.08],
+      [87.31, 130.81, 174.61, 220.0],
+    ],
+  },
+  {
+    id: 'explore_theme',
+    name: 'Écho des Couloirs',
+    url: '/assets/sounds/music/explore-theme.mp3',
+    durationSec: 175.93,
+    gainScale: 1.0,
+    isCue: false,
+    moods: ['play', 'suspense'],
+    stepMs: 1520,
+    padType: 'triangle',
+    filterHz: 195,
+    heartbeat: true,
+    arpWave: 'sine',
+    stepsPerCycle: 16,
+    chords: [
+      [65.41, 98.0, 155.56, 196.0],
+      [61.74, 92.5, 146.83, 185.0],
+      [58.27, 87.31, 138.59, 174.61],
+      [65.41, 103.83, 155.56, 196.0],
+    ],
+  },
+  {
+    id: 'boss_theme',
+    name: 'L’Éveil du Gardien',
+    url: '/assets/sounds/music/boss-theme.mp3',
+    durationSec: 116.32,
+    gainScale: 1.02,
+    isCue: false,
+    moods: ['boss', 'danger'],
+    stepMs: 1180,
+    padType: 'sawtooth',
+    filterHz: 310,
+    heartbeat: true,
+    arpWave: 'sawtooth',
+    stepsPerCycle: 24,
+    chords: [
+      [92.5, 138.59, 185.0, 220.0],
+      [98.0, 146.83, 196.0, 233.08],
+      [82.41, 123.47, 164.81, 207.65],
+      [92.5, 130.81, 185.0, 261.63],
+    ],
+  },
+  {
+    id: 'calm_flute',
+    name: 'Clairière Sereine',
+    url: '/assets/sounds/music/calm-flute.mp3',
+    durationSec: 29.34,
+    gainScale: 0.96,
+    isCue: true,
+    moods: ['calm'],
+    stepMs: 1700,
+    padType: 'sine',
+    filterHz: 240,
+    heartbeat: false,
+    arpWave: 'sine',
+    stepsPerCycle: 16,
+    chords: [
+      [130.81, 196.0, 246.94, 293.66],
+      [110.0, 164.81, 220.0, 261.63],
+      [116.54, 174.61, 220.0, 261.63],
+      [98.0, 146.83, 196.0, 246.94],
+    ],
+  },
+  {
+    id: 'calm_strings',
+    name: 'Repos du Voyageur',
+    url: '/assets/sounds/music/calm-strings.mp3',
+    durationSec: 21.34,
+    gainScale: 0.9,
+    isCue: true,
+    moods: ['calm'],
+    stepMs: 1720,
+    padType: 'triangle',
+    filterHz: 220,
+    heartbeat: false,
+    arpWave: 'triangle',
+    stepsPerCycle: 16,
+    chords: [
+      [146.83, 220.0, 261.63, 329.63],
+      [130.81, 196.0, 246.94, 293.66],
+      [110.0, 164.81, 220.0, 261.63],
+      [98.0, 146.83, 196.0, 293.66],
+    ],
+  },
+  {
+    id: 'suspense_cue',
+    name: 'Souffle d’Obsidienne',
+    url: '/assets/sounds/music/suspense-cue.mp3',
+    durationSec: 29.88,
+    gainScale: 1.05,
+    isCue: true,
+    moods: ['suspense', 'danger'],
+    stepMs: 1380,
+    padType: 'sawtooth',
+    filterHz: 250,
+    heartbeat: true,
+    arpWave: 'square',
+    stepsPerCycle: 20,
+    chords: [
+      [82.41, 123.47, 164.81, 196.0],
+      [87.31, 130.81, 174.61, 207.65],
+      [73.42, 110.0, 146.83, 185.0],
+      [77.78, 123.47, 164.81, 246.94],
+    ],
+  },
+  {
+    id: 'transition_cue',
+    name: 'Passage des Sceaux',
+    url: '/assets/sounds/music/transition-cue.mp3',
+    durationSec: 29.94,
+    gainScale: 1.05,
+    isCue: true,
+    moods: ['play'],
+    stepMs: 1280,
+    padType: 'sawtooth',
+    filterHz: 280,
+    heartbeat: true,
+    arpWave: 'triangle',
+    stepsPerCycle: 20,
+    chords: [
+      [73.42, 110.0, 146.83, 174.61],
+      [69.3, 103.83, 138.59, 174.61],
+      [65.41, 98.0, 130.81, 164.81],
+      [55.0, 110.0, 164.81, 207.65],
+    ],
+  },
+  {
+    id: 'victory_cue',
+    name: 'Porte de Cristal',
+    url: '/assets/sounds/music/victory-cue.mp3',
+    durationSec: 29.94,
+    gainScale: 1.05,
+    isCue: true,
+    moods: ['victory'],
+    oneShot: true,
+    stepMs: 1450,
+    padType: 'triangle',
+    filterHz: 320,
+    heartbeat: false,
+    arpWave: 'sine',
+    stepsPerCycle: 16,
+    chords: [
+      [130.81, 164.81, 196.0, 261.63],
+      [146.83, 185.0, 220.0, 293.66],
+      [164.81, 196.0, 246.94, 329.63],
+      [196.0, 246.94, 293.66, 392.0],
+    ],
+  },
+  {
+    id: 'defeat_cue',
+    name: 'Chute dans l’Ombre',
+    url: '/assets/sounds/music/defeat-cue.mp3',
+    durationSec: 29.94,
+    gainScale: 1.1,
+    isCue: true,
+    moods: ['defeat'],
+    oneShot: true,
+    stepMs: 1850,
+    padType: 'sawtooth',
+    filterHz: 160,
+    heartbeat: false,
+    arpWave: 'sine',
+    stepsPerCycle: 12,
+    chords: [
+      [82.41, 123.47, 155.56, 196.0],
+      [73.42, 110.0, 138.59, 174.61],
+      [65.41, 98.0, 130.81, 155.56],
+      [55.0, 82.41, 110.0, 130.81],
+    ],
+  },
+];
+
+/** Ordered track indices for each adaptive game mood. */
+export const MODE_TRACK_POOL: Record<Exclude<MusicMode, 'stopped'>, string[]> = {
+  menu: [MENU_SIGNATURE_TRACK_ID],
+  play: ['explore_theme', 'transition_cue', 'menu_theme'],
+  calm: ['calm_flute', 'calm_strings'],
+  suspense: ['suspense_cue', 'explore_theme'],
+  danger: ['boss_theme', 'suspense_cue'],
+  boss: ['boss_theme'],
+  victory: ['victory_cue'],
+  defeat: ['defeat_cue'],
+};
+
 const MAX_ACTIVE_CLONES = 8;
+const MAX_ACTIVE_VOICES = 14;
+const ONSET_SAFETY_MARGIN_SEC = 0.002;
+const ONSET_AMPLITUDE_THRESHOLD = 0.012;
+const FADE_TICK_MS = 33;
+const MOOD_HYSTERESIS_MS = 2400;
+
+export const SFX_FILES = {
+  bubble: '/assets/sounds/bubble.mp3',
+  nav: '/assets/sounds/nav.mp3',
+  shoot: '/assets/sounds/shoot.mp3',
+  pause: '/assets/sounds/pause.mp3',
+  restart: '/assets/sounds/restart.mp3',
+} as const;
+
+export type SfxFileKey = keyof typeof SFX_FILES;
+
+const SFX_GAIN_SCALE: Record<SfxFileKey, number> = {
+  bubble: 0.72,
+  nav: 0.62,
+  shoot: 0.52,
+  pause: 0.72,
+  restart: 0.75,
+};
+
+interface DecodedSfx {
+  buffer: AudioBuffer;
+  onsetSec: number;
+}
+
+interface DeckState {
+  audio: HTMLAudioElement;
+  trackIndex: number;
+  baseGain: number;
+}
+
+function findTrackIndexById(id: string): number {
+  const idx = MUSIC_TRACKS.findIndex((t) => t.id === id);
+  return idx >= 0 ? idx : 0;
+}
+
+/**
+ * Finds the first non-silent sample offset inside a decoded AudioBuffer so
+ * MP3 encoder padding / leading silence never delays touch or key feedback.
+ */
+export function detectOnsetOffset(
+  channelData: ArrayLike<number>[],
+  sampleRate: number,
+  threshold = ONSET_AMPLITUDE_THRESHOLD,
+  maxTrimSec = 0.45,
+): number {
+  if (!channelData.length || sampleRate <= 0) return 0;
+  const length = channelData[0].length;
+  const maxSamples = Math.min(length, Math.floor(sampleRate * maxTrimSec));
+  for (let i = 0; i < maxSamples; i++) {
+    let peak = 0;
+    for (let c = 0; c < channelData.length; c++) {
+      const v = Math.abs(channelData[c][i]);
+      if (v > peak) peak = v;
+    }
+    if (peak >= threshold) {
+      return Math.max(0, i / sampleRate - ONSET_SAFETY_MARGIN_SEC);
+    }
+  }
+  return 0;
+}
 
 export class SoundManager {
   private muted = false;
@@ -117,17 +318,34 @@ export class SoundManager {
   private trackIndex = 0;
   private lastAutoTrackIndex = -1;
   private playlistAuto = true;
+  private manualTrackOverride = false;
+  private usingRealMusic = false;
+  private musicFailedUrls = new Set<string>();
+  private pendingMusicStart = false;
+  private lastMoodSwitchAt = 0;
+  private duckMultiplier = 1;
+  private duckTimer: number | null = null;
+  private fadeTimer: number | null = null;
+  private decks: [DeckState, DeckState] | null = null;
+  private activeDeckIdx: 0 | 1 = 0;
   private sounds = new Map<string, HTMLAudioElement>();
+  private rawSfxData = new Map<SfxFileKey, ArrayBuffer>();
+  private decodedSfx = new Map<SfxFileKey, DecodedSfx>();
+  private decodingSfx = new Set<SfxFileKey>();
   private lastPlayedAt = new Map<string, number>();
   private activeClones = 0;
+  private activeVoices = 0;
   private audioCtx: AudioContext | null = null;
   private musicGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
   private musicTimer: number | null = null;
   private autoAdvanceTimer: number | null = null;
   private pendingSfxTimers = new Set<number>();
   private musicMode: MusicMode = 'stopped';
   private chordStep = 0;
   private suspended = false;
+  private deckEndHandlers: [(() => void) | null, (() => void) | null] = [null, null];
+  private deckErrHandlers: [(() => void) | null, (() => void) | null] = [null, null];
 
   constructor() {
     const save = loadSave();
@@ -139,13 +357,56 @@ export class SoundManager {
     this.trackIndex = Math.max(0, Math.min(MUSIC_TRACKS.length - 1, save.preferences.trackIndex));
     this.playlistAuto = save.preferences.playlistAuto;
 
+    const entries = Object.entries(SFX_FILES) as [SfxFileKey, string][];
     if (typeof Audio !== 'undefined') {
-      this.preload('bubble', '/assets/sounds/bubble.mp3');
-      this.preload('nav', '/assets/sounds/nav.mp3');
-      this.preload('shoot', '/assets/sounds/shoot.mp3');
-      this.preload('pause', '/assets/sounds/pause.mp3');
-      this.preload('restart', '/assets/sounds/restart.mp3');
+      this.initMusicDecks();
+      for (const [name, url] of entries) {
+        this.preload(name, url);
+      }
     }
+    if (typeof fetch !== 'undefined' && typeof window !== 'undefined') {
+      for (const [name, url] of entries) {
+        this.prefetchSfxBuffer(name, url);
+      }
+    }
+  }
+
+  private createDeck(index: 0 | 1): DeckState {
+    const audio = new Audio();
+    audio.preload = 'metadata';
+    audio.volume = 0;
+    audio.loop = false;
+
+    const onEnded = () => {
+      if (this.activeDeckIdx !== index || this.suspended || this.musicMode === 'stopped') return;
+      this.handleTrackEnded();
+    };
+    const onError = () => {
+      const currentUrl = MUSIC_TRACKS[this.decks?.[index].trackIndex ?? this.trackIndex]?.url;
+      if (currentUrl) {
+        this.musicFailedUrls.add(currentUrl);
+      }
+      if (this.activeDeckIdx === index && this.musicMode !== 'stopped' && !this.suspended) {
+        this.fallbackToSynthLoop();
+      }
+    };
+
+    this.deckEndHandlers[index] = onEnded;
+    this.deckErrHandlers[index] = onError;
+    audio.addEventListener('ended', onEnded);
+    audio.addEventListener('error', onError);
+
+    return { audio, trackIndex: -1, baseGain: 0 };
+  }
+
+  private initMusicDecks() {
+    this.decks = [this.createDeck(0), this.createDeck(1)];
+    this.usingRealMusic = true;
+    // Gently prime the signature menu track metadata without forcing full download
+    const sigIdx = findTrackIndexById(MENU_SIGNATURE_TRACK_ID);
+    const first = this.decks[0];
+    first.audio.src = MUSIC_TRACKS[sigIdx].url;
+    first.trackIndex = sigIdx;
   }
 
   private preload(name: string, url: string) {
@@ -153,6 +414,50 @@ export class SoundManager {
     audio.preload = 'auto';
     audio.volume = this.sfxVolume;
     this.sounds.set(name, audio);
+  }
+
+  private prefetchSfxBuffer(name: SfxFileKey, url: string) {
+    fetch(url)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => {
+        if (!buf) return;
+        this.rawSfxData.set(name, buf);
+        if (this.audioCtx) {
+          this.decodeSfxEntry(name);
+        }
+      })
+      .catch(() => undefined);
+  }
+
+  private decodeAllSfxBuffers() {
+    if (!this.audioCtx) return;
+    for (const key of this.rawSfxData.keys()) {
+      this.decodeSfxEntry(key);
+    }
+  }
+
+  private decodeSfxEntry(name: SfxFileKey) {
+    const ctx = this.audioCtx;
+    if (!ctx || this.decodedSfx.has(name) || this.decodingSfx.has(name)) return;
+    const raw = this.rawSfxData.get(name);
+    if (!raw || typeof ctx.decodeAudioData !== 'function') return;
+    this.decodingSfx.add(name);
+    // Pass a sliced copy because decodeAudioData detaches the input ArrayBuffer
+    const copy = raw.slice(0);
+    ctx
+      .decodeAudioData(copy)
+      .then((buffer) => {
+        const channels: ArrayLike<number>[] = [];
+        for (let c = 0; c < buffer.numberOfChannels; c++) {
+          channels.push(buffer.getChannelData(c));
+        }
+        const onsetSec = detectOnsetOffset(channels, buffer.sampleRate);
+        this.decodedSfx.set(name, { buffer, onsetSec });
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        this.decodingSfx.delete(name);
+      });
   }
 
   public isMuted(): boolean {
@@ -185,9 +490,10 @@ export class SoundManager {
   }
 
   public getTrackInfo() {
+    const safeIdx = Math.max(0, Math.min(MUSIC_TRACKS.length - 1, this.trackIndex));
     return {
-      index: this.trackIndex,
-      name: MUSIC_TRACKS[this.trackIndex].name,
+      index: safeIdx,
+      name: MUSIC_TRACKS[safeIdx].name,
       count: MUSIC_TRACKS.length,
       auto: this.playlistAuto,
     };
@@ -195,12 +501,20 @@ export class SoundManager {
 
   public setTrack(index: number) {
     const next = ((index % MUSIC_TRACKS.length) + MUSIC_TRACKS.length) % MUSIC_TRACKS.length;
+    this.lastAutoTrackIndex = this.trackIndex;
     this.trackIndex = next;
+    this.manualTrackOverride = true;
     this.chordStep = 0;
     updateSave((s) => {
       s.preferences.trackIndex = this.trackIndex;
     });
-    this.restartMusicLoop();
+    if (this.musicMode !== 'stopped' && !this.suspended) {
+      if (this.canUseRealTrack(next)) {
+        this.crossfadeToTrack(next, 650, true);
+      } else {
+        this.restartSynthLoop();
+      }
+    }
   }
 
   public nextTrack() {
@@ -213,6 +527,9 @@ export class SoundManager {
 
   public togglePlaylistAuto() {
     this.playlistAuto = !this.playlistAuto;
+    if (this.playlistAuto) {
+      this.manualTrackOverride = false;
+    }
     updateSave((s) => {
       s.preferences.playlistAuto = this.playlistAuto;
     });
@@ -228,7 +545,9 @@ export class SoundManager {
       s.preferences.sfxVolume = this.sfxVolume;
       s.preferences.muted = this.muted;
     });
+    this.applyActiveMusicVolume();
     this.updateMusicGain();
+    this.updateSfxGain();
   }
 
   public setMusicVolume(next: number) {
@@ -240,7 +559,11 @@ export class SoundManager {
       s.preferences.muted = this.muted;
       s.preferences.musicMuted = this.musicMuted;
     });
+    this.applyActiveMusicVolume();
     this.updateMusicGain();
+    if (this.pendingMusicStart && !this.isMusicMuted() && this.musicVolume > 0 && !this.suspended) {
+      this.tryStartPendingMusic();
+    }
   }
 
   public setSfxVolume(next: number) {
@@ -252,6 +575,7 @@ export class SoundManager {
       s.preferences.muted = this.muted;
       s.preferences.sfxMuted = this.sfxMuted;
     });
+    this.updateSfxGain();
   }
 
   public toggleMute(): boolean {
@@ -259,7 +583,12 @@ export class SoundManager {
     updateSave((s) => {
       s.preferences.muted = this.muted;
     });
+    this.applyActiveMusicVolume();
     this.updateMusicGain();
+    this.updateSfxGain();
+    if (!this.isMusicMuted() && this.musicMode !== 'stopped' && !this.suspended) {
+      this.tryStartPendingMusic();
+    }
     return this.muted;
   }
 
@@ -268,7 +597,11 @@ export class SoundManager {
     updateSave((s) => {
       s.preferences.musicMuted = this.musicMuted;
     });
+    this.applyActiveMusicVolume();
     this.updateMusicGain();
+    if (!this.isMusicMuted() && this.musicMode !== 'stopped' && !this.suspended) {
+      this.tryStartPendingMusic();
+    }
     return this.musicMuted;
   }
 
@@ -277,19 +610,74 @@ export class SoundManager {
     updateSave((s) => {
       s.preferences.sfxMuted = this.sfxMuted;
     });
+    this.updateSfxGain();
     return this.sfxMuted;
   }
 
   public unlock() {
     this.suspended = false;
     this.ensureCtx();
+    if (this.pendingMusicStart || (this.decks && this.musicMode !== 'stopped' && this.decks[this.activeDeckIdx].audio.paused && !this.isOneShotCompleted())) {
+      this.tryStartPendingMusic();
+    }
   }
 
-  /** Cleanly pauses audio timers & Web Audio when app goes to background. */
+  private isOneShotCompleted(): boolean {
+    if (!this.decks) return false;
+    const deck = this.decks[this.activeDeckIdx];
+    const track = MUSIC_TRACKS[this.trackIndex];
+    return Boolean(track?.oneShot && deck.audio.ended && !this.playlistAuto);
+  }
+
+  private tryStartPendingMusic() {
+    if (this.suspended || this.musicMode === 'stopped' || this.isMusicMuted() || this.musicVolume <= 0) {
+      return;
+    }
+    if (!this.canUseRealTrack(this.trackIndex)) {
+      this.pendingMusicStart = false;
+      this.restartSynthLoop();
+      return;
+    }
+    if (!this.decks) return;
+    const active = this.decks[this.activeDeckIdx];
+    const targetTrack = MUSIC_TRACKS[this.trackIndex];
+    const needsLoad = active.trackIndex !== this.trackIndex || !active.audio.src;
+    if (needsLoad) {
+      this.pendingMusicStart = false;
+      this.crossfadeToTrack(this.trackIndex, 850, false);
+      return;
+    }
+    if (active.audio.paused && !(targetTrack.oneShot && active.audio.ended)) {
+      this.pendingMusicStart = false;
+      const playPromise = active.audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise
+          .then(() => {
+            this.fadeDeckToTarget(this.activeDeckIdx, 500);
+          })
+          .catch(() => {
+            this.pendingMusicStart = true;
+          });
+      }
+    }
+  }
+
+  /** Cleanly pauses audio timers, music decks & Web Audio when app goes to background. */
   public suspend() {
     this.suspended = true;
+    this.clearFadeTimer();
+    this.clearDuckTimer();
     this.clearMusicTimers();
     this.clearPendingSfxTimers();
+    if (this.decks) {
+      for (const deck of this.decks) {
+        try {
+          deck.audio.pause();
+        } catch {
+          // Ignore pause errors in restricted environments
+        }
+      }
+    }
     if (this.audioCtx && this.audioCtx.state === 'running') {
       this.audioCtx.suspend().catch(() => undefined);
     }
@@ -302,20 +690,73 @@ export class SoundManager {
       this.audioCtx.resume().catch(() => undefined);
     }
     if (this.musicMode !== 'stopped') {
-      this.updateMusicGain();
-      this.restartMusicLoop();
+      if (this.canUseRealTrack(this.trackIndex) && this.decks) {
+        const active = this.decks[this.activeDeckIdx];
+        const track = MUSIC_TRACKS[this.trackIndex];
+        if (!this.isMusicMuted() && this.musicVolume > 0 && !(track.oneShot && active.audio.ended)) {
+          const p = active.audio.play();
+          if (p && typeof p.catch === 'function') {
+            p.then(() => this.fadeDeckToTarget(this.activeDeckIdx, 450)).catch(() => {
+              this.pendingMusicStart = true;
+            });
+          }
+        }
+      } else {
+        this.updateMusicGain();
+        this.restartSynthLoop();
+      }
     }
+    this.updateSfxGain();
   }
 
-  /** Releases timers and closes AudioContext to avoid leaks. */
+  /** Releases timers, detaches deck listeners and closes AudioContext to avoid leaks. */
   public destroy() {
+    this.clearFadeTimer();
+    this.clearDuckTimer();
     this.clearMusicTimers();
     this.clearPendingSfxTimers();
     this.musicMode = 'stopped';
+    this.pendingMusicStart = false;
+    if (this.decks) {
+      this.decks.forEach((deck, idx) => {
+        const onEnd = this.deckEndHandlers[idx];
+        const onErr = this.deckErrHandlers[idx];
+        if (onEnd) deck.audio.removeEventListener('ended', onEnd);
+        if (onErr) deck.audio.removeEventListener('error', onErr);
+        try {
+          deck.audio.pause();
+          deck.audio.removeAttribute('src');
+          deck.audio.load();
+        } catch {
+          // Ignore cleanup errors
+        }
+      });
+      this.decks = null;
+      this.deckEndHandlers = [null, null];
+      this.deckErrHandlers = [null, null];
+    }
+    this.decodedSfx.clear();
+    this.decodingSfx.clear();
+    this.activeVoices = 0;
     if (this.audioCtx) {
       this.audioCtx.close().catch(() => undefined);
       this.audioCtx = null;
       this.musicGain = null;
+      this.sfxGain = null;
+    }
+  }
+
+  private clearFadeTimer() {
+    if (this.fadeTimer !== null) {
+      window.clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+  }
+
+  private clearDuckTimer() {
+    if (this.duckTimer !== null) {
+      window.clearTimeout(this.duckTimer);
+      this.duckTimer = null;
     }
   }
 
@@ -346,20 +787,339 @@ export class SoundManager {
     this.pendingSfxTimers.add(id);
   }
 
+  /** Briefly lowers background music so a crystalline reward or key chime shines clearly. */
+  public duckMusic(factor = 0.45, durationMs = 950) {
+    if (this.suspended || this.musicMode === 'stopped') return;
+    this.duckMultiplier = Math.max(0.15, Math.min(1, factor));
+    this.applyActiveMusicVolume();
+    this.updateMusicGain(0.12);
+    this.clearDuckTimer();
+    this.duckTimer = window.setTimeout(() => {
+      this.duckTimer = null;
+      this.duckMultiplier = 1;
+      this.applyActiveMusicVolume();
+      this.updateMusicGain(0.32);
+    }, durationMs);
+  }
+
+  private canUseRealTrack(index: number): boolean {
+    if (!this.usingRealMusic || !this.decks) return false;
+    const track = MUSIC_TRACKS[index];
+    return Boolean(track && !this.musicFailedUrls.has(track.url));
+  }
+
+  private selectTrackForMode(mode: Exclude<MusicMode, 'stopped'>): number {
+    const poolIds = MODE_TRACK_POOL[mode];
+    const poolIndices = poolIds.map(findTrackIndexById);
+    // If current track already fits this mode, keep playing it seamlessly
+    if (poolIndices.includes(this.trackIndex)) {
+      return this.trackIndex;
+    }
+    if (poolIndices.length === 1) {
+      return poolIndices[0];
+    }
+    // Avoid immediate back-to-back repetition when choosing a fresh track
+    const candidate = poolIndices.find((idx) => idx !== this.lastAutoTrackIndex && idx !== this.trackIndex);
+    return candidate ?? poolIndices[0];
+  }
+
   public setMusicMode(mode: MusicMode) {
     if (this.musicMode === mode) return;
-    this.musicMode = mode;
 
-    if (mode === 'stopped') {
-      this.updateMusicGain(0.18);
-      this.clearMusicTimers();
+    // Gentle hysteresis between ambient exploration states prevents jarring flip-flopping
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const isCalmOscillation =
+      (this.musicMode === 'suspense' && (mode === 'play' || mode === 'calm')) ||
+      (this.musicMode === 'play' && mode === 'calm') ||
+      (this.musicMode === 'calm' && mode === 'play');
+    if (isCalmOscillation && now - this.lastMoodSwitchAt < MOOD_HYSTERESIS_MS) {
       return;
     }
 
-    this.updateMusicGain(0.35);
-    if (!this.suspended) {
-      this.restartMusicLoop();
+    const prevMode = this.musicMode;
+    this.musicMode = mode;
+    this.lastMoodSwitchAt = now;
+
+    if (mode === 'stopped') {
+      this.pendingMusicStart = false;
+      this.clearMusicTimers();
+      this.fadeOutAllDecks(320);
+      this.updateMusicGain(0.18);
+      return;
     }
+
+    // Release manual track override on major end-of-level / menu transitions so mood cues play
+    if (mode === 'victory' || mode === 'defeat') {
+      this.manualTrackOverride = false;
+    } else if (prevMode === 'victory' || prevMode === 'defeat') {
+      this.manualTrackOverride = false;
+    }
+
+    // Pin the iconic menu signature track when entering the menu from idle/end screens
+    let nextTrackIdx = this.trackIndex;
+    if (!this.manualTrackOverride) {
+      if (mode === 'menu') {
+        nextTrackIdx = findTrackIndexById(MENU_SIGNATURE_TRACK_ID);
+      } else {
+        nextTrackIdx = this.selectTrackForMode(mode);
+      }
+    }
+
+    const trackChanged = nextTrackIdx !== this.trackIndex;
+    if (trackChanged) {
+      this.lastAutoTrackIndex = this.trackIndex;
+      this.trackIndex = nextTrackIdx;
+      this.chordStep = 0;
+    }
+
+    if (this.suspended) return;
+
+    const fadeMs =
+      mode === 'victory' || mode === 'defeat'
+        ? 480
+        : mode === 'boss' || mode === 'danger'
+          ? 750
+          : mode === 'menu'
+            ? 950
+            : 1150;
+
+    if (this.canUseRealTrack(this.trackIndex)) {
+      this.clearMusicTimers();
+      const active = this.decks![this.activeDeckIdx];
+      const alreadyPlayingTarget =
+        !trackChanged && active.trackIndex === this.trackIndex && !active.audio.paused && !active.audio.ended;
+      if (alreadyPlayingTarget) {
+        this.fadeDeckToTarget(this.activeDeckIdx, 500);
+      } else {
+        this.crossfadeToTrack(this.trackIndex, fadeMs, mode === 'victory' || mode === 'defeat');
+      }
+    } else {
+      this.updateMusicGain(0.35);
+      this.restartSynthLoop();
+    }
+  }
+
+  private getTargetDeckVolume(trackIndex: number): number {
+    if (this.isMusicMuted() || this.musicVolume <= 0 || this.musicMode === 'stopped') {
+      return 0;
+    }
+    const track = MUSIC_TRACKS[trackIndex] ?? MUSIC_TRACKS[0];
+    return Math.max(0, Math.min(1, this.musicVolume * this.getRealMusicModeMix() * track.gainScale * this.duckMultiplier));
+  }
+
+  private getRealMusicModeMix(): number {
+    switch (this.musicMode) {
+      case 'boss':
+        return 0.68;
+      case 'danger':
+        return 0.64;
+      case 'suspense':
+        return 0.58;
+      case 'victory':
+        return 0.6;
+      case 'defeat':
+        return 0.56;
+      case 'calm':
+        return 0.5;
+      case 'menu':
+        return 0.56;
+      default:
+        return 0.56;
+    }
+  }
+
+  private applyActiveMusicVolume() {
+    if (!this.decks) return;
+    const active = this.decks[this.activeDeckIdx];
+    if (active.trackIndex >= 0 && this.fadeTimer === null) {
+      const target = this.getTargetDeckVolume(active.trackIndex);
+      active.baseGain = target;
+      active.audio.volume = target;
+    }
+  }
+
+  private fadeDeckToTarget(deckIdx: 0 | 1, durationMs: number) {
+    if (!this.decks) return;
+    this.clearFadeTimer();
+    const deck = this.decks[deckIdx];
+    const startVol = deck.audio.volume;
+    const targetVol = this.getTargetDeckVolume(deck.trackIndex >= 0 ? deck.trackIndex : this.trackIndex);
+    if (Math.abs(startVol - targetVol) < 0.01 || durationMs <= 0) {
+      deck.baseGain = targetVol;
+      deck.audio.volume = targetVol;
+      return;
+    }
+    const startTime = Date.now();
+    this.fadeTimer = window.setInterval(() => {
+      if (!this.decks) {
+        this.clearFadeTimer();
+        return;
+      }
+      const progress = Math.min(1, (Date.now() - startTime) / durationMs);
+      const eased = Math.sin((progress * Math.PI) / 2);
+      const currentTarget = this.getTargetDeckVolume(deck.trackIndex >= 0 ? deck.trackIndex : this.trackIndex);
+      deck.audio.volume = Math.max(0, Math.min(1, startVol + (currentTarget - startVol) * eased));
+      deck.baseGain = deck.audio.volume;
+      if (progress >= 1) {
+        this.clearFadeTimer();
+      }
+    }, FADE_TICK_MS);
+  }
+
+  private fadeOutAllDecks(durationMs: number) {
+    if (!this.decks) return;
+    this.clearFadeTimer();
+    const startVols: [number, number] = [this.decks[0].audio.volume, this.decks[1].audio.volume];
+    const startTime = Date.now();
+    this.fadeTimer = window.setInterval(() => {
+      if (!this.decks) {
+        this.clearFadeTimer();
+        return;
+      }
+      const progress = Math.min(1, (Date.now() - startTime) / durationMs);
+      const mult = Math.cos((progress * Math.PI) / 2);
+      this.decks[0].audio.volume = Math.max(0, startVols[0] * mult);
+      this.decks[1].audio.volume = Math.max(0, startVols[1] * mult);
+      if (progress >= 1) {
+        this.clearFadeTimer();
+        for (const d of this.decks) {
+          d.audio.pause();
+          d.audio.volume = 0;
+          d.baseGain = 0;
+        }
+      }
+    }, FADE_TICK_MS);
+  }
+
+  private crossfadeToTrack(trackIndex: number, fadeMs: number, forceRestart: boolean) {
+    if (!this.decks || !this.canUseRealTrack(trackIndex)) return;
+    this.clearFadeTimer();
+    this.clearMusicTimers();
+
+    const prevIdx = this.activeDeckIdx;
+    const prevDeck = this.decks[prevIdx];
+    const nextIdx: 0 | 1 = prevIdx === 0 ? 1 : 0;
+    const incomingDeck = this.decks[nextIdx];
+    const track = MUSIC_TRACKS[trackIndex];
+
+    const sameOnIncoming = incomingDeck.trackIndex === trackIndex && incomingDeck.audio.src.endsWith(track.url);
+    if (!sameOnIncoming) {
+      incomingDeck.audio.src = track.url;
+      incomingDeck.audio.preload = 'auto';
+      incomingDeck.trackIndex = trackIndex;
+    }
+    if (forceRestart || !sameOnIncoming || incomingDeck.audio.ended) {
+      try {
+        incomingDeck.audio.currentTime = 0;
+      } catch {
+        // Ignore seek errors before metadata is loaded
+      }
+    }
+
+    const startPrevVol = prevDeck.audio.paused ? 0 : prevDeck.audio.volume;
+    incomingDeck.audio.volume = 0;
+    incomingDeck.baseGain = 0;
+    this.activeDeckIdx = nextIdx;
+
+    if (this.isMusicMuted() || this.musicVolume <= 0) {
+      prevDeck.audio.pause();
+      prevDeck.audio.volume = 0;
+      return;
+    }
+
+    const playPromise = incomingDeck.audio.play();
+    const runCrossfade = () => {
+      this.pendingMusicStart = false;
+      const startTime = Date.now();
+      this.fadeTimer = window.setInterval(() => {
+        if (!this.decks) {
+          this.clearFadeTimer();
+          return;
+        }
+        const progress = Math.min(1, (Date.now() - startTime) / Math.max(80, fadeMs));
+        const gainIn = Math.sin((progress * Math.PI) / 2);
+        const gainOut = Math.cos((progress * Math.PI) / 2);
+        const target = this.getTargetDeckVolume(trackIndex);
+        incomingDeck.audio.volume = Math.max(0, Math.min(1, target * gainIn));
+        incomingDeck.baseGain = incomingDeck.audio.volume;
+        if (startPrevVol > 0.001) {
+          prevDeck.audio.volume = Math.max(0, startPrevVol * gainOut);
+        }
+        if (progress >= 1) {
+          this.clearFadeTimer();
+          prevDeck.audio.pause();
+          prevDeck.audio.volume = 0;
+          prevDeck.baseGain = 0;
+        }
+      }, FADE_TICK_MS);
+    };
+
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.then(runCrossfade).catch(() => {
+        // Likely autoplay restriction before first user interaction
+        this.pendingMusicStart = true;
+        prevDeck.audio.volume = startPrevVol;
+      });
+    } else {
+      runCrossfade();
+    }
+  }
+
+  private handleTrackEnded() {
+    if (this.musicMode === 'stopped' || this.suspended) return;
+    const finished = MUSIC_TRACKS[this.trackIndex];
+
+    // Victory & defeat cues play cleanly once without looping awkwardly
+    if (!this.manualTrackOverride && finished?.oneShot && (this.musicMode === 'victory' || this.musicMode === 'defeat')) {
+      return;
+    }
+
+    // Respect single-track repeat when playlistAuto is disabled
+    if (!this.playlistAuto || this.manualTrackOverride) {
+      if (this.canUseRealTrack(this.trackIndex)) {
+        this.crossfadeToTrack(this.trackIndex, 600, true);
+      }
+      return;
+    }
+
+    let nextIdx: number;
+    if (this.musicMode !== 'menu' && this.musicMode !== 'boss') {
+      const poolIds = MODE_TRACK_POOL[this.musicMode];
+      const pool = poolIds.map(findTrackIndexById);
+      if (pool.length > 1) {
+        const candidates = pool.filter((idx) => idx !== this.trackIndex);
+        const fresh = candidates.find((idx) => idx !== this.lastAutoTrackIndex);
+        nextIdx = fresh ?? candidates[0];
+      } else {
+        nextIdx = pool[0];
+      }
+    } else {
+      // Menu signature theme & boss theme loop seamlessly
+      nextIdx = this.trackIndex;
+    }
+
+    this.lastAutoTrackIndex = this.trackIndex;
+    this.trackIndex = nextIdx;
+    if (this.canUseRealTrack(nextIdx)) {
+      this.crossfadeToTrack(nextIdx, 900, true);
+    }
+  }
+
+  private fallbackToSynthLoop() {
+    this.clearFadeTimer();
+    if (this.decks) {
+      for (const d of this.decks) {
+        try {
+          d.audio.pause();
+          d.audio.volume = 0;
+        } catch {
+          // Ignore pause errors
+        }
+      }
+    }
+    this.ensureCtx();
+    this.updateMusicGain(0.3);
+    this.restartSynthLoop();
   }
 
   private getModeTempoMult(): number {
@@ -401,7 +1161,7 @@ export class SoundManager {
     }
   }
 
-  private restartMusicLoop() {
+  private restartSynthLoop() {
     this.clearMusicTimers();
     if (this.musicMode === 'stopped' || this.suspended) return;
     const track = MUSIC_TRACKS[this.trackIndex];
@@ -427,10 +1187,16 @@ export class SoundManager {
         this.audioCtx = new Ctx();
         this.musicGain = this.audioCtx.createGain();
         this.musicGain.gain.value =
-          this.isMusicMuted() || this.musicMode === 'stopped'
+          this.isMusicMuted() || this.musicMode === 'stopped' || this.canUseRealTrack(this.trackIndex)
             ? 0
-            : this.musicVolume * this.getModeGainMult();
+            : this.musicVolume * this.getModeGainMult() * this.duckMultiplier;
         this.musicGain.connect(this.audioCtx.destination);
+
+        this.sfxGain = this.audioCtx.createGain();
+        this.sfxGain.gain.value = this.isSfxMuted() ? 0 : this.sfxVolume;
+        this.sfxGain.connect(this.audioCtx.destination);
+
+        this.decodeAllSfxBuffers();
       }
     }
     if (this.audioCtx && this.audioCtx.state === 'suspended') {
@@ -441,11 +1207,18 @@ export class SoundManager {
 
   private updateMusicGain(fadeSec = 0.28) {
     if (!this.musicGain || !this.audioCtx) return;
+    const realActive = this.canUseRealTrack(this.trackIndex);
     const target =
-      this.isMusicMuted() || this.musicMode === 'stopped'
+      this.isMusicMuted() || this.musicMode === 'stopped' || realActive
         ? 0
-        : this.musicVolume * this.getModeGainMult();
+        : this.musicVolume * this.getModeGainMult() * this.duckMultiplier;
     this.musicGain.gain.setTargetAtTime(target, this.audioCtx.currentTime, fadeSec);
+  }
+
+  private updateSfxGain(fadeSec = 0.03) {
+    if (!this.sfxGain || !this.audioCtx) return;
+    const target = this.isSfxMuted() ? 0 : this.sfxVolume;
+    this.sfxGain.gain.setTargetAtTime(target, this.audioCtx.currentTime, fadeSec);
   }
 
   private pickNextTrackIndex(): number {
@@ -458,9 +1231,17 @@ export class SoundManager {
     return next;
   }
 
-  /** Dark ambient soundtrack playlist synthesized via Web Audio API. */
+  /** Dark ambient soundtrack fallback synthesized via Web Audio API. */
   private scheduleStep() {
-    if (this.isMusicMuted() || this.musicVolume <= 0 || this.musicMode === 'stopped' || this.suspended) return;
+    if (
+      this.isMusicMuted() ||
+      this.musicVolume <= 0 ||
+      this.musicMode === 'stopped' ||
+      this.suspended ||
+      this.canUseRealTrack(this.trackIndex)
+    ) {
+      return;
+    }
     const ctx = this.audioCtx;
     if (!ctx || ctx.state !== 'running' || !this.musicGain) return;
 
@@ -470,7 +1251,6 @@ export class SoundManager {
     const stepSec = (track.stepMs * this.getModeTempoMult()) / 1000;
     this.chordStep += 1;
 
-    // Auto-advance seamlessly without repeating the same track back-to-back
     if (this.playlistAuto && this.chordStep >= track.stepsPerCycle) {
       this.chordStep = 0;
       this.trackIndex = this.pickNextTrackIndex();
@@ -480,13 +1260,12 @@ export class SoundManager {
       this.autoAdvanceTimer = window.setTimeout(() => {
         this.autoAdvanceTimer = null;
         if (this.musicMode !== 'stopped' && !this.suspended) {
-          this.restartMusicLoop();
+          this.restartSynthLoop();
         }
       }, 10);
       return;
     }
 
-    // 1. Deep subterranean dark drone pad (detuned pair for eerie tension)
     const detunes = [-6, 6];
     for (const det of detunes) {
       const pad = ctx.createOscillator();
@@ -510,7 +1289,6 @@ export class SoundManager {
       pad.stop(now + stepSec * 1.08);
     }
 
-    // 2. Rhythmic low heartbeat thump ("lub-dub") that builds real suspense
     if (track.heartbeat) {
       const beats =
         this.musicMode === 'boss' ? [0, 0.22, stepSec * 0.5, stepSec * 0.72] : [0, stepSec * 0.24];
@@ -530,7 +1308,6 @@ export class SoundManager {
       }
     }
 
-    // 3. Eerie metallic / crystalline suspense arpeggio
     const notes =
       this.musicMode === 'boss' ? [chord[1], chord[2], chord[3], chord[2]] : [chord[1], chord[2], chord[3]];
     const arpSpacing = stepSec / (notes.length + 0.35);
@@ -571,12 +1348,46 @@ export class SoundManager {
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
-    gain.gain.setValueAtTime(gainLevel * this.sfxVolume * 1.4, now);
+    const bus = this.sfxGain;
+    const peak = bus ? gainLevel * 1.4 : gainLevel * this.sfxVolume * 1.4;
+    gain.gain.setValueAtTime(peak, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(bus ?? ctx.destination);
     osc.start(now);
     osc.stop(now + duration);
+  }
+
+  private playDecodedSfx(name: SfxFileKey): boolean {
+    const decoded = this.decodedSfx.get(name);
+    if (!decoded || this.activeVoices >= MAX_ACTIVE_VOICES) return false;
+    const ctx = this.ensureCtx();
+    if (!ctx || !this.sfxGain) return false;
+
+    const src = ctx.createBufferSource();
+    src.buffer = decoded.buffer;
+
+    const voiceGain = ctx.createGain();
+    voiceGain.gain.value = SFX_GAIN_SCALE[name];
+
+    src.connect(voiceGain);
+    voiceGain.connect(this.sfxGain);
+
+    this.activeVoices += 1;
+    src.onended = () => {
+      this.activeVoices = Math.max(0, this.activeVoices - 1);
+      src.onended = null;
+      try {
+        src.disconnect();
+        voiceGain.disconnect();
+      } catch {
+        // Ignore already-disconnected nodes
+      }
+    };
+
+    const offset = Math.min(decoded.onsetSec, Math.max(0, decoded.buffer.duration - 0.02));
+    src.start(ctx.currentTime, offset);
+    return true;
   }
 
   public play(
@@ -596,16 +1407,27 @@ export class SoundManager {
     if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
 
     // Throttle very rapid identical sounds to avoid audio distortion/leaks
-    const now = performance.now();
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const minInterval = name === 'shoot' ? 45 : name === 'nav' ? 35 : 25;
     const prev = this.lastPlayedAt.get(name) ?? 0;
     if (now - prev < minInterval) return;
     this.lastPlayedAt.set(name, now);
 
+    // 1. Prefer zero-latency decoded Web Audio buffer with onset-silence trimming
+    if (name in SFX_FILES) {
+      const key = name as SfxFileKey;
+      if (this.playDecodedSfx(key)) return;
+      if (this.audioCtx && !this.decodedSfx.has(key)) {
+        this.decodeSfxEntry(key);
+      }
+    }
+
+    // 2. Fallback to HTMLAudioElement while AudioBuffer is decoding or unavailable
     const clip = this.sounds.get(name);
     if (clip && this.activeClones < MAX_ACTIVE_CLONES) {
       const clone = clip.cloneNode() as HTMLAudioElement;
-      clone.volume = Math.min(1, (name === 'shoot' ? 0.5 : 0.72) * this.sfxVolume);
+      const scale = name in SFX_GAIN_SCALE ? SFX_GAIN_SCALE[name as SfxFileKey] : 0.72;
+      clone.volume = Math.min(1, scale * this.sfxVolume);
       this.activeClones++;
       const cleanup = () => {
         this.activeClones = Math.max(0, this.activeClones - 1);
@@ -667,6 +1489,7 @@ export class SoundManager {
 
   public playKeyComplete() {
     if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
+    this.duckMusic(0.45, 950);
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
       this.scheduleSfxTimeout(() => {
@@ -690,6 +1513,7 @@ export class SoundManager {
 
   public playCompanionBorn() {
     if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
+    this.duckMusic(0.55, 750);
     [392, 523.25, 659.25, 1046.5].forEach((f, i) => {
       this.scheduleSfxTimeout(() => this.playTone(f, f * 1.04, 0.26, 'sine', 0.1), i * 75);
     });
@@ -713,6 +1537,7 @@ export class SoundManager {
 
   public playAchievement() {
     if (this.isSfxMuted() || this.sfxVolume <= 0 || this.suspended) return;
+    this.duckMusic(0.5, 850);
     [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
       this.scheduleSfxTimeout(() => this.playTone(f, f * 1.02, 0.22, 'triangle', 0.1), i * 70);
     });
