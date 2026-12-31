@@ -61,7 +61,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2,mp3}'],
-          globIgnores: ['android-assets/**', 'splash-*.png', 'assets/aistudio/**', 'assets/sounds/music/**', 'src/assets/**'],
+          globIgnores: ['android-assets/**', 'splash-*.png', 'assets/aistudio/**', 'assets/sounds/music/**', 'assets/sounds/*.zip', 'src/assets/**'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
@@ -147,6 +147,7 @@ export default defineConfig(() => {
             path.join(distDir, 'assets', 'aistudio'),
             path.join(distDir, 'splash-landscape.png'),
             path.join(distDir, 'splash-portrait.png'),
+            path.join(distDir, 'assets', 'sounds', 'Chystmaze-audio.zip'),
           ];
           for (const target of targets) {
             if (fs.existsSync(target)) {

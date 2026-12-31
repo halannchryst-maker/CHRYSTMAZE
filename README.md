@@ -8,13 +8,15 @@ Jeu d'action et d'exploration en labyrinthe procédural développé avec **React
 
 Explore un labyrinthe plongé dans la pénombre à la lueur de ta torche, collecte tous les **fragments de clé dorés**, active le **pouvoir unique de ton héros**, affronte ou piège le **Gardien du portail**, et franchis la sortie vers le niveau suivant.
 
+- **Campagne de 30 niveaux (5 chapitres)** avec boss multi-phases et **Évolution des héros (Stades I → III)**.
 - **7 héros jouables** aux pouvoirs actifs et passifs uniques (`Sorcier`, `Archer`, `Mercenaire`, `Sorcière`, `Robot`, `Chevalier`, `Magicienne`).
 - **4 modes de jeu** : *Classique*, *Écho · Nuit (+25 %)*, *Contre-la-montre (+30 %)*, *Arène · Survie*.
 - **3 difficultés** : *Facile*, *Normale*, *Difficile*.
 - **5 ambiances visuelles** : *Classique* (par défaut), *Crypte maudite*, *Glacier*, *Forge magma*, *Forêt d'émeraude*.
+- **Éditeur de niveaux visuel** accessible directement depuis le menu principal (pinceau glissé, annuler/rétablir, redimensionnement, import/export JSON).
 - **Compagnon lumineux fusionné** : collecte 5 bulles bleues pour éveiller un allié autonome qui éclaire, tire et absorbe un coup fatal.
-- **Bande-son procédurale (5 pistes)** via Web Audio API avec volumes **Musique** et **Effets** séparés.
-- **Progression complète** : étoiles (1 à 3) par niveau, records par mode, statistiques globales et **10 succès réels déblocables**.
+- **Bande-son dynamique (9 pistes MP3 + fallback synthé)** via Web Audio API avec volumes **Musique** et **Effets** séparés.
+- **Progression complète** : étoiles (1 à 3) par niveau, records par mode, statistiques globales et **15 succès réels déblocables**.
 
 ---
 
@@ -40,7 +42,9 @@ src/
     ├── pathfinding.ts            # A* optimisé par tas binaire (Min-Heap) + ligne de vue
     ├── audio.ts                  # Web Audio API, volumes/coupure séparés, playlist, transitions, suspend/resume
     ├── storage.ts                # Sauvegarde versionnée v3 multi-slots, migration v2/v1 sans perte, export/import JSON
-    ├── achievements.ts           # Catalogue & évaluateur des 10 succès
+    ├── achievements.ts           # Catalogue & évaluateur des 15 succès
+    ├── evolution.ts              # Arbre d'évolution des héros (Stades I → III)
+    ├── levels.ts                 # Campagne de 30 niveaux (5 chapitres) & gardiens
     ├── customLevel.ts            # Schéma, validation partagée & import/export de niveaux personnalisés
     ├── config.ts                 # Héros, difficultés, thèmes, bulles
     ├── types.ts                  # Contrats TypeScript stricts
