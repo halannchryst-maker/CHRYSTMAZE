@@ -37,7 +37,7 @@ export const GAME_MODES: {
 }[] = [
   { id: 'classic', label: 'Classique', bonus: 'Campagne', desc: 'Explore et débloque les 30 portes', accent: '#f59e0b', icon: Compass },
   { id: 'echo', label: 'Écho · Nuit', bonus: '+25%', desc: 'Obscurité profonde, sonar actif', accent: '#38bdf8', icon: Moon },
-  { id: 'timed', label: 'Contre-la-montre', bonus: '+30%', desc: 'Brume montante et score accéléré', accent: '#c084fc', icon: Clock },
+  { id: 'timed', label: 'Chrono', bonus: '+30%', desc: 'Contre-la-montre : brume montante et score accéléré', accent: '#c084fc', icon: Clock },
   { id: 'arena', label: 'Arène · Survie', bonus: 'Vagues', desc: 'Survis face aux assauts continus', accent: '#fb7185', icon: Swords },
 ];
 

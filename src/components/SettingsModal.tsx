@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { Download, RotateCcw, Sliders, Smartphone, Sparkles, Upload, Volume2, VolumeX, X } from 'lucide-react';
-import { DEFAULT_TOUCH_CONTROLS, exportSaveJson, getLastStorageError, importSaveJson, loadSave, updateSave } from '../game/storage';
+import { DEFAULT_TOUCH_CONTROLS, MAX_SAVE_JSON_BYTES, exportSaveJson, getLastStorageError, importSaveJson, loadSave, updateSave } from '../game/storage';
 import type { GraphicsQuality, HudSnapshot, TouchControlsConfig } from '../game/types';
 
 interface SettingsModalProps {
@@ -82,8 +82,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 2_000_000) {
-      setFeedback({ kind: 'err', text: 'Fichier trop volumineux (max. 2 Mo).' });
+    if (file.size > MAX_SAVE_JSON_BYTES) {
+      setFeedback({ kind: 'err', text: 'Fichier trop volumineux (max. 1 Mo).' });
       return;
     }
     try {

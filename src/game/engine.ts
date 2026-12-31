@@ -1705,7 +1705,7 @@ export class LabyrintheEngine {
           dirX: idx % 2 === 0 ? 1 : -1,
           dirY: 0,
           path: [],
-          recalcTimer: Math.random() * 0.25,
+          recalcTimer: this.levelRng() * 0.25,
           lastTargetCellKey: -1,
           shootTimer: 1.0,
           frozenTimer: 0,
@@ -1976,11 +1976,11 @@ export class LabyrintheEngine {
       return goldRain ? d >= 70 && d <= 420 : d >= 110;
     });
     if (cells.length === 0) return;
-    const cell = cells[Math.floor(Math.random() * cells.length)];
+    const cell = cells[Math.floor(this.levelRng() * cells.length)];
     const x = cell.col * TILE_SIZE + TILE_SIZE / 2;
     const y = cell.row * TILE_SIZE + TILE_SIZE / 2;
     const pool: BubbleType[] = ['point', 'point', 'bonus', 'lumiere', 'gel', 'piege'];
-    const type: BubbleType = goldRain ? 'point' : pool[Math.floor(Math.random() * pool.length)];
+    const type: BubbleType = goldRain ? 'point' : pool[Math.floor(this.levelRng() * pool.length)];
     this.bubbles.push({
       id: this.nextBubbleId++,
       x,
@@ -1988,7 +1988,7 @@ export class LabyrintheEngine {
       baseY: y,
       radius: goldRain ? 14 : 13,
       type,
-      phase: Math.random() * Math.PI * 2,
+      phase: this.levelRng() * Math.PI * 2,
       collected: false,
       goldRain,
     });
@@ -1999,9 +1999,9 @@ export class LabyrintheEngine {
     const pool = all.filter((id) => id !== this.lastEventId);
     const pref = this.currentLevelSpec.preferredEvent;
     const chosen =
-      pref && pref !== this.lastEventId && Math.random() < 0.55
+      pref && pref !== this.lastEventId && this.levelRng() < 0.55
         ? pref
-        : pool[Math.floor(Math.random() * pool.length)];
+        : pool[Math.floor(this.levelRng() * pool.length)];
     this.lastEventId = chosen;
     const duration = 10;
 
@@ -2038,7 +2038,7 @@ export class LabyrintheEngine {
       const wy = c.row * TILE_SIZE + TILE_SIZE / 2;
       return Math.hypot(wx - pCx, wy - pCy) >= 240;
     });
-    const shuffled = [...spawnCells].sort(() => Math.random() - 0.5);
+    const shuffled = shuffleWithRng([...spawnCells], this.levelRng);
     const count = Math.min(shuffled.length, diff.baseEnemies + wave + 1);
     for (let i = 0; i < count; i++) {
       const cell = shuffled[i];
@@ -2058,9 +2058,9 @@ export class LabyrintheEngine {
         dirX: 1,
         dirY: 0,
         path: [],
-        recalcTimer: Math.random() * 0.25,
+        recalcTimer: this.levelRng() * 0.25,
         lastTargetCellKey: -1,
-        shootTimer: 0.9 + Math.random() * diff.enemyShootCooldown,
+        shootTimer: 0.9 + this.levelRng() * diff.enemyShootCooldown,
         frozenTimer: 0,
         trappedTimer: 0,
         hitFlash: 0,
@@ -2442,7 +2442,7 @@ export class LabyrintheEngine {
       }
       if (this.activeEvent.remaining <= 0) {
         this.activeEvent = null;
-        this.nextEventTimer = 22 + Math.random() * 8;
+        this.nextEventTimer = 22 + this.levelRng() * 8;
         this.emitHud();
       }
     } else {
@@ -2483,7 +2483,7 @@ export class LabyrintheEngine {
       this.arenaBubbleAccum += dt;
       if (this.arenaBubbleAccum >= 4.2 && this.bubbles.length < 18) {
         this.arenaBubbleAccum = 0;
-        this.spawnRandomBubble(Math.random() < 0.25);
+        this.spawnRandomBubble(this.levelRng() < 0.25);
       }
       if (this.enemies.length === 0) {
         if (this.arenaWaveIntermission <= 0) {
@@ -2739,7 +2739,7 @@ export class LabyrintheEngine {
               [-1, 0],
               [0, 1],
               [0, -1],
-            ][Math.floor(Math.random() * 4)];
+            ][Math.floor(this.levelRng() * 4)];
             e.dirX = pick[0];
             e.dirY = pick[1];
           }

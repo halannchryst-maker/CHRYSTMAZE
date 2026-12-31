@@ -661,7 +661,7 @@ export default function App() {
           />
         )}
 
-        {devFlags.enabled && !editorOpen && (
+        {devFlags.enabled && !guideOpen && !settingsOpen && !progressOpen && !savesOpen && !editorOpen && !evolutionOpen && (
           <DevToolsPanel
             flags={devFlags}
             hud={hud}
