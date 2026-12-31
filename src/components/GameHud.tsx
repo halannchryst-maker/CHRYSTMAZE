@@ -50,6 +50,7 @@ interface GameHudProps {
   mapExpanded?: boolean;
   onToggleMapExpanded?: (open: boolean) => void;
   onRenderFullMap?: (canvas: HTMLCanvasElement) => void;
+  suppressPauseOverlay?: boolean;
 }
 
 function formatTime(totalSeconds: number): string {
@@ -93,6 +94,7 @@ export function GameHud({
   mapExpanded = false,
   onToggleMapExpanded,
   onRenderFullMap,
+  suppressPauseOverlay = false,
 }: GameHudProps) {
   const [pauseTab, setPauseTab] = useState<'main' | 'ambiance'>('main');
   const [animatedScore, setAnimatedScore] = useState(0);
@@ -575,7 +577,7 @@ export function GameHud({
               <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
                 <span className="truncate">{hud.bossName || 'Gardien du portail'}</span>
                 {maxPh > 1 && (
-                  <span className="text-[10px] opacity-85 shrink-0">P{curPh}/{maxPh}</span>
+                  <span className="text-[10px] opacity-85 shrink-0">Phase {curPh}/{maxPh}</span>
                 )}
                 {hud.bossCarriesKey && <KeyRound className="w-3 h-3 text-yellow-300 shrink-0" aria-label="Détient un fragment de clé" />}
               </span>
@@ -748,7 +750,7 @@ export function GameHud({
       )}
 
       {/* Pause modal — clean studio layout with Partie / Audio & Décor tabs */}
-      {hud.screen === 'PAUSED' && (
+      {hud.screen === 'PAUSED' && !suppressPauseOverlay && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#060911]/80 backdrop-blur-sm animate-screen-fade pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
           <div className={`relative w-full max-w-sm max-h-[90dvh] overflow-y-auto slim-scroll rounded-2xl overflow-hidden animate-modal-in ${PANEL_CLASS}`}>
             <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-amber-300/65 to-transparent" />

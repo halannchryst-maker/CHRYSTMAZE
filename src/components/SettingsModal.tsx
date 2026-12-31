@@ -31,6 +31,17 @@ const QUALITY_OPTIONS: Array<{ id: GraphicsQuality; label: string; desc: string 
   { id: 'high', label: 'Élevé', desc: 'Détails & lumière' },
 ];
 
+const QUALITY_LABELS: Record<'low' | 'balanced' | 'high', string> = {
+  low: 'Économique',
+  balanced: 'Équilibré',
+  high: 'Élevé',
+};
+
+function formatOffsetLabel(offset: number): string {
+  if (offset === 0) return 'Centré';
+  return offset > 0 ? `Bas (+${offset})` : `Haut (${offset})`;
+}
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
   hud,
@@ -73,7 +84,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleExport = () => {
     downloadSaveJsonFile();
-    setFeedback({ kind: 'ok', text: 'Sauvegarde exportée en JSON.' });
+    setFeedback({ kind: 'ok', text: 'Sauvegarde enregistrée dans un fichier.' });
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -98,7 +109,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       onToggleDevMode();
       setFeedback({
         kind: 'ok',
-        text: devModeEnabled ? 'Mode développeur désactivé.' : 'Mode développeur activé !',
+        text: devModeEnabled ? 'Mode test désactivé.' : 'Mode test activé.',
       });
     } else {
       setVersionTaps(next);
@@ -230,7 +241,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <span>Qualité graphique</span>
               </div>
               <span className="text-[11px] uppercase tracking-wider text-slate-400">
-                Actif : {hud.effectiveQuality}
+                Actif : {QUALITY_LABELS[hud.effectiveQuality] ?? hud.effectiveQuality}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -379,7 +390,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <label className="block space-y-1">
                 <div className="flex justify-between text-xs text-slate-300">
                   <span>Hauteur joystick</span>
-                  <span className="font-mono text-amber-200">{touchConfig.joystickOffsetY}px</span>
+                  <span className="font-mono text-amber-200">{formatOffsetLabel(touchConfig.joystickOffsetY)}</span>
                 </div>
                 <input
                   type="range"
@@ -395,7 +406,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <label className="block space-y-1">
                 <div className="flex justify-between text-xs text-slate-300">
                   <span>Hauteur actions</span>
-                  <span className="font-mono text-amber-200">{touchConfig.actionsOffsetY}px</span>
+                  <span className="font-mono text-amber-200">{formatOffsetLabel(touchConfig.actionsOffsetY)}</span>
                 </div>
                 <input
                   type="range"
@@ -420,7 +431,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-amber-400/35 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-500/25 active:scale-95"
               >
                 <Download className="h-4 w-4" />
-                Exporter JSON
+                Sauvegarder
               </button>
               <button
                 type="button"
@@ -428,7 +439,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-sky-400/35 bg-sky-500/15 px-3 py-2 text-xs font-semibold text-sky-100 transition hover:bg-sky-500/25 active:scale-95"
               >
                 <Upload className="h-4 w-4" />
-                Importer JSON
+                Charger
               </button>
               <input
                 ref={fileInputRef}
@@ -465,7 +476,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onClick={handleVersionTap}
             className="select-none rounded px-1.5 py-0.5 font-mono transition hover:text-slate-200"
           >
-            CHRYSTMAZE v1.0.0{devModeEnabled ? ' · DEV' : ''}
+            CHRYSTMAZE · Version 1.0
           </button>
           <button
             type="button"

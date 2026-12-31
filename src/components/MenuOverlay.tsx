@@ -23,10 +23,12 @@ import {
   Calendar,
   Target,
   RefreshCw,
+  KeyRound,
+  Shield,
+  DoorOpen,
 } from 'lucide-react';
 import { CHARACTER_BY_ID, CHARACTERS, DIFFICULTIES, DIFFICULTY_BY_ID } from '../game/config';
 import {
-  checkEvolutionEligibility,
   getCharacterEvolutionState,
   getEffectiveCharacterStats,
   getStageImage,
@@ -40,7 +42,7 @@ import {
 } from '../game/heroDecors';
 import { CAMPAIGN_LEVEL_COUNT, getLevelName } from '../game/levels';
 import { computeNextMilestone } from '../game/milestones';
-import { generateUniqueSaveName, getSaveSlotForCharacter, loadSave } from '../game/storage';
+import { generateUniqueSaveName, loadSave } from '../game/storage';
 import type {
   CharacterId,
   DecorThemeId,
@@ -280,9 +282,7 @@ export function MenuOverlay({
   // NEW GAME PAGE (CHARACTER_SELECT): Hero + Difficulty + Mode + Unique Name
   // =========================================================================
   if (screen === 'CHARACTER_SELECT') {
-    const draftSlot = getSaveSlotForCharacter(draftCharacter);
-    const draftEvo = getCharacterEvolutionState(draftSlot?.evolution, draftCharacter);
-    const draftProfile = getEffectiveCharacterStats(draftCharacter, draftEvo.stage);
+    const draftProfile = getEffectiveCharacterStats(draftCharacter, 1);
     const draftCampaign = getHeroCampaign(draftCharacter);
     const draftDefaultDecor = getHeroDefaultDecor(draftCharacter);
 
@@ -364,10 +364,6 @@ export function MenuOverlay({
               <div className="w-full grid grid-cols-2 xs:grid-cols-4 lg:grid-cols-7 gap-2 sm:gap-2.5">
                 {CHARACTERS.map((hero, idx) => {
                   const isSelected = hero.id === draftCharacter;
-                  const cardSlot = getSaveSlotForCharacter(hero.id);
-                  const heroEvo = getCharacterEvolutionState(cardSlot?.evolution, hero.id);
-                  const heroReady = checkEvolutionEligibility(cardSlot?.evolution, hero.id).canEvolve;
-                  const roman = heroEvo.stage === 3 ? 'III' : heroEvo.stage === 2 ? 'II' : 'I';
                   return (
                     <button
                       key={hero.id}
@@ -379,20 +375,6 @@ export function MenuOverlay({
                           : 'bg-white/[0.035] hover:bg-white/[0.075] border-white/[0.1] hover:border-white/25'
                       }`}
                     >
-                      {cardSlot && (
-                        <span
-                          className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/65 border border-white/15 text-[9px] font-bold text-amber-200 tabular-nums"
-                          title={`Sauvegarde existante — Niveau ${cardSlot.currentLevel}`}
-                        >
-                          Niv. {cardSlot.currentLevel}
-                        </span>
-                      )}
-                      {heroReady && (
-                        <span
-                          className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#060911]"
-                          title="Évolution prête"
-                        />
-                      )}
                       <div className="relative w-14 h-14 sm:w-16 sm:h-16 flex items-end justify-center shrink-0">
                         <div
                           className={`absolute inset-1 rounded-full blur-xl pointer-events-none transition-opacity duration-300 ${
@@ -401,7 +383,7 @@ export function MenuOverlay({
                           style={{ backgroundColor: hero.accent }}
                         />
                         <img
-                          src={getStageImage(hero.id, heroEvo.stage)}
+                          src={getStageImage(hero.id, 1)}
                           alt={hero.label}
                           referrerPolicy="no-referrer"
                           className={`relative z-10 w-14 h-14 sm:w-16 sm:h-16 object-contain object-bottom transition-transform duration-200 ${
@@ -422,7 +404,7 @@ export function MenuOverlay({
                           {hero.label}
                         </div>
                         <div className="text-[10px] font-medium tracking-wide text-slate-300/85 truncate">
-                          {hero.role} · {roman}
+                          {hero.role}
                         </div>
                       </div>
                       {isSelected && (
@@ -464,7 +446,7 @@ export function MenuOverlay({
                     style={{ borderColor: `${draftProfile.accent}aa` }}
                   />
                   <img
-                    src={getStageImage(draftProfile.id, draftEvo.stage)}
+                    src={getStageImage(draftProfile.id, 1)}
                     alt={draftProfile.label}
                     referrerPolicy="no-referrer"
                     className="relative z-10 w-full h-full object-contain object-bottom mb-1.5 animate-hero-selected"
@@ -480,7 +462,7 @@ export function MenuOverlay({
                       className="text-[11px] font-semibold tracking-[0.16em] uppercase"
                       style={{ color: draftProfile.accent }}
                     >
-                      {draftProfile.role} · {draftCampaign.realmName} · Stade {draftProfile.stageRoman}
+                      {draftProfile.role} · {draftCampaign.realmName}
                     </div>
                     <h2 className="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5">
                       {draftProfile.label}
@@ -747,7 +729,7 @@ export function MenuOverlay({
             onClick={onStartTutorial}
             aria-label="Lancer le tutoriel interactif"
             title="Tutoriel interactif"
-            className={`${ICON_BTN_CLASS} hidden xs:inline-flex w-9 h-9 sm:w-auto sm:px-3 gap-1.5 text-xs font-medium`}
+            className={`${ICON_BTN_CLASS} inline-flex w-9 h-9 sm:w-auto sm:px-3 gap-1.5 text-xs font-medium`}
           >
             <GraduationCap className="w-4 h-4 shrink-0 text-slate-300" />
             <span className="hidden lg:inline">Tutoriel</span>
@@ -930,7 +912,7 @@ export function MenuOverlay({
                 <div className="text-xs text-slate-300/90 tabular-nums truncate">
                   {canContinue
                     ? `${modeMeta.label} · ${diffMeta.label}${continueHero ? ` · ${continueHero.label}` : ''}${activeSlot ? ` · ${activeSlot.totalScore} pts` : ''}`
-                    : 'Lance une nouvelle partie pour choisir ton héros et la difficulté'}
+                    : 'Trouve les clés dorées dans le labyrinthe, repousse les ennemis et ouvre la porte.'}
                 </div>
               </div>
             </div>
@@ -984,6 +966,20 @@ export function MenuOverlay({
                 </>
               ) : (
                 <>
+                  <div className="grid grid-cols-3 gap-2 text-center pb-1">
+                    <div className="rounded-xl bg-amber-500/[0.08] border border-amber-400/20 px-2 py-2 space-y-1">
+                      <KeyRound className="w-4 h-4 mx-auto text-amber-300" />
+                      <div className="text-[11px] font-semibold text-amber-100 leading-tight">1. Clés dorées</div>
+                    </div>
+                    <div className="rounded-xl bg-rose-500/[0.08] border border-rose-400/20 px-2 py-2 space-y-1">
+                      <Shield className="w-4 h-4 mx-auto text-rose-300" />
+                      <div className="text-[11px] font-semibold text-rose-100 leading-tight">2. Ennemis</div>
+                    </div>
+                    <div className="rounded-xl bg-emerald-500/[0.08] border border-emerald-400/20 px-2 py-2 space-y-1">
+                      <DoorOpen className="w-4 h-4 mx-auto text-emerald-300" />
+                      <div className="text-[11px] font-semibold text-emerald-100 leading-tight">3. Sortie</div>
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={onOpenCharacters}
@@ -1021,7 +1017,7 @@ export function MenuOverlay({
                         Défi du jour{dailyLabel ? ` · ${dailyLabel}` : ''}
                       </span>
                       <span className="block text-[10px] text-slate-400 truncate">
-                        {dailyCompletedToday ? 'Complété aujourd’hui · Rejouable' : 'Graine unique · ×2 éclats'}
+                        {dailyCompletedToday ? 'Complété aujourd’hui · Rejouable' : 'Défi unique · ×2 éclats'}
                       </span>
                     </span>
                   </span>

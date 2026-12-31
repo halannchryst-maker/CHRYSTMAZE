@@ -50,7 +50,7 @@ export const CHARACTERS: CharacterProfile[] = [
     image: '/assets/characters/perso1.jpg',
     accent: '#38bdf8',
     role: 'Éclaireur',
-    bonusLabel: 'Halo lumineux +45 px',
+    bonusLabel: 'Lumière de torche accrue',
     speedMult: 1.0,
     maxHp: 3,
     fireCooldown: 0.48,

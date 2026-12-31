@@ -174,7 +174,7 @@ function StagePedestal({
         }}
       />
 
-      {/* Full-body transparent evolved hero artwork */}
+      {/* Full-body evolved hero artwork */}
       <img
         src={imgSrc}
         alt={`${hero.label} - ${def.title}`}
@@ -185,17 +185,13 @@ function StagePedestal({
             : stage === 3
               ? 'animate-evo-float'
               : ''
-        } ${locked ? 'brightness-75 saturate-75 opacity-85' : ''}`}
+        } ${locked ? 'brightness-80 saturate-75 opacity-85' : ''}`}
         style={{
-          height: `${imgHeightPx}px`,
-          maxWidth: '96%',
+          height: `${Math.min(imgHeightPx, size === 'lg' ? 168 : 148)}px`,
+          maxWidth: '94%',
           filter: locked
-            ? `drop-shadow(0 8px 16px rgba(0,0,0,0.85)) drop-shadow(0 0 10px ${def.auraColor})`
-            : stage === 3
-              ? `drop-shadow(0 10px 22px rgba(0,0,0,0.85)) drop-shadow(0 0 18px rgba(253,224,71,0.52)) drop-shadow(0 0 28px ${def.auraColor})`
-              : stage === 2
-                ? `drop-shadow(0 8px 16px rgba(0,0,0,0.8)) drop-shadow(0 0 14px ${def.auraColor})`
-                : 'drop-shadow(0 8px 14px rgba(0,0,0,0.82))',
+            ? 'drop-shadow(0 6px 10px rgba(0,0,0,0.8))'
+            : 'drop-shadow(0 8px 14px rgba(0,0,0,0.85))',
         }}
       />
 
@@ -263,6 +259,7 @@ export function EvolutionModal({
   const recentHistory = [...(evolution.history ?? [])].reverse().slice(0, 8);
 
   return (
+    <>
     <div
       ref={dialogRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 backdrop-blur-sm p-2 sm:p-4 animate-screen-fade"
@@ -434,7 +431,15 @@ export function EvolutionModal({
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="inline-flex items-center gap-1 text-slate-400"><Sun className="w-3 h-3 text-yellow-300" /> Torche</span>
-                      <span className="font-bold text-white">+{stats.lightBonus} px</span>
+                      <span className="font-bold text-white">
+                        {stats.lightBonus === 0
+                          ? 'Standard'
+                          : stats.lightBonus < 25
+                            ? 'Renforcée'
+                            : stats.lightBonus < 55
+                              ? 'Étendue'
+                              : 'Rayonnante'}
+                      </span>
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="inline-flex items-center gap-1 text-slate-400"><Zap className="w-3 h-3 text-emerald-300" /> Pouvoir</span>
@@ -487,7 +492,7 @@ export function EvolutionModal({
                 <p className="text-[11px] text-emerald-300 font-medium">
                   Transformation : Vitesse {Math.round(currentStats.speedMult * 100)}% → {Math.round(nextStats.speedMult * 100)}%
                   {nextStats.maxHp > currentStats.maxHp ? ' · +1 PV max' : ''}
-                  {nextStats.lightBonus > currentStats.lightBonus ? ` · Torche +${nextStats.lightBonus - currentStats.lightBonus} px` : ''}
+                  {nextStats.lightBonus > currentStats.lightBonus ? ' · Torche améliorée' : ''}
                 </p>
               )}
               {error && <p className="text-xs text-rose-300 font-medium">{error}</p>}
@@ -539,115 +544,129 @@ export function EvolutionModal({
             </div>
           )}
         </div>
-
-        {/* Cinematic full-modal Evolution Transformation Celebration */}
-        {celebration && (() => {
-          const cHero = CHARACTER_BY_ID[celebration.id];
-          const cDef = EVOLUTION_TREES[celebration.id].stages[celebration.toStage - 1];
-          const cStats = getEffectiveCharacterStats(celebration.id, celebration.toStage);
-          const pStats = getEffectiveCharacterStats(celebration.id, celebration.fromStage);
-          return (
-            <div
-              className="fixed inset-0 z-60 flex flex-col items-center justify-center bg-[#040710]/94 backdrop-blur-md p-6 text-center overflow-hidden"
-              onClick={() => setCelebration(null)}
-            >
-              {/* Initial blinding light flash */}
-              <div className="pointer-events-none fixed inset-0 bg-amber-100 animate-evo-flash" />
-
-              {/* Expanding double shockwave rings */}
-              <div
-                className="pointer-events-none absolute w-56 h-56 rounded-full border-4 animate-evo-shockwave"
-                style={{ borderColor: '#fef08a' }}
-              />
-              <div
-                className="pointer-events-none absolute w-48 h-48 rounded-full border-2 animate-evo-shockwave"
-                style={{ borderColor: cHero.accent, animationDelay: '120ms' }}
-              />
-
-              <div
-                className="relative z-10 flex flex-col items-center gap-4 max-w-md"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div
-                  className="text-xs sm:text-sm font-bold uppercase tracking-[0.35em]"
-                  style={{ color: celebration.toStage === 3 ? '#fde047' : cHero.accent }}
-                >
-                  Évolution accomplie
-                </div>
-
-                {/* Before -> After dramatic reveal */}
-                <div className="relative flex items-end justify-center gap-4 py-2">
-                  <div className="flex flex-col items-center opacity-55 scale-75">
-                    <img
-                      src={getStageImage(celebration.id, celebration.fromStage)}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className="h-28 object-contain"
-                    />
-                    <span className="text-[10px] font-bold text-slate-400 mt-1">
-                      Stade {celebration.fromStage === 2 ? 'II' : 'I'}
-                    </span>
-                  </div>
-
-                  <span className="text-amber-300 font-display text-3xl mb-14 animate-pulse">→</span>
-
-                  <div className="relative flex items-end justify-center">
-                    <div
-                      className="absolute inset-0 rounded-full blur-3xl opacity-80"
-                      style={{
-                        background:
-                          celebration.toStage === 3
-                            ? `radial-gradient(circle, rgba(254,240,138,0.85), ${cHero.accent}77, transparent 72%)`
-                            : `radial-gradient(circle, ${cHero.accent}88, transparent 72%)`,
-                      }}
-                    />
-                    <img
-                      src={getStageImage(celebration.id, celebration.toStage)}
-                      alt={`${cHero.label} - ${cDef.title}`}
-                      referrerPolicy="no-referrer"
-                      className="relative z-10 h-52 sm:h-64 object-contain animate-evo-reveal"
-                      style={{
-                        filter: 'drop-shadow(0 0 26px rgba(253,224,71,0.75)) drop-shadow(0 12px 24px rgba(0,0,0,0.9))',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <h3 className="font-display text-2xl sm:text-4xl font-bold bg-gradient-to-b from-amber-100 via-amber-300 to-amber-500 bg-clip-text text-transparent">
-                    {cDef.title}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-200 mt-1">
-                    <strong className="text-amber-200">{cDef.passiveName}</strong> — {cDef.passiveDesc}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-center gap-2 text-xs tabular-nums">
-                  <span className="px-2.5 py-1 rounded-lg bg-white/10 border border-amber-300/35 text-amber-200 font-semibold">
-                    Vitesse {Math.round(pStats.speedMult * 100)}% → {Math.round(cStats.speedMult * 100)}%
-                  </span>
-                  {cStats.maxHp > pStats.maxHp && (
-                    <span className="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-400/45 text-rose-200 font-semibold">
-                      +{cStats.maxHp - pStats.maxHp} PV max
-                    </span>
-                  )}
-                  <span className="px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-400/45 text-sky-200 font-semibold">
-                    Pouvoir {cStats.abilityCooldown.toFixed(1)}s
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setCelebration(null)}
-                  className="mt-2 min-h-[48px] px-8 rounded-xl font-display font-bold text-sm tracking-wider bg-gradient-to-b from-[#fef08a] via-[#f59e0b] to-[#b45309] text-[#140a02] shadow-[0_5px_0_#78350f,0_14px_30px_rgba(245,158,11,0.5)] hover:brightness-110 cursor-pointer"
-                >
-                  CONTINUER
-                </button>
-              </div>
-            </div>
-          );
-        })()}
       </div>
     </div>
+
+    {/* Cinematic full-screen Evolution Transformation Celebration (rendered outside transformed modal to avoid clipping) */}
+    {celebration && (() => {
+      const cHero = CHARACTER_BY_ID[celebration.id];
+      const cDef = EVOLUTION_TREES[celebration.id].stages[celebration.toStage - 1];
+      const cStats = getEffectiveCharacterStats(celebration.id, celebration.toStage);
+      const pStats = getEffectiveCharacterStats(celebration.id, celebration.fromStage);
+      return (
+        <div
+          className="fixed inset-0 z-[70] flex flex-col items-center justify-center p-5 sm:p-8 text-center overflow-y-auto"
+          style={{
+            background: `radial-gradient(circle at 50% 42%, #131e33 0%, #070b15 55%, #04070e 100%)`,
+          }}
+          onClick={() => setCelebration(null)}
+        >
+          {/* Initial blinding light flash */}
+          <div className="pointer-events-none fixed inset-0 bg-amber-100 animate-evo-flash" />
+
+          {/* Expanding double shockwave rings */}
+          <div
+            className="pointer-events-none fixed w-56 h-56 rounded-full border-4 animate-evo-shockwave"
+            style={{ borderColor: '#fef08a' }}
+          />
+          <div
+            className="pointer-events-none fixed w-48 h-48 rounded-full border-2 animate-evo-shockwave"
+            style={{ borderColor: cHero.accent, animationDelay: '120ms' }}
+          />
+
+          <div
+            className="relative z-10 flex flex-col items-center gap-4 sm:gap-5 max-w-lg w-full my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              className="text-xs sm:text-sm font-bold uppercase tracking-[0.3em]"
+              style={{ color: celebration.toStage === 3 ? '#fde047' : cHero.accent }}
+            >
+              Évolution accomplie
+            </div>
+
+            {/* Before -> After crisp showcase */}
+            <div className="relative flex items-end justify-center gap-5 sm:gap-8 py-3 px-4 w-full">
+              <div className="flex flex-col items-center opacity-75">
+                <div className="relative h-24 sm:h-28 w-24 sm:w-28 flex items-end justify-center rounded-2xl bg-slate-900/80 border border-white/15 p-2 shadow-lg">
+                  <img
+                    src={getStageImage(celebration.id, celebration.fromStage)}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-contain object-bottom"
+                  />
+                </div>
+                <span className="text-[11px] font-semibold text-slate-300 mt-1.5">
+                  Stade {celebration.fromStage === 2 ? 'II' : 'I'}
+                </span>
+              </div>
+
+              <span className="text-amber-300 font-display text-2xl sm:text-3xl mb-12 animate-pulse shrink-0">→</span>
+
+              <div className="flex flex-col items-center">
+                <div
+                  className="relative h-44 sm:h-52 w-40 sm:w-48 flex items-end justify-center rounded-2xl border p-3 shadow-2xl"
+                  style={{
+                    background: `radial-gradient(ellipse at bottom, ${cDef.auraColor} 0%, rgba(11,17,32,0.92) 70%)`,
+                    borderColor: celebration.toStage === 3 ? 'rgba(253,224,71,0.7)' : `${cHero.accent}88`,
+                    boxShadow: celebration.toStage === 3
+                      ? '0 0 38px rgba(253,224,71,0.28), 0 18px 40px rgba(0,0,0,0.85)'
+                      : `0 0 30px ${cDef.auraColor}, 0 18px 40px rgba(0,0,0,0.85)`,
+                  }}
+                >
+                  <img
+                    src={getStageImage(celebration.id, celebration.toStage)}
+                    alt={`${cHero.label} - ${cDef.title}`}
+                    referrerPolicy="no-referrer"
+                    className="relative z-10 h-full w-full object-contain object-bottom animate-evo-reveal"
+                    style={{
+                      filter: 'drop-shadow(0 8px 14px rgba(0,0,0,0.8))',
+                    }}
+                  />
+                </div>
+                <span
+                  className="text-[11px] font-bold uppercase tracking-widest mt-1.5"
+                  style={{ color: cDef.badgeColor }}
+                >
+                  Stade {cDef.roman}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="font-display text-2xl sm:text-4xl font-bold bg-gradient-to-b from-amber-100 via-amber-300 to-amber-500 bg-clip-text text-transparent">
+                {cDef.title}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-200 max-w-md mx-auto leading-relaxed">
+                <strong className="text-amber-200">{cDef.passiveName}</strong> — {cDef.passiveDesc}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs tabular-nums">
+              <span className="px-3 py-1 rounded-lg bg-white/10 border border-amber-300/35 text-amber-200 font-semibold">
+                Vitesse {Math.round(pStats.speedMult * 100)}% → {Math.round(cStats.speedMult * 100)}%
+              </span>
+              {cStats.maxHp > pStats.maxHp && (
+                <span className="px-3 py-1 rounded-lg bg-rose-500/20 border border-rose-400/45 text-rose-200 font-semibold">
+                  +{cStats.maxHp - pStats.maxHp} PV max
+                </span>
+              )}
+              <span className="px-3 py-1 rounded-lg bg-sky-500/20 border border-sky-400/45 text-sky-200 font-semibold">
+                Pouvoir prêt en {cStats.abilityCooldown.toFixed(1)} s
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setCelebration(null)}
+              className="mt-1 min-h-[48px] px-10 rounded-xl font-display font-bold text-sm tracking-wider bg-gradient-to-b from-[#fef08a] via-[#f59e0b] to-[#b45309] text-[#140a02] shadow-[0_5px_0_#78350f,0_14px_30px_rgba(245,158,11,0.5)] hover:brightness-110 cursor-pointer"
+            >
+              CONTINUER
+            </button>
+          </div>
+        </div>
+      );
+    })()}
+    </>
   );
 }

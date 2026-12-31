@@ -91,7 +91,7 @@ export const SavesModal: React.FC<SavesModalProps> = ({
 
   const handleExport = () => {
     downloadSaveJsonFile();
-    setFeedback('Sauvegarde exportée en JSON ✓');
+    setFeedback('Sauvegarde téléchargée ✓');
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -163,8 +163,8 @@ export const SavesModal: React.FC<SavesModalProps> = ({
             <button
               type="button"
               onClick={handleExport}
-              title="Exporter toutes les sauvegardes (JSON)"
-              aria-label="Exporter en JSON"
+              title="Télécharger mes sauvegardes"
+              aria-label="Télécharger mes sauvegardes"
               className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/70 px-2.5 text-xs font-medium text-amber-200 transition hover:bg-slate-800 hover:text-amber-100 cursor-pointer"
             >
               <Download className="h-4 w-4 shrink-0" />
@@ -173,8 +173,8 @@ export const SavesModal: React.FC<SavesModalProps> = ({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              title="Importer une sauvegarde (JSON)"
-              aria-label="Importer un JSON"
+              title="Restaurer une sauvegarde"
+              aria-label="Restaurer une sauvegarde"
               className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/70 px-2.5 text-xs font-medium text-sky-200 transition hover:bg-slate-800 hover:text-sky-100 cursor-pointer"
             >
               <Upload className="h-4 w-4 shrink-0" />

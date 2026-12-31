@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { BookOpen, Compass, Gamepad2, Lightbulb, ShieldAlert, Sparkles, Users, X, Play } from 'lucide-react';
-import { BUBBLE_META, CHARACTERS, DIFFICULTIES } from '../game/config';
+import { BUBBLE_META, CHARACTERS } from '../game/config';
 import type { BubbleType } from '../game/types';
 
 type GuideTab = 'objectif' | 'controles' | 'heros' | 'bulles' | 'ennemis' | 'astuces';
@@ -154,34 +154,6 @@ export function GuideModal({ onClose, onStartTutorial }: GuideModalProps) {
                 <p className="text-xs text-slate-300">
                   En plein niveau : <strong>Pluie de bulles dorées</strong> (+40 pts chacune), <strong>Extinction partielle des torches</strong> ou <strong>Frénésie des gardiens</strong> (ennemis plus rapides, points d’élimination <strong>×2</strong>) !
                 </p>
-              </div>
-
-              <div className="space-y-2">
-                <h3 className="text-base font-semibold text-white">Les 3 difficultés</h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs sm:text-sm tabular-nums">
-                    <thead>
-                      <tr className="border-b border-slate-700 text-slate-400">
-                        <th className="py-2 pr-3 font-medium">Mode</th>
-                        <th className="py-2 px-3 font-medium">Taille</th>
-                        <th className="py-2 px-3 font-medium">Ennemis</th>
-                        <th className="py-2 px-3 font-medium">Torche</th>
-                        <th className="py-2 pl-3 font-medium">Quota bulles</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {DIFFICULTIES.map((d) => (
-                        <tr key={d.id} className="border-b border-slate-800/80">
-                          <td className="py-2.5 pr-3 font-semibold text-white">{d.label}</td>
-                          <td className="py-2.5 px-3">{d.cols} × {d.rows}</td>
-                          <td className="py-2.5 px-3">{d.baseEnemies}</td>
-                          <td className="py-2.5 px-3">{d.lightRadius} px</td>
-                          <td className="py-2.5 pl-3">{Math.round(d.bubbleQuotaRatio * 100)} %</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
               </div>
             </div>
           )}

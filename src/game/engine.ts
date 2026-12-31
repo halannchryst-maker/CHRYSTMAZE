@@ -1374,6 +1374,17 @@ export class LabyrintheEngine {
     }
   }
 
+  public setSystemPaused(paused: boolean) {
+    if (paused && this.screen === 'PLAYING') {
+      this.clearInputs();
+      this.screen = 'PAUSED';
+      this.emitHud();
+    } else if (!paused && this.screen === 'PAUSED') {
+      this.screen = 'PLAYING';
+      this.emitHud();
+    }
+  }
+
   public returnToMenu() {
     this.audio.unlock();
     this.clearInputs();

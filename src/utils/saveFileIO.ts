@@ -30,6 +30,6 @@ export async function importSaveJsonFile(
     const text = await file.text();
     return importSaveJson(text);
   } catch {
-    return { ok: false, error: 'Impossible de lire ce fichier JSON.' };
+    return { ok: false, error: 'Impossible de lire ce fichier de sauvegarde.' };
   }
 }

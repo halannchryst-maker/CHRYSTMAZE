@@ -685,7 +685,7 @@ export function importSaveJson(
   try {
     const parsed = JSON.parse(jsonText);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { ok: false, error: 'Format JSON invalide.' };
+      return { ok: false, error: 'Fichier de sauvegarde invalide.' };
     }
     const normalized = normalizeSave(parsed);
     persistSave(normalized, customStorage);

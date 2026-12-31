@@ -5,7 +5,7 @@ import { MenuOverlay } from './components/MenuOverlay';
 import { OfflineBanner } from './components/OfflineBanner';
 import { SceneTransition } from './components/SceneTransition';
 import { SwUpdateToast } from './components/SwUpdateToast';
-import { TutorialOverlay, type TutorialSteps } from './components/TutorialOverlay';
+import { TutorialIntroCard, TutorialOverlay, type TutorialSteps } from './components/TutorialOverlay';
 
 const GuideModal = lazy(() => import('./components/GuideModal').then((m) => ({ default: m.GuideModal })));
 const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })));
@@ -150,6 +150,7 @@ export default function App() {
     };
   });
   const [tutorialActive, setTutorialActive] = useState(false);
+  const [tutorialIntroOpen, setTutorialIntroOpen] = useState(false);
   const [tutorialSteps, setTutorialSteps] = useState<TutorialSteps>(INITIAL_STEPS);
   const [tutorialCompletedBanner, setTutorialCompletedBanner] = useState(false);
   const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
@@ -164,6 +165,7 @@ export default function App() {
   const isTouch = useIsTouchDevice();
   const guideOpenRef = useRef(false);
   const tutorialActiveRef = useRef(false);
+  const tutorialIntroOpenRef = useRef(false);
   const modalOpenRef = useRef(false);
   const screenRef = useRef(hud.screen);
 
@@ -210,8 +212,9 @@ export default function App() {
 
   useEffect(() => {
     guideOpenRef.current = guideOpen;
-    modalOpenRef.current = guideOpen || settingsOpen || progressOpen || savesOpen || evolutionOpen || mapExpanded;
-  }, [guideOpen, settingsOpen, progressOpen, savesOpen, evolutionOpen, mapExpanded]);
+    tutorialIntroOpenRef.current = tutorialIntroOpen;
+    modalOpenRef.current = guideOpen || settingsOpen || progressOpen || savesOpen || evolutionOpen || mapExpanded || tutorialIntroOpen;
+  }, [guideOpen, settingsOpen, progressOpen, savesOpen, evolutionOpen, mapExpanded, tutorialIntroOpen]);
 
   useEffect(() => {
     screenRef.current = hud.screen;
@@ -223,6 +226,12 @@ export default function App() {
   useEffect(() => {
     const win = window as unknown as { __chrystmazeBack?: () => boolean };
     win.__chrystmazeBack = () => {
+      if (tutorialIntroOpenRef.current) {
+        setTutorialIntroOpen(false);
+        tutorialIntroOpenRef.current = false;
+        engineRef.current?.setSystemPaused(false);
+        return true;
+      }
       if (modalOpenRef.current) {
         setGuideOpen(false);
         setSettingsOpen(false);
@@ -270,9 +279,10 @@ export default function App() {
     if (!engine) return;
     if (hud.screen === 'TITLE_MENU' || hud.screen === 'CHARACTER_SELECT' || hud.screen === 'GAME_OVER') {
       engine.startNewGame();
-    } else if (hud.screen === 'PAUSED') {
-      engine.togglePause();
     }
+    engine.setSystemPaused(true);
+    setTutorialIntroOpen(true);
+    tutorialIntroOpenRef.current = true;
   }, [hud.screen]);
 
   const startGame = useCallback((
@@ -289,9 +299,29 @@ export default function App() {
       setTutorialCompletedBanner(false);
       setTutorialActive(true);
       tutorialActiveRef.current = true;
+      engine.setSystemPaused(true);
+      setTutorialIntroOpen(true);
+      tutorialIntroOpenRef.current = true;
     }
     return result;
   }, [hud.gameMode]);
+
+  const handleStartAfterIntro = useCallback(() => {
+    setTutorialIntroOpen(false);
+    tutorialIntroOpenRef.current = false;
+    engineRef.current?.playNav();
+    engineRef.current?.setSystemPaused(false);
+  }, []);
+
+  const handleSkipFromIntro = useCallback(() => {
+    setTutorialIntroOpen(false);
+    tutorialIntroOpenRef.current = false;
+    setTutorialActive(false);
+    tutorialActiveRef.current = false;
+    setTutorialCompletedBanner(false);
+    writeTutorialDone();
+    engineRef.current?.setSystemPaused(false);
+  }, []);
 
   const openGuide = useCallback(() => {
     if (hud.screen === 'PLAYING') {
@@ -476,7 +506,7 @@ export default function App() {
         hasChapterBanner={Boolean(hud.chapterBanner || hud.bossArrival)}
         reducedMotion={reducedMotion}
       />
-      {hud.screen === 'PLAYING' && (
+      {hud.screen === 'PLAYING' && !tutorialIntroOpen && (
         <ChapterCinematic
           chapterBanner={hud.chapterBanner}
           bossArrival={hud.bossArrival}
@@ -620,10 +650,19 @@ export default function App() {
           mapExpanded={mapExpanded}
           onToggleMapExpanded={setMapExpanded}
           onRenderFullMap={(c) => engineRef.current?.renderFullMap(c)}
+          suppressPauseOverlay={tutorialIntroOpen}
         />
       )}
 
-      {tutorialActive && hud.screen === 'PLAYING' && !guideOpen && !settingsOpen && !progressOpen && !savesOpen && !evolutionOpen && (
+      {tutorialIntroOpen && hud.screen === 'PAUSED' && !guideOpen && !settingsOpen && !progressOpen && !savesOpen && !evolutionOpen && (
+        <TutorialIntroCard
+          isTouch={isTouch}
+          onStart={handleStartAfterIntro}
+          onSkip={handleSkipFromIntro}
+        />
+      )}
+
+      {tutorialActive && !tutorialIntroOpen && hud.screen === 'PLAYING' && !guideOpen && !settingsOpen && !progressOpen && !savesOpen && !evolutionOpen && (
         <TutorialOverlay
           steps={tutorialSteps}
           completedBanner={tutorialCompletedBanner}
