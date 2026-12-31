@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { ChapterCinematic } from './components/ChapterCinematic';
 import { GameHud } from './components/GameHud';
+import { LandscapeGuard } from './components/LandscapeGuard';
 import { MenuOverlay } from './components/MenuOverlay';
 import { OfflineBanner } from './components/OfflineBanner';
 import { SceneTransition } from './components/SceneTransition';
@@ -496,6 +497,7 @@ export default function App() {
 
   return (
     <main className={`relative w-full h-[100dvh] overflow-hidden bg-[#080c17] select-none ${reducedMotion ? 'reduce-motion' : ''}`}>
+      <LandscapeGuard />
       <OfflineBanner />
       <SwUpdateToast />
       <SceneTransition

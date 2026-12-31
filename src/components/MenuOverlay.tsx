@@ -385,6 +385,7 @@ export function MenuOverlay({
                         <img
                           src={getStageImage(hero.id, 1)}
                           alt={hero.label}
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           className={`relative z-10 w-14 h-14 sm:w-16 sm:h-16 object-contain object-bottom transition-transform duration-200 ${
                             isSelected
@@ -448,6 +449,8 @@ export function MenuOverlay({
                   <img
                     src={getStageImage(draftProfile.id, 1)}
                     alt={draftProfile.label}
+                    decoding="async"
+                    fetchPriority="high"
                     referrerPolicy="no-referrer"
                     className="relative z-10 w-full h-full object-contain object-bottom mb-1.5 animate-hero-selected"
                     style={{
@@ -827,6 +830,8 @@ export function MenuOverlay({
               <img
                 src={getStageImage(activeProfile.id, activeEvoStage)}
                 alt={activeProfile.label}
+                decoding="async"
+                fetchPriority="high"
                 referrerPolicy="no-referrer"
                 className="relative z-10 max-h-full max-w-full object-contain object-bottom mb-2.5 block animate-hero-selected"
                 style={{
@@ -930,6 +935,7 @@ export function MenuOverlay({
                       <img
                         src={getStageImage(continueHero?.id ?? displayedHeroId, activeEvoStage)}
                         alt={continueHero?.label ?? activeProfile.label}
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         className="w-9 h-9 rounded-full object-cover object-top ring-2 ring-[#140a02]/40 bg-[#140a02]/20 shrink-0"
                       />

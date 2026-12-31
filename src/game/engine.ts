@@ -372,14 +372,22 @@ export class LabyrintheEngine {
       const img = new Image();
       img.src = c.image;
       this.charImages.set(c.id, img);
-      for (const stage of [1, 2, 3] as const) {
-        const key = `${c.id}_${stage}`;
-        const evoImg = new Image();
-        evoImg.onerror = () => {
-          this.evoImageFailed.add(key);
-        };
-        evoImg.src = `/assets/characters/evo/${key}.png`;
-        this.evoImages.set(key, evoImg);
+      // Load compact Stage I base portraits eagerly so the menu renders immediately
+      this.ensureEvoImage(c.id, 1);
+    }
+    // Defer Stage II/III evolved sprites until after initial boot paint
+    const preloadEvolved = () => {
+      for (const c of CHARACTERS) {
+        this.ensureEvoImage(c.id, 2);
+        this.ensureEvoImage(c.id, 3);
+      }
+    };
+    if (typeof window !== 'undefined') {
+      const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+      if (idle) {
+        idle(preloadEvolved, { timeout: 2200 });
+      } else {
+        window.setTimeout(preloadEvolved, 1200);
       }
     }
     const wall = new Image();
@@ -402,6 +410,21 @@ export class LabyrintheEngine {
     hFloor.onload = () => {
       this.horrorFloorImg = hFloor;
     };
+  }
+
+  private ensureEvoImage(id: CharacterId, stage: 1 | 2 | 3): HTMLImageElement | undefined {
+    const key = `${id}_${stage}`;
+    if (this.evoImageFailed.has(key)) return undefined;
+    const existing = this.evoImages.get(key);
+    if (existing) return existing;
+    const evoImg = new Image();
+    evoImg.decoding = 'async';
+    evoImg.onerror = () => {
+      this.evoImageFailed.add(key);
+    };
+    evoImg.src = `/assets/characters/evo/${key}.webp`;
+    this.evoImages.set(key, evoImg);
+    return evoImg;
   }
 
   public start() {
@@ -5834,8 +5857,7 @@ export class LabyrintheEngine {
     auraColor: string,
   ) {
     const ctx = this.ctx;
-    const key = `${id}_${stage}`;
-    const evoImg = this.evoImageFailed.has(key) ? undefined : this.evoImages.get(key);
+    const evoImg = this.ensureEvoImage(id, stage);
     if (!evoImg || !evoImg.complete || evoImg.naturalWidth <= 0) {
       // Fallback to circular token while evolved sprites finish loading or if missing
       this.drawToken(id, cx, cy, hitboxSize / 2, accentColor, 1);

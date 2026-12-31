@@ -1,5 +1,6 @@
 package com.chryst.maze;
 
+import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
@@ -11,6 +12,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         EdgeToEdge.enable(this);
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
