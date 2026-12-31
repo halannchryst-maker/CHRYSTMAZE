@@ -502,6 +502,7 @@ export interface HudSnapshot {
   dailyLabel?: string;
   dailyCompletedToday?: boolean;
   portalExiting?: boolean;
+  playerDying?: boolean;
   bossArrival?: {
     name: string;
     chapterNumber: number;

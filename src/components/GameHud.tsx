@@ -45,6 +45,7 @@ interface GameHudProps {
   onTouchAbility: () => void;
   onTouchSonar: () => void;
   onSkipPortalExit?: () => void;
+  onSkipPlayerDeath?: () => void;
   onStarReveal?: (starIndex: number) => void;
   mapExpanded?: boolean;
   onToggleMapExpanded?: (open: boolean) => void;
@@ -87,6 +88,7 @@ export function GameHud({
   onTouchAbility,
   onTouchSonar,
   onSkipPortalExit,
+  onSkipPlayerDeath,
   onStarReveal,
   mapExpanded = false,
   onToggleMapExpanded,
@@ -517,6 +519,20 @@ export function GameHud({
           className="fixed inset-0 z-20 flex items-end justify-center pb-10 bg-transparent cursor-pointer"
         >
           <span className="rounded-full bg-[#060911]/70 border border-emerald-300/35 px-4 py-1.5 text-[11px] font-medium tracking-wide text-emerald-100/90 backdrop-blur-xs">
+            Toucher pour passer
+          </span>
+        </button>
+      )}
+
+      {/* Tap-to-skip overlay during the dramatic player death sequence */}
+      {hud.playerDying && hud.screen === 'PLAYING' && (
+        <button
+          type="button"
+          onClick={() => onSkipPlayerDeath?.()}
+          aria-label="Passer l'animation de défaite"
+          className="fixed inset-0 z-20 flex items-end justify-center pb-10 bg-transparent cursor-pointer"
+        >
+          <span className="rounded-full bg-[#14070a]/75 border border-rose-400/40 px-4 py-1.5 text-[11px] font-medium tracking-wide text-rose-100/90 backdrop-blur-xs">
             Toucher pour passer
           </span>
         </button>

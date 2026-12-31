@@ -176,7 +176,12 @@ export class LabyrintheEngine {
   private readonly comboMaxTime = 4.6;
   private isDailyChallenge = false;
   private portalExitTimer = 0;
-  private readonly portalExitDuration = 0.88;
+  private readonly portalExitDuration = 2.1;
+  private portalBurstStage = 0;
+  private playerDeathTimer = 0;
+  private readonly playerDeathDuration = 1.65;
+  private playerDeathBurstStage = 0;
+  private playerDeathOrigin = { x: 0, y: 0 };
   private isNewLevelRecord = false;
   private isReplayMode = false;
   private activeSaveSlotId: string | null = null;
@@ -427,6 +432,8 @@ export class LabyrintheEngine {
         if (this.screen === 'PLAYING') {
           if (this.chapterBanner) {
             // Keep world paused safely until the user clicks "Commencer"
+          } else if (this.playerDeathTimer > 0) {
+            this.updatePlayerDeath(dt);
           } else if (this.portalExitTimer > 0) {
             this.updatePortalExit(dt);
           } else if (this.hitstopTimer > 0) {
@@ -1220,6 +1227,7 @@ export class LabyrintheEngine {
     this.bossArrival = null;
     this.bossArrivalTimer = 0;
     this.portalExitTimer = 0;
+    this.playerDeathTimer = 0;
     this.comboCount = 0;
     this.comboTimer = 0;
     this.level = 1;
@@ -1265,6 +1273,7 @@ export class LabyrintheEngine {
     this.bossArrival = null;
     this.bossArrivalTimer = 0;
     this.portalExitTimer = 0;
+    this.playerDeathTimer = 0;
     this.comboCount = 0;
     this.comboTimer = 0;
     this.score = 0;
@@ -1285,6 +1294,13 @@ export class LabyrintheEngine {
     if (this.portalExitTimer > 0) {
       this.portalExitTimer = 0;
       this.completeCurrentLevel();
+    }
+  }
+
+  public skipPlayerDeath() {
+    if (this.playerDeathTimer > 0) {
+      this.playerDeathTimer = 0;
+      this.triggerGameOver();
     }
   }
 
@@ -1316,6 +1332,7 @@ export class LabyrintheEngine {
     this.isReplayMode = false;
     this.isDailyChallenge = false;
     this.portalExitTimer = 0;
+    this.playerDeathTimer = 0;
     this.comboCount = 0;
     this.comboTimer = 0;
     this.level += 1;
@@ -1339,6 +1356,10 @@ export class LabyrintheEngine {
       this.skipPortalExit();
       return;
     }
+    if (this.playerDeathTimer > 0) {
+      this.skipPlayerDeath();
+      return;
+    }
     if (this.screen === 'PLAYING') {
       this.clearInputs();
       this.screen = 'PAUSED';
@@ -1360,6 +1381,7 @@ export class LabyrintheEngine {
     this.bossArrival = null;
     this.bossArrivalTimer = 0;
     this.portalExitTimer = 0;
+    this.playerDeathTimer = 0;
     this.comboCount = 0;
     this.comboTimer = 0;
     this.isDailyChallenge = false;
@@ -1412,6 +1434,10 @@ export class LabyrintheEngine {
 
     if (this.portalExitTimer > 0 && (key === ' ' || key === 'enter')) {
       this.skipPortalExit();
+      return;
+    }
+    if (this.playerDeathTimer > 0 && (key === ' ' || key === 'enter' || key === 'escape')) {
+      this.skipPlayerDeath();
       return;
     }
 
@@ -1871,6 +1897,7 @@ export class LabyrintheEngine {
     this.levelEnemiesKilled = 0;
     this.purgeTarget = 0;
     this.portalExitTimer = 0;
+    this.playerDeathTimer = 0;
     this.comboCount = 0;
     this.comboTimer = 0;
     this.bossArrival = null;
@@ -3232,6 +3259,7 @@ export class LabyrintheEngine {
     const ex: Rect = this.maze.exitRect;
     if (
       this.portalExitTimer === 0 &&
+      this.playerDeathTimer === 0 &&
       this.isExitUnlocked() &&
       rectsOverlap(this.player.x, this.player.y, this.player.size, this.player.size, ex.x - 8, ex.y + 4, ex.w + 8, ex.h - 8)
     ) {
@@ -3273,48 +3301,183 @@ export class LabyrintheEngine {
       return;
     }
     this.portalExitTimer = this.portalExitDuration;
-    this.audio.pauseGameplayMusic(220);
+    this.portalBurstStage = 0;
+    this.audio.pauseGameplayMusic(260);
     this.audio.playPortalEnter();
-    const px = this.player.x + this.player.size / 2;
-    const py = this.player.y + this.player.size / 2;
-    this.screenShake = 5;
-    this.rings.push({ x: px, y: py, radius: 14, maxRadius: 150, color: '#34d399', life: 0.72, maxLife: 0.72 });
-    this.rings.push({ x: px, y: py, radius: 8, maxRadius: 110, color: '#fde047', life: 0.56, maxLife: 0.56 });
-    this.spawnParticles(px, py, '#34d399', 26, 200);
-    this.spawnParticles(px, py, '#fde047', 18, 165);
+    const ex = this.maze.exitRect;
+    const cx = ex.x + ex.w / 2;
+    const cy = ex.y + ex.h / 2;
+    this.screenShake = 7;
+    this.rings.push({ x: cx, y: cy, radius: 14, maxRadius: 190, color: '#34d399', life: 0.95, maxLife: 0.95 });
+    this.rings.push({ x: cx, y: cy, radius: 8, maxRadius: 135, color: '#fde047', life: 0.78, maxLife: 0.78 });
+    this.spawnParticles(cx, cy, '#34d399', 30, 220);
+    this.spawnParticles(cx, cy, '#fde047', 22, 185);
     this.emitHud();
   }
 
   private updatePortalExit(dt: number) {
     this.portalExitTimer = Math.max(0, this.portalExitTimer - dt);
+    const p = 1 - this.portalExitTimer / this.portalExitDuration;
     const ex = this.maze.exitRect;
-    const targetX = ex.x + ex.w / 2 - this.player.size / 2;
-    const targetY = ex.y + ex.h / 2 - this.player.size / 2;
-    this.player.x += (targetX - this.player.x) * Math.min(1, dt * 8.5);
-    this.player.y += (targetY - this.player.y) * Math.min(1, dt * 8.5);
-    if (Math.random() < 0.6) {
-      this.spawnParticles(ex.x + ex.w / 2, ex.y + ex.h / 2, '#6ee7b7', 2, 90);
+    const portalCx = ex.x + ex.w / 2;
+    const portalCy = ex.y + ex.h / 2;
+    const targetX = portalCx - this.player.size / 2;
+    const targetY = portalCy - this.player.size / 2;
+
+    // Pull player smoothly toward the heart of the doorway, accelerating in the vortex
+    const pullRate = p < 0.35 ? 6.5 : 11.5;
+    this.player.x += (targetX - this.player.x) * Math.min(1, dt * pullRate);
+    this.player.y += (targetY - this.player.y) * Math.min(1, dt * pullRate);
+
+    // Smooth camera drift toward the portal center for cinematic framing
+    const desiredCamX = portalCx - this.viewW / 2;
+    const desiredCamY = portalCy - this.viewH / 2;
+    const worldW = this.maze.cols * TILE_SIZE;
+    const worldH = this.maze.rows * TILE_SIZE;
+    const clampedX = Math.max(0, Math.min(Math.max(0, worldW - this.viewW), desiredCamX));
+    const clampedY = Math.max(0, Math.min(Math.max(0, worldH - this.viewH), desiredCamY));
+    this.camera.x += (clampedX - this.camera.x) * Math.min(1, dt * 4.2);
+    this.camera.y += (clampedY - this.camera.y) * Math.min(1, dt * 4.2);
+
+    // Choreographed burst stages
+    if (this.portalBurstStage === 0 && p >= 0.34) {
+      this.portalBurstStage = 1;
+      this.screenShake = Math.max(this.screenShake, 8);
+      this.rings.push({ x: portalCx, y: portalCy, radius: 18, maxRadius: 240, color: '#6ee7b7', life: 0.9, maxLife: 0.9 });
+      this.rings.push({ x: portalCx, y: portalCy, radius: 10, maxRadius: 165, color: '#fef08a', life: 0.72, maxLife: 0.72 });
+      this.spawnParticles(portalCx, portalCy, '#a7f3d0', 26, 250);
+      this.spawnParticles(portalCx, portalCy, '#fef08a', 20, 210);
+    } else if (this.portalBurstStage === 1 && p >= 0.7) {
+      this.portalBurstStage = 2;
+      this.screenShake = Math.max(this.screenShake, 10);
+      this.rings.push({ x: portalCx, y: portalCy, radius: 12, maxRadius: 310, color: '#ffffff', life: 0.7, maxLife: 0.7 });
+      this.spawnParticles(portalCx, portalCy, '#ffffff', 28, 300);
+      this.spawnParticles(portalCx, portalCy, '#34d399', 24, 240);
     }
+
+    // Converging swirling motes
+    if (p < 0.85 && Math.random() < 0.85) {
+      const ang = this.runTime * 7 + Math.random() * Math.PI * 2;
+      const dist = 56 + (1 - p) * 75;
+      const sx = portalCx + Math.cos(ang) * dist;
+      const sy = portalCy + Math.sin(ang) * dist;
+      this.particles.push({
+        x: sx,
+        y: sy,
+        vx: -Math.cos(ang) * 145 - Math.sin(ang) * 55,
+        vy: -Math.sin(ang) * 145 + Math.cos(ang) * 55,
+        color: Math.random() < 0.45 ? '#fde047' : '#6ee7b7',
+        radius: 2.2 + Math.random() * 2.4,
+        life: 0.55,
+        maxLife: 0.55,
+      });
+    }
+
+    this.screenShake = Math.max(0, this.screenShake - dt * 9);
     for (let i = this.rings.length - 1; i >= 0; i--) {
-      this.rings[i].radius += (this.rings[i].maxRadius - this.rings[i].radius) * Math.min(1, dt * 6);
-      this.rings[i].life -= dt * 0.75;
+      this.rings[i].radius += (this.rings[i].maxRadius - this.rings[i].radius) * Math.min(1, dt * 5.2);
+      this.rings[i].life -= dt * 0.65;
       if (this.rings[i].life <= 0) this.rings.splice(i, 1);
     }
     for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.x += p.vx * dt * 0.45;
-      p.y += p.vy * dt * 0.45;
-      p.life -= dt * 0.65;
-      if (p.life <= 0) this.particles.splice(i, 1);
+      const pt = this.particles[i];
+      pt.x += pt.vx * dt * 0.55;
+      pt.y += pt.vy * dt * 0.55;
+      pt.life -= dt * 0.68;
+      if (pt.life <= 0) this.particles.splice(i, 1);
     }
     if (this.portalExitTimer === 0) {
       this.completeCurrentLevel();
     }
   }
 
+  private beginPlayerDeath() {
+    this.clearInputs();
+    if (this.reducedMotion) {
+      this.triggerGameOver();
+      return;
+    }
+    this.playerDeathTimer = this.playerDeathDuration;
+    this.playerDeathBurstStage = 0;
+    const px = this.player.x + this.player.size / 2;
+    const py = this.player.y + this.player.size / 2;
+    this.playerDeathOrigin = { x: px, y: py };
+    this.audio.pauseGameplayMusic(320);
+    this.screenShake = 14;
+    this.rings.push({ x: px, y: py, radius: 12, maxRadius: 175, color: '#ef4444', life: 0.85, maxLife: 0.85 });
+    this.rings.push({ x: px, y: py, radius: 6, maxRadius: 120, color: '#fb7185', life: 0.65, maxLife: 0.65 });
+    this.spawnParticles(px, py, '#ef4444', 32, 230);
+    this.spawnParticles(px, py, '#fca5a5', 18, 175);
+    this.spawnParticles(px, py, '#1e1b24', 18, 110);
+    this.emitHud();
+  }
+
+  private updatePlayerDeath(dt: number) {
+    this.playerDeathTimer = Math.max(0, this.playerDeathTimer - dt);
+    const p = 1 - this.playerDeathTimer / this.playerDeathDuration;
+    const { x: px, y: py } = this.playerDeathOrigin;
+
+    // Gentle camera focus on the fallen hero
+    const desiredCamX = px - this.viewW / 2;
+    const desiredCamY = py - this.viewH / 2;
+    const worldW = this.maze.cols * TILE_SIZE;
+    const worldH = this.maze.rows * TILE_SIZE;
+    const clampedX = Math.max(0, Math.min(Math.max(0, worldW - this.viewW), desiredCamX));
+    const clampedY = Math.max(0, Math.min(Math.max(0, worldH - this.viewH), desiredCamY));
+    this.camera.x += (clampedX - this.camera.x) * Math.min(1, dt * 3.8);
+    this.camera.y += (clampedY - this.camera.y) * Math.min(1, dt * 3.8);
+
+    // Secondary dramatic ember burst as hero collapses
+    if (this.playerDeathBurstStage === 0 && p >= 0.36) {
+      this.playerDeathBurstStage = 1;
+      this.rings.push({ x: px, y: py, radius: 10, maxRadius: 210, color: '#991b1b', life: 0.85, maxLife: 0.85 });
+      this.spawnParticles(px, py, '#fb7185', 22, 160);
+      this.spawnParticles(px, py, '#450a0a', 18, 95);
+    }
+
+    // Rising soul embers while fading
+    if (p >= 0.22 && p <= 0.9 && Math.random() < 0.72) {
+      this.particles.push({
+        x: px + (Math.random() - 0.5) * 34,
+        y: py + (Math.random() - 0.5) * 18,
+        vx: (Math.random() - 0.5) * 28,
+        vy: -55 - Math.random() * 65,
+        color: Math.random() < 0.45 ? '#fda4af' : '#dc2626',
+        radius: 2 + Math.random() * 2.8,
+        life: 0.75,
+        maxLife: 0.75,
+      });
+    }
+
+    this.screenShake = Math.max(0, this.screenShake - dt * 14);
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      this.rings[i].radius += (this.rings[i].maxRadius - this.rings[i].radius) * Math.min(1, dt * 4.5);
+      this.rings[i].life -= dt * 0.7;
+      if (this.rings[i].life <= 0) this.rings.splice(i, 1);
+    }
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const pt = this.particles[i];
+      pt.x += pt.vx * dt * 0.65;
+      pt.y += pt.vy * dt * 0.65;
+      pt.life -= dt * 0.72;
+      if (pt.life <= 0) this.particles.splice(i, 1);
+    }
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.y -= 18 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+
+    if (this.playerDeathTimer === 0) {
+      this.triggerGameOver();
+    }
+  }
+
   private completeCurrentLevel() {
     this.clearInputs();
     this.portalExitTimer = 0;
+    this.playerDeathTimer = 0;
     const timedExtra = this.gameMode === 'timed'
       ? Math.max(0, Math.round((this.maze.cols * TILE_SIZE - this.mistFrontX) / 14))
       : 0;
@@ -3515,6 +3678,7 @@ export class LabyrintheEngine {
   private triggerGameOver() {
     this.clearInputs();
     this.portalExitTimer = 0;
+    this.playerDeathTimer = 0;
     this.comboCount = 0;
     this.comboTimer = 0;
     const levelTimeSec = Math.max(0, this.elapsedSeconds - this.levelStartElapsed);
@@ -3672,7 +3836,7 @@ export class LabyrintheEngine {
   }
 
   private damagePlayer(options?: { ignoreShield?: boolean; ignoreCompanion?: boolean }) {
-    if (this.player.invulnTimer > 0 || this.devFlags.invincible) return;
+    if (this.player.invulnTimer > 0 || this.devFlags.invincible || this.playerDeathTimer > 0 || this.portalExitTimer > 0) return;
 
     // Rechargeable shield absorbs the hit before HP is lost (bypassed by Timed mode mist)
     if (this.player.shieldActive && !options?.ignoreShield) {
@@ -3741,7 +3905,7 @@ export class LabyrintheEngine {
     this.spawnParticles(this.player.x + this.player.size / 2, this.player.y + this.player.size / 2, '#f87171', 12, 140);
 
     if (this.player.hp <= 0) {
-      this.triggerGameOver();
+      this.beginPlayerDeath();
     } else {
       this.syncMusic();
     }
@@ -3817,7 +3981,15 @@ export class LabyrintheEngine {
     ctx.save();
     if (this.portalExitTimer > 0 && !this.reducedMotion) {
       const t = 1 - this.portalExitTimer / this.portalExitDuration;
-      const zoom = 1 + t * 0.16;
+      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const zoom = 1 + eased * 0.28;
+      ctx.translate(this.viewW / 2, this.viewH / 2);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-this.viewW / 2, -this.viewH / 2);
+    } else if (this.playerDeathTimer > 0 && !this.reducedMotion) {
+      const t = 1 - this.playerDeathTimer / this.playerDeathDuration;
+      const eased = 1 - Math.pow(1 - t, 3);
+      const zoom = 1 + eased * 0.16;
       ctx.translate(this.viewW / 2, this.viewH / 2);
       ctx.scale(zoom, zoom);
       ctx.translate(-this.viewW / 2, -this.viewH / 2);
@@ -5295,9 +5467,108 @@ export class LabyrintheEngine {
         }
       }
 
-      // 11. Safe, toggleable fog-of-war mini-map (never covers controls or active play)
-      if (this.screen === 'PLAYING' && this.minimapVisible) {
+      // 11. Safe, toggleable fog-of-war mini-map (hidden during cinematic exit/death sequences)
+      if (this.screen === 'PLAYING' && this.minimapVisible && this.portalExitTimer === 0 && this.playerDeathTimer === 0) {
         this.renderMinimap(ctx, portalUnlocked, camX, camY);
+      }
+
+      // 12. Full-screen cinematic portal exit overlay (vortex ribbons + radiant emerald-gold bloom)
+      if (this.portalExitTimer > 0 && !this.reducedMotion) {
+        const p = 1 - this.portalExitTimer / this.portalExitDuration;
+        const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        const zoom = 1 + eased * 0.28;
+        const pScreenX = this.viewW / 2 + (ex.x + ex.w / 2 - camX - this.viewW / 2) * zoom;
+        const pScreenY = this.viewH / 2 + (ex.y + ex.h / 2 - camY - this.viewH / 2) * zoom;
+        const maxR = Math.hypot(this.viewW, this.viewH) * 0.85;
+
+        ctx.save();
+        // Soft emerald edge vignette drawing focus into the doorway
+        const vig = ctx.createRadialGradient(pScreenX, pScreenY, 24, pScreenX, pScreenY, maxR);
+        vig.addColorStop(0, `rgba(110, 231, 183, ${0.18 + Math.sin(p * Math.PI) * 0.24})`);
+        vig.addColorStop(0.45, `rgba(6, 78, 59, ${p * 0.34})`);
+        vig.addColorStop(1, `rgba(4, 10, 18, ${p * 0.62})`);
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, this.viewW, this.viewH);
+
+        // Spinning radiant rune vortex centered on the portal
+        ctx.save();
+        ctx.translate(pScreenX, pScreenY);
+        const rayCount = 8;
+        const spin = this.runTime * (2.6 + p * 6.5);
+        for (let i = 0; i < rayCount; i++) {
+          const ang = spin + (i / rayCount) * Math.PI * 2;
+          const innerR = 16 + (1 - p) * 28;
+          const outerR = innerR + 48 + Math.sin(p * Math.PI) * 140;
+          ctx.save();
+          ctx.rotate(ang);
+          ctx.globalAlpha = Math.sin(p * Math.PI) * (i % 2 === 0 ? 0.55 : 0.32);
+          const beamGrad = ctx.createLinearGradient(innerR, 0, outerR, 0);
+          beamGrad.addColorStop(0, i % 2 === 0 ? '#fde047' : '#6ee7b7');
+          beamGrad.addColorStop(1, 'rgba(110, 231, 183, 0)');
+          ctx.fillStyle = beamGrad;
+          ctx.beginPath();
+          ctx.moveTo(innerR, -2.5);
+          ctx.lineTo(outerR, -11);
+          ctx.lineTo(outerR, 11);
+          ctx.lineTo(innerR, 2.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+
+        // Final radiant exit bloom into LEVEL_COMPLETE
+        if (p > 0.62) {
+          const flash = Math.pow((p - 0.62) / 0.38, 1.8);
+          const bloom = ctx.createRadialGradient(pScreenX, pScreenY, 8, pScreenX, pScreenY, maxR * 0.95);
+          bloom.addColorStop(0, `rgba(255, 253, 240, ${Math.min(0.95, flash * 1.15)})`);
+          bloom.addColorStop(0.42, `rgba(167, 243, 208, ${Math.min(0.88, flash * 0.92)})`);
+          bloom.addColorStop(1, `rgba(6, 78, 59, ${Math.min(0.85, flash * 0.78)})`);
+          ctx.fillStyle = bloom;
+          ctx.fillRect(0, 0, this.viewW, this.viewH);
+        }
+        ctx.restore();
+      }
+
+      // 13. Full-screen dramatic death sequence overlay (crimson flash + vignette + curtain)
+      if (this.playerDeathTimer > 0 && !this.reducedMotion) {
+        const p = 1 - this.playerDeathTimer / this.playerDeathDuration;
+        const eased = 1 - Math.pow(1 - p, 3);
+        const zoom = 1 + eased * 0.16;
+        const dScreenX = this.viewW / 2 + (this.playerDeathOrigin.x - camX - this.viewW / 2) * zoom;
+        const dScreenY = this.viewH / 2 + (this.playerDeathOrigin.y - camY - this.viewH / 2) * zoom;
+        const maxR = Math.hypot(this.viewW, this.viewH) * 0.85;
+
+        ctx.save();
+        // Immediate fatal hit crimson flash
+        if (p < 0.28) {
+          const hitFlash = Math.pow(1 - p / 0.28, 1.6);
+          ctx.fillStyle = `rgba(220, 38, 38, ${hitFlash * 0.42})`;
+          ctx.fillRect(0, 0, this.viewW, this.viewH);
+        }
+
+        // Closing crimson-obsidian vignette focused on the fallen hero
+        const vig = ctx.createRadialGradient(
+          dScreenX,
+          dScreenY,
+          Math.max(24, (1 - p) * 140),
+          dScreenX,
+          dScreenY,
+          Math.max(90, maxR * (1 - p * 0.34)),
+        );
+        vig.addColorStop(0, `rgba(127, 29, 29, ${Math.min(0.32, p * 0.25)})`);
+        vig.addColorStop(0.55, `rgba(38, 8, 14, ${Math.min(0.76, p * 0.82)})`);
+        vig.addColorStop(1, `rgba(10, 4, 7, ${Math.min(0.95, 0.3 + p * 0.72)})`);
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, this.viewW, this.viewH);
+
+        // Final fade veil into GAME_OVER screen
+        if (p > 0.72) {
+          const veil = (p - 0.72) / 0.28;
+          ctx.fillStyle = `rgba(20, 7, 10, ${veil * 0.82})`;
+          ctx.fillRect(0, 0, this.viewW, this.viewH);
+        }
+        ctx.restore();
       }
     }
   }
@@ -5392,7 +5663,7 @@ export class LabyrintheEngine {
 
     // Active combo aura ring around the hero
     const activeComboMult = this.getComboMultiplier();
-    if (activeComboMult > 1 && this.portalExitTimer === 0) {
+    if (activeComboMult > 1 && this.portalExitTimer === 0 && this.playerDeathTimer === 0) {
       const comboColor = activeComboMult >= 3 ? '#fde047' : activeComboMult >= 2 ? '#fb923c' : '#38bdf8';
       ctx.save();
       ctx.strokeStyle = comboColor;
@@ -5409,17 +5680,40 @@ export class LabyrintheEngine {
     ctx.translate(cx, drawCenterY);
     if (this.portalExitTimer > 0 && !this.reducedMotion) {
       const p = 1 - this.portalExitTimer / this.portalExitDuration;
-      const shrink = Math.max(0.18, 1 - p * 0.82);
-      ctx.rotate(p * 3.8);
-      ctx.scale(shrink, shrink);
-      ctx.globalAlpha = Math.max(0.08, 1 - p * 0.85);
+      const eased = p * p;
+      const lift = -Math.sin(Math.min(1, p / 0.55) * Math.PI) * 18;
+      const scaleX = Math.max(0.06, (1 - eased * 0.94) * (p < 0.45 ? 1 - p * 0.18 : 1));
+      const scaleY = Math.max(0.08, p < 0.4 ? 1 + p * 0.32 : Math.max(0.08, (1 - (p - 0.4) / 0.6) * 1.12));
+      ctx.translate(0, lift);
+      ctx.rotate(eased * 6.6);
+      ctx.scale(scaleX, scaleY);
+      ctx.globalAlpha = Math.max(0.02, 1 - Math.pow(p, 1.8));
+      ctx.shadowColor = '#fde047';
+      ctx.shadowBlur = 24;
+    } else if (this.playerDeathTimer > 0 && !this.reducedMotion) {
+      const p = 1 - this.playerDeathTimer / this.playerDeathDuration;
+      const fall = p < 0.25 ? 0 : Math.min(1, (p - 0.25) / 0.55);
+      const easeFall = 1 - Math.pow(1 - fall, 2);
+      const recoilX = p < 0.22 ? Math.sin(p * 45) * 4.5 : 0;
+      ctx.translate(recoilX, easeFall * 10);
+      ctx.rotate((facingLeft ? -1 : 1) * (p < 0.22 ? -0.22 : easeFall * 1.38));
+      const squashY = 1 - easeFall * 0.28;
+      ctx.scale(1 + easeFall * 0.08, squashY);
+      ctx.globalAlpha = Math.max(0, 1 - Math.max(0, (p - 0.42) / 0.58));
+      ctx.shadowColor = '#ef4444';
+      ctx.shadowBlur = 20 * (1 - p * 0.5);
     }
     if (facingLeft) {
       ctx.scale(-1, 1);
     }
 
     // Slight invulnerability blink when hurt
-    if (this.player.invulnTimer > 0 && this.portalExitTimer === 0 && Math.floor(this.player.invulnTimer * 16) % 2 === 0) {
+    if (
+      this.player.invulnTimer > 0 &&
+      this.portalExitTimer === 0 &&
+      this.playerDeathTimer === 0 &&
+      Math.floor(this.player.invulnTimer * 16) % 2 === 0
+    ) {
       ctx.globalAlpha = 0.48;
     }
 
@@ -5860,6 +6154,7 @@ export class LabyrintheEngine {
       dailyLabel: getDailyChallenge().label,
       dailyCompletedToday: (loadSave().stats.dailyCompletedDates ?? []).includes(getDailyDateKey()),
       portalExiting: this.portalExitTimer > 0,
+      playerDying: this.playerDeathTimer > 0,
       bossArrival: this.bossArrival,
       isNewLevelRecord: this.isNewLevelRecord,
       isReplayMode: this.isReplayMode,

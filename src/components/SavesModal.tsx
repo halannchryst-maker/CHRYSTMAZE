@@ -6,14 +6,11 @@ import { getHeroCampaign } from '../game/heroCampaigns';
 import { CAMPAIGN_LEVEL_COUNT, getLevelName } from '../game/levels';
 import {
   deleteSaveSlot,
-  exportSaveJson,
   generateUniqueSaveName,
-  importSaveJson,
   listSaveSlots,
-  loadSave,
-  MAX_SAVE_JSON_BYTES,
   renameSaveSlot,
 } from '../game/storage';
+import { downloadSaveJsonFile, importSaveJsonFile } from '../utils/saveFileIO';
 import type { CharacterId, GameModeId, SaveSlot } from '../game/types';
 
 interface SavesModalProps {
@@ -93,14 +90,7 @@ export const SavesModal: React.FC<SavesModalProps> = ({
   };
 
   const handleExport = () => {
-    const json = exportSaveJson(loadSave());
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `chrystmaze-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadSaveJsonFile();
     setFeedback('Sauvegarde exportée en JSON ✓');
   };
 
@@ -108,22 +98,13 @@ export const SavesModal: React.FC<SavesModalProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > MAX_SAVE_JSON_BYTES) {
-      setFeedback('Fichier trop volumineux (max. 1 Mo).');
-      return;
-    }
-    try {
-      const text = await file.text();
-      const res = importSaveJson(text);
-      if (res.ok) {
-        setRefreshTick((t) => t + 1);
-        onSlotsChanged();
-        setFeedback('Sauvegardes importées avec succès ✓');
-      } else {
-        setFeedback(res.error);
-      }
-    } catch {
-      setFeedback('Impossible de lire ce fichier JSON.');
+    const res = await importSaveJsonFile(file);
+    if (res.ok) {
+      setRefreshTick((t) => t + 1);
+      onSlotsChanged();
+      setFeedback('Sauvegardes importées avec succès ✓');
+    } else {
+      setFeedback(res.error);
     }
   };
 

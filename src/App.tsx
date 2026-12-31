@@ -615,6 +615,7 @@ export default function App() {
           }}
           onTouchSonar={() => engineRef.current?.triggerTouchSonar()}
           onSkipPortalExit={() => engineRef.current?.skipPortalExit()}
+          onSkipPlayerDeath={() => engineRef.current?.skipPlayerDeath()}
           onStarReveal={(starIdx) => engineRef.current?.playStarReveal(starIdx)}
           mapExpanded={mapExpanded}
           onToggleMapExpanded={setMapExpanded}

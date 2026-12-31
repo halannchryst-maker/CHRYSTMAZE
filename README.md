@@ -13,10 +13,10 @@ Explore un labyrinthe plongé dans la pénombre à la lueur de ta torche, collec
 - **4 modes de jeu** : *Classique*, *Écho · Nuit (+25 %)*, *Contre-la-montre (+30 %)*, *Arène · Survie*.
 - **3 difficultés** : *Facile*, *Normale*, *Difficile*.
 - **5 ambiances visuelles** : *Classique* (par défaut), *Crypte maudite*, *Glacier*, *Forge magma*, *Forêt d'émeraude*.
-- **Éditeur de niveaux visuel** accessible directement depuis le menu principal (pinceau glissé, annuler/rétablir, redimensionnement, import/export JSON).
 - **Compagnon lumineux fusionné** : collecte 5 bulles bleues pour éveiller un allié autonome qui éclaire, tire et absorbe un coup fatal.
+- **Séquences cinématiques** : animation de traversée de portail (vortex émeraude/or + éclat final) et animation de défaite (choc cramoisi, chute et voile), toutes deux passables par clic/touche et respectueuses de `prefers-reduced-motion`.
 - **Bande-son dynamique (9 pistes MP3 + fallback synthé)** via Web Audio API avec volumes **Musique** et **Effets** séparés.
-- **Progression complète** : étoiles (1 à 3) par niveau, records par mode, statistiques globales et **15 succès réels déblocables**.
+- **Progression complète** : étoiles (1 à 3) par niveau, records par mode, statistiques globales, multi-slots de sauvegarde (export/import JSON) et **15 succès réels déblocables**.
 
 ---
 
@@ -25,27 +25,29 @@ Explore un labyrinthe plongé dans la pénombre à la lueur de ta torche, collec
 ```text
 src/
 ├── App.tsx                       # Orchestration UI, cycle de vie (visibilitychange/pagehide), modales
-├── main.tsx                      # Point d'entrée, favicon officiel, Service Worker (prod uniquement)
+├── main.tsx                      # Point d'entrée, Service Worker (prod uniquement)
+├── utils/
+│   └── saveFileIO.ts             # Export/import JSON partagé (révocation URL différée pour mobile)
 ├── components/
 │   ├── MenuOverlay.tsx           # Menu principal & sélection de héros
 │   ├── GameHud.tsx               # HUD adaptatif, contrôles tactiles personnalisables, étoiles, toast succès
 │   ├── SettingsModal.tsx         # Audio (Musique/SFX), Qualité graphique, Tactile, Export/Import JSON
+│   ├── SavesModal.tsx            # Gestion multi-slots, renommage, export/import JSON
 │   ├── ProgressModal.tsx         # Carte des niveaux, records, stats & succès
+│   ├── EvolutionModal.tsx        # Évolution des héros (Stades I → III)
 │   ├── DevToolsPanel.tsx         # Outils développeur (cachés par défaut)
-│   ├── LevelEditorModal.tsx      # Éditeur de niveaux visuel avec validation BFS en direct
 │   ├── GuideModal.tsx            # Guide du joueur
 │   ├── TutorialOverlay.tsx       # Tutoriel interactif
 │   └── PWAInstallButton.tsx      # Installation PWA
 └── game/
-    ├── engine.ts                 # Moteur Canvas 2D, boucle rAF, physique, caméra, rendu, overlays debug
-    ├── maze.ts                   # Génération DFS reproductible par seed, validation BFS, buildMazeFromGrid
+    ├── engine.ts                 # Moteur Canvas 2D, boucle rAF, physique, caméra, rendu, cinématiques
+    ├── maze.ts                   # Génération DFS reproductible par seed, validation BFS, buildMazeFromGrid (utilitaire testé)
     ├── pathfinding.ts            # A* optimisé par tas binaire (Min-Heap) + ligne de vue
     ├── audio.ts                  # Web Audio API, volumes/coupure séparés, playlist, transitions, suspend/resume
     ├── storage.ts                # Sauvegarde versionnée v3 multi-slots, migration v2/v1 sans perte, export/import JSON
     ├── achievements.ts           # Catalogue & évaluateur des 15 succès
     ├── evolution.ts              # Arbre d'évolution des héros (Stades I → III)
     ├── levels.ts                 # Campagne de 30 niveaux (5 chapitres) & gardiens
-    ├── customLevel.ts            # Schéma, validation partagée & import/export de niveaux personnalisés
     ├── config.ts                 # Héros, difficultés, thèmes, bulles
     ├── types.ts                  # Contrats TypeScript stricts
     └── __tests__/                # Suite de tests automatisés Vitest

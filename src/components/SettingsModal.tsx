@@ -1,7 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { Download, Eye, RotateCcw, Sliders, Smartphone, Sparkles, Sun, Upload, Volume2, VolumeX, X } from 'lucide-react';
-import { DEFAULT_TOUCH_CONTROLS, MAX_SAVE_JSON_BYTES, exportSaveJson, getLastStorageError, importSaveJson, loadSave, updateSave } from '../game/storage';
+import { DEFAULT_TOUCH_CONTROLS, getLastStorageError, updateSave } from '../game/storage';
+import { downloadSaveJsonFile, importSaveJsonFile } from '../utils/saveFileIO';
 import type { GraphicsQuality, HudSnapshot, TouchControlsConfig } from '../game/types';
 
 interface SettingsModalProps {
@@ -71,14 +72,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleExport = () => {
-    const json = exportSaveJson(loadSave());
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `chrystmaze-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadSaveJsonFile();
     setFeedback({ kind: 'ok', text: 'Sauvegarde exportée en JSON.' });
   };
 
@@ -86,22 +80,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > MAX_SAVE_JSON_BYTES) {
-      setFeedback({ kind: 'err', text: 'Fichier trop volumineux (max. 1 Mo).' });
-      return;
-    }
-    try {
-      const text = await file.text();
-      const res = importSaveJson(text);
-      if (res.ok) {
-        onTouchConfigChange(res.save.preferences.touchControls);
-        onSaveImported();
-        setFeedback({ kind: 'ok', text: 'Sauvegarde importée avec succès.' });
-      } else {
-        setFeedback({ kind: 'err', text: res.error });
-      }
-    } catch {
-      setFeedback({ kind: 'err', text: 'Impossible de lire le fichier sélectionné.' });
+    const res = await importSaveJsonFile(file);
+    if (res.ok) {
+      onTouchConfigChange(res.save.preferences.touchControls);
+      onSaveImported();
+      setFeedback({ kind: 'ok', text: 'Sauvegarde importée avec succès.' });
+    } else {
+      setFeedback({ kind: 'err', text: res.error });
     }
   };
 

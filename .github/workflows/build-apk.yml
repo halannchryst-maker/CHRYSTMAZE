@@ -31,7 +31,12 @@ jobs:
           java-version: '21'
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund --legacy-peer-deps
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund --legacy-peer-deps
+          else
+            npm install --no-audit --no-fund --legacy-peer-deps
+          fi
 
       - name: TypeScript typecheck (lint)
         run: npm run lint
@@ -46,7 +51,7 @@ jobs:
         run: node scripts/apply-android-assets.mjs
 
       - name: Sync Capacitor Android
-        run: npx --yes @capacitor/cli@9 sync android
+        run: npx cap sync android
 
       - name: Verify official Android icon & Splash Screen after sync
         run: |

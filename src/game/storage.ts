@@ -396,20 +396,20 @@ export function normalizeSave(raw: unknown): SaveDataV2 {
   if (Array.isArray(obj.customLevels)) {
     base.customLevels = obj.customLevels
       .filter(
-        (lvl): lvl is CustomLevelData =>
-          Boolean(
-            lvl &&
-              typeof lvl === 'object' &&
-              typeof lvl.id === 'string' &&
-              lvl.id.trim().length > 0 &&
-              lvl.id.length <= 64 &&
-              Array.isArray(lvl.grid) &&
-              lvl.grid.length >= 5 &&
-              lvl.grid.length <= 25 &&
-              Array.isArray(lvl.grid[0]) &&
-              lvl.grid[0].length >= 5 &&
-              lvl.grid[0].length <= 35,
-          ),
+        (lvl): lvl is CustomLevelData => {
+          if (!lvl || typeof lvl !== 'object') return false;
+          if (typeof lvl.id !== 'string' || lvl.id.trim().length === 0 || lvl.id.length > 64) return false;
+          if (!Array.isArray(lvl.grid) || lvl.grid.length < 5 || lvl.grid.length > 25) return false;
+          const firstRow = lvl.grid[0];
+          if (!Array.isArray(firstRow) || firstRow.length < 5 || firstRow.length > 35) return false;
+          const cols = firstRow.length;
+          return lvl.grid.every(
+            (row: unknown) =>
+              Array.isArray(row) &&
+              row.length === cols &&
+              row.every((cell: unknown) => cell === 0 || cell === 1 || typeof cell === 'number'),
+          );
+        },
       )
       .slice(0, MAX_CUSTOM_LEVELS);
   }

@@ -118,7 +118,8 @@ export default defineConfig(() => {
             path.join(distDir, 'android-assets'),
             path.join(distDir, 'splash-landscape.png'),
             path.join(distDir, 'splash-portrait.png'),
-            path.join(distDir, 'assets', 'sounds', 'Chystmaze-audio.zip'),
+            path.join(distDir, 'assets', 'aistudio'),
+            path.join(distDir, 'assets', 'sounds', 'Chrystmaze-audio.zip'),
           ];
           for (const target of targets) {
             if (fs.existsSync(target)) {
@@ -140,7 +141,24 @@ export default defineConfig(() => {
       },
     },
     build: {
-      chunkSizeWarningLimit: 600,
+      chunkSizeWarningLimit: 700,
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (id.includes('node_modules')) {
+              if (id.includes('lucide-react')) return 'vendor-icons';
+              if (id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
+              return 'vendor';
+            }
+            if (id.includes('/src/game/heroCampaigns') || id.includes('/src/game/heroDecors')) {
+              return 'game-lore';
+            }
+            if (id.includes('/src/game/levels') || id.includes('/src/game/biomes') || id.includes('/src/game/evolution')) {
+              return 'game-content';
+            }
+          },
+        },
+      },
     },
     server: {
       host: '0.0.0.0',
