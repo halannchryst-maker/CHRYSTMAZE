@@ -61,6 +61,36 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     description: 'Remporter 10 victoires au total.',
     icon: '🏆',
   },
+  {
+    id: 'chapter_1',
+    title: 'Éclaireur des Pierres',
+    description: 'Terminer le chapitre I — Sanctuaire de Pierre.',
+    icon: '🪨',
+  },
+  {
+    id: 'chapter_2',
+    title: 'Maître des Lianes',
+    description: 'Terminer le chapitre II — Temple Englouti.',
+    icon: '🌿',
+  },
+  {
+    id: 'chapter_3',
+    title: 'Briseur de Givre',
+    description: 'Terminer le chapitre III — Palais de Glace.',
+    icon: '❄️',
+  },
+  {
+    id: 'chapter_4',
+    title: 'Dompteur de Braise',
+    description: 'Terminer le chapitre IV — Forge Volcanique.',
+    icon: '🌋',
+  },
+  {
+    id: 'chapter_5',
+    title: 'Légende de ChrystMaze',
+    description: 'Terminer le chapitre V — Crypte Maudite.',
+    icon: '👑',
+  },
 ];
 
 export const ACHIEVEMENT_MAP = new Map<AchievementId, AchievementDef>(
@@ -76,6 +106,7 @@ export interface AchievementContext {
   arenaWave?: number;
   justFusedCompanion?: boolean;
   justKilledBoss?: boolean;
+  completedChapterIds?: AchievementId[];
 }
 
 /** Evaluates which new achievements should unlock given current stats and run context. */
@@ -109,6 +140,11 @@ export function evaluateNewAchievements(ctx: AchievementContext): AchievementDef
   grant('survivor_wave5', s.bestWaveArena >= 5 || (ctx.arenaWave ?? 0) >= 5);
   grant('fusion_master', s.companionFusions >= 1 || Boolean(ctx.justFusedCompanion));
   grant('maze_veteran', s.totalWins >= 10);
+  if (ctx.completedChapterIds) {
+    for (const chAch of ctx.completedChapterIds) {
+      grant(chAch, true);
+    }
+  }
 
   return newlyUnlocked;
 }

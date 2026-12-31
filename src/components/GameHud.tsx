@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Award, BookOpen, ChevronLeft, ChevronRight, Heart, HelpCircle, KeyRound, Map as MapIcon, Music, Palette, Pause, Play, Radar, Repeat, RotateCcw, Settings, Shield, Sparkles, Star, Volume2, VolumeX, Crosshair, Disc, Zap } from 'lucide-react';
 import { CHARACTER_BY_ID, DECOR_THEMES, DIFFICULTY_BY_ID } from '../game/config';
+import { BOSS_VARIANT_COLORS } from '../game/levels';
 import { getLevelName } from '../game/levels';
 import type { DecorThemeId, HudSnapshot, TouchControlsConfig } from '../game/types';
 
@@ -139,6 +140,22 @@ export function GameHud({
                 </span>
               </span>
             )}
+            {hud.gameMode !== 'arena' && (hud.objectiveType === 'bubbles' || hud.objectiveType === 'purge') && (
+              <>
+                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span
+                  className={
+                    (hud.objectiveDone ?? 0) >= (hud.objectiveTarget ?? 1)
+                      ? 'text-emerald-400 font-semibold'
+                      : hud.objectiveType === 'purge'
+                        ? 'text-rose-300 font-medium'
+                        : 'text-sky-300 font-medium'
+                  }
+                >
+                  {hud.objectiveType === 'purge' ? 'Cibles' : 'Bulles'} {hud.objectiveDone ?? 0}/{hud.objectiveTarget ?? 1}
+                </span>
+              </>
+            )}
             {hud.gameMode === 'timed' && (
               <>
                 <span aria-hidden="true" className="text-slate-600">·</span>
@@ -272,6 +289,22 @@ export function GameHud({
             {hud.portalUnlocked ? ' · Sortie' : ''}
           </span>
         )}
+        {hud.gameMode !== 'arena' && (hud.objectiveType === 'bubbles' || hud.objectiveType === 'purge') && (
+          <>
+            <span aria-hidden="true" className="md:hidden text-slate-600">·</span>
+            <span
+              className={`md:hidden ${
+                (hud.objectiveDone ?? 0) >= (hud.objectiveTarget ?? 1)
+                  ? 'text-emerald-400 font-semibold'
+                  : hud.objectiveType === 'purge'
+                    ? 'text-rose-300 font-medium'
+                    : 'text-sky-300 font-medium'
+              }`}
+            >
+              {hud.objectiveType === 'purge' ? 'Cibles' : 'Bulles'} {hud.objectiveDone ?? 0}/{hud.objectiveTarget ?? 1}
+            </span>
+          </>
+        )}
         {hud.gameMode === 'timed' && (
           <>
             <span aria-hidden="true" className="text-slate-600">·</span>
@@ -336,24 +369,35 @@ export function GameHud({
         </div>
       )}
 
-      {/* Portal Guardian boss health bar */}
-      {hud.bossAlive && hud.screen === 'PLAYING' && (
-        <div className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-10 w-[min(15rem,80vw)] sm:w-76 space-y-1 ${hud.activeEvent ? 'top-34 sm:top-32 lg:top-24' : 'top-24 sm:top-21 lg:top-16'}`}>
-          <div className="flex items-center justify-between text-[11px] font-semibold text-amber-300 tabular-nums">
-            <span className="inline-flex items-center gap-1">
-              <span>Gardien du portail</span>
-              {hud.bossCarriesKey && <KeyRound className="w-3 h-3 text-yellow-300" aria-label="Détient un fragment de clé" />}
-            </span>
-            <span>{hud.bossHp}/{hud.bossMaxHp}</span>
+      {/* Portal Guardian / Chapter Boss health bar */}
+      {hud.bossAlive && hud.screen === 'PLAYING' && (() => {
+        const bp = BOSS_VARIANT_COLORS[hud.bossVariant ?? 'stone'];
+        const maxPh = hud.bossMaxPhases ?? 1;
+        const curPh = hud.bossPhase ?? 1;
+        return (
+          <div className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-10 w-[min(16rem,82vw)] sm:w-80 space-y-1 ${hud.activeEvent ? 'top-34 sm:top-32 lg:top-24' : 'top-24 sm:top-21 lg:top-16'}`}>
+            <div className="flex items-center justify-between text-[11px] font-semibold tabular-nums" style={{ color: bp.ring }}>
+              <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                <span className="truncate">{hud.bossName || 'Gardien du portail'}</span>
+                {maxPh > 1 && (
+                  <span className="text-[10px] opacity-85 shrink-0">P{curPh}/{maxPh}</span>
+                )}
+                {hud.bossCarriesKey && <KeyRound className="w-3 h-3 text-yellow-300 shrink-0" aria-label="Détient un fragment de clé" />}
+              </span>
+              <span className="shrink-0">{hud.bossHp}/{hud.bossMaxHp}</span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-slate-900/90 ring-1 ring-white/15 overflow-hidden">
+              <div
+                className="h-full transition-[width] duration-150"
+                style={{
+                  width: `${Math.max(0, Math.min(100, (hud.bossHp / hud.bossMaxHp) * 100))}%`,
+                  backgroundColor: bp.bar,
+                }}
+              />
+            </div>
           </div>
-          <div className="h-2 w-full rounded-full bg-slate-900/90 ring-1 ring-amber-500/40 overflow-hidden">
-            <div
-              className="h-full bg-amber-500 transition-[width] duration-150"
-              style={{ width: `${Math.max(0, Math.min(100, (hud.bossHp / hud.bossMaxHp) * 100))}%` }}
-            />
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Active bubble effects bar (lifted above virtual joystick on touch devices and above desktop bottom-left mini-map) */}
       {hud.effects.length > 0 && hud.screen === 'PLAYING' && (

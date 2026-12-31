@@ -214,6 +214,9 @@ function normalizeSaveSlot(raw: unknown): SaveSlot | null {
     currentLevel,
     completedLevels,
     levelProgress: normalizeLevelProgressMap(s.levelProgress),
+    claimedChapterRewards: Array.isArray(s.claimedChapterRewards)
+      ? Array.from(new Set(s.claimedChapterRewards.filter((id): id is string => typeof id === 'string')))
+      : [],
     totalScore: Math.max(0, Math.floor(clamp(s.totalScore ?? 0, 0, 1e9, 0))),
     elapsedSeconds: Math.max(0, clamp(s.elapsedSeconds ?? 0, 0, 1e8, 0)),
     enemiesDefeated: Math.max(0, Math.floor(clamp(s.enemiesDefeated ?? 0, 0, 1e7, 0))),
@@ -257,7 +260,7 @@ export function normalizeSave(raw: unknown): SaveDataV2 {
     base.preferences.muted = Boolean(p.muted);
     base.preferences.musicMuted = Boolean(p.musicMuted);
     base.preferences.sfxMuted = Boolean(p.sfxMuted);
-    base.preferences.trackIndex = Math.max(0, Math.floor(clamp(p.trackIndex, 0, 4, 0)));
+    base.preferences.trackIndex = Math.max(0, Math.floor(clamp(p.trackIndex, 0, 8, 0)));
     base.preferences.playlistAuto = p.playlistAuto !== false;
     if (p.theme && VALID_THEMES.has(p.theme)) base.preferences.theme = p.theme;
     if (p.lastMode && VALID_MODES.has(p.lastMode)) base.preferences.lastMode = p.lastMode;
@@ -456,7 +459,7 @@ export function migrateFromLegacy(storage: Storage | null): SaveDataV2 {
     const legacyTrack = storage.getItem(LEGACY_KEYS.track);
     if (legacyTrack !== null) {
       const idx = Number.parseInt(legacyTrack, 10);
-      if (Number.isFinite(idx) && idx >= 0 && idx < 5) save.preferences.trackIndex = idx;
+      if (Number.isFinite(idx) && idx >= 0 && idx < 9) save.preferences.trackIndex = idx;
     }
     if (storage.getItem(LEGACY_KEYS.playlistAuto) === '0') {
       save.preferences.playlistAuto = false;
@@ -552,7 +555,7 @@ export function updateSave(mutator: (draft: SaveDataV2) => void, customStorage?:
 /** Returns the highest unlocked level index for a difficulty (level 1 is always unlocked). */
 export function getHighestUnlockedLevel(save: SaveDataV2, difficulty: DifficultyId): number {
   let maxCompleted = 0;
-  for (let lvl = 1; lvl <= 50; lvl++) {
+  for (let lvl = 1; lvl <= 999; lvl++) {
     const entry = save.levels[levelKey(difficulty, lvl)];
     if (entry?.completed) {
       maxCompleted = lvl;

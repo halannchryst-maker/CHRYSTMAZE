@@ -92,6 +92,22 @@ export interface LevelProgress {
 
 export type SaveSlotStatus = 'in_progress' | 'completed';
 
+export type ChapterId = 'stone' | 'emerald' | 'frost' | 'magma' | 'shadow';
+
+export type LevelPacingPhase =
+  | 'discovery'
+  | 'adaptation'
+  | 'mastery'
+  | 'tension'
+  | 'challenge'
+  | 'breathing'
+  | 'boss'
+  | 'renewal';
+
+export type LevelObjectiveType = 'keys' | 'guardian' | 'bubbles' | 'purge';
+
+export type BossVariant = 'stone' | 'emerald' | 'frost' | 'magma' | 'shadow';
+
 /** Independent campaign save slot — never overwritten by other slots or replays. */
 export interface SaveSlot {
   id: string;
@@ -104,6 +120,7 @@ export interface SaveSlot {
   currentLevel: number;
   completedLevels: number[];
   levelProgress: Record<string, LevelProgress>;
+  claimedChapterRewards?: string[];
   totalScore: number;
   elapsedSeconds: number;
   enemiesDefeated: number;
@@ -137,7 +154,12 @@ export type AchievementId =
   | 'speed_runner'
   | 'survivor_wave5'
   | 'fusion_master'
-  | 'maze_veteran';
+  | 'maze_veteran'
+  | 'chapter_1'
+  | 'chapter_2'
+  | 'chapter_3'
+  | 'chapter_4'
+  | 'chapter_5';
 
 export interface AchievementDef {
   id: AchievementId;
@@ -192,6 +214,9 @@ export interface MazeValidationResult {
   reachableCount: number;
   totalWalkable: number;
   unreachablePoints: GridCoord[];
+  shortestPathLen?: number;
+  attempts?: number;
+  usedFallback?: boolean;
 }
 
 export interface DevFlags {
@@ -264,6 +289,12 @@ export interface EnemyEntity {
   imageKey: CharacterId;
   archetype: 'scout' | 'shooter' | 'guardian';
   carriesKey?: boolean;
+  bossVariant?: BossVariant;
+  bossName?: string;
+  bossMaxPhases?: 1 | 2 | 3;
+  bossPhase?: 1 | 2 | 3;
+  bossTelegraphTimer?: number;
+  bossRecoverTimer?: number;
 }
 
 export interface ProjectileEntity {
@@ -364,6 +395,19 @@ export interface HudSnapshot {
   bossAlive: boolean;
   bossHp: number;
   bossMaxHp: number;
+  bossName?: string;
+  bossPhase?: 1 | 2 | 3;
+  bossMaxPhases?: 1 | 2 | 3;
+  bossVariant?: BossVariant;
+  chapterNumber?: number;
+  chapterName?: string;
+  levelTitle?: string;
+  levelPhaseLabel?: string;
+  objectiveType?: LevelObjectiveType;
+  objectiveLabel?: string;
+  objectiveDone?: number;
+  objectiveTarget?: number;
+  bonusGoalLabel?: string;
   abilityName: string;
   abilityReady: boolean;
   abilityProgress: number;

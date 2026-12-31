@@ -84,6 +84,7 @@ export function generateMaze(
   requestedRows: number,
   seedOffset = 0,
   arenaMode = false,
+  loopFactor = 0.055,
 ): MazeData {
   // Odd dimensions guarantee clean borders and DFS corridor spacing
   const safeCols = Math.max(7, requestedCols);
@@ -136,8 +137,9 @@ export function generateMaze(
     }
   }
 
-  // Braid a small fraction of interior walls to create loops for tactical chases
-  const loopAttempts = Math.floor(rows * cols * 0.055);
+  // Braid a fraction of interior walls to create loops for tactical chases
+  const clampedLoop = Math.max(0.02, Math.min(0.22, loopFactor));
+  const loopAttempts = Math.floor(rows * cols * clampedLoop);
   for (let i = 0; i < loopAttempts; i++) {
     const r = 2 + Math.floor(rand() * (rows - 4));
     const c = 2 + Math.floor(rand() * (cols - 4));
@@ -428,6 +430,220 @@ export function isExitReachable(maze: MazeData): boolean {
 
 export function getFloorCells(maze: MazeData): GridCoord[] {
   return getReachableFloorCells(maze);
+}
+
+/** Computes shortest walkable BFS step distance from entrance (-1 if unreachable). */
+export function computeDistanceMap(maze: MazeData): Int32Array {
+  const { rows, cols, grid, entrance } = maze;
+  const dist = new Int32Array(rows * cols);
+  dist.fill(-1);
+  if (
+    rows === 0 ||
+    cols === 0 ||
+    entrance.row < 0 ||
+    entrance.row >= rows ||
+    entrance.col < 0 ||
+    entrance.col >= cols ||
+    grid[entrance.row][entrance.col] === 1
+  ) {
+    return dist;
+  }
+
+  const queue = new Int32Array(rows * cols);
+  let head = 0;
+  let tail = 0;
+  const startIdx = entrance.row * cols + entrance.col;
+  dist[startIdx] = 0;
+  queue[tail++] = startIdx;
+
+  while (head < tail) {
+    const idx = queue[head++];
+    const r = (idx / cols) | 0;
+    const c = idx - r * cols;
+    const nextDist = dist[idx] + 1;
+
+    if (r + 1 < rows) {
+      const ni = idx + cols;
+      if (dist[ni] === -1 && grid[r + 1][c] !== 1) {
+        dist[ni] = nextDist;
+        queue[tail++] = ni;
+      }
+    }
+    if (r - 1 >= 0) {
+      const ni = idx - cols;
+      if (dist[ni] === -1 && grid[r - 1][c] !== 1) {
+        dist[ni] = nextDist;
+        queue[tail++] = ni;
+      }
+    }
+    if (c + 1 < cols) {
+      const ni = idx + 1;
+      if (dist[ni] === -1 && grid[r][c + 1] !== 1) {
+        dist[ni] = nextDist;
+        queue[tail++] = ni;
+      }
+    }
+    if (c - 1 >= 0) {
+      const ni = idx - 1;
+      if (dist[ni] === -1 && grid[r][c - 1] !== 1) {
+        dist[ni] = nextDist;
+        queue[tail++] = ni;
+      }
+    }
+  }
+  return dist;
+}
+
+export interface ValidatedMazeOptions {
+  level: number;
+  cols: number;
+  rows: number;
+  seedOffset: number;
+  arenaMode?: boolean;
+  loopFactor?: number;
+  minPathRatio?: number;
+  requiredFloorCells?: number;
+  maxAttempts?: number;
+}
+
+function buildFallbackValidMaze(
+  level: number,
+  requestedCols: number,
+  requestedRows: number,
+  seed: number,
+  arenaMode: boolean,
+): MazeData {
+  const cols = Math.max(11, requestedCols % 2 === 0 ? requestedCols + 1 : requestedCols);
+  const rows = Math.max(9, requestedRows % 2 === 0 ? requestedRows + 1 : requestedRows);
+  const grid: number[][] = Array.from({ length: rows }, (_, r) =>
+    Array.from({ length: cols }, (_, c) => (r === 0 || r === rows - 1 || c === 0 || c === cols - 1 ? 1 : 0)),
+  );
+  // Carve rhythmic cover pillars so fallback stays visually engaging & tactically playable
+  for (let r = 2; r < rows - 2; r += 2) {
+    for (let c = 2; c < cols - 2; c += 2) {
+      if (!arenaMode || (r % 4 === 0 && c % 4 === 0)) {
+        grid[r][c] = 1;
+      }
+    }
+  }
+  const entrance: GridCoord = { row: 1, col: 1 };
+  const exitRow = Math.max(1, rows - 3);
+  const exitTiles: GridCoord[] = [
+    { row: exitRow, col: cols - 1 },
+    { row: exitRow + 1, col: cols - 1 },
+  ];
+  for (const t of exitTiles) {
+    grid[t.row][t.col] = 2;
+    for (let dc = 1; dc <= 3; dc++) {
+      if (t.col - dc > 1) grid[t.row][t.col - dc] = 0;
+    }
+  }
+  return {
+    level,
+    cols,
+    rows,
+    tileSize: TILE_SIZE,
+    grid,
+    explored: Array.from({ length: rows }, () => Array.from({ length: cols }, () => false)),
+    walls: buildWalls(grid, rows, cols, TILE_SIZE),
+    entrance,
+    exitTiles,
+    exitRect: computeExitRect(exitTiles, rows, cols, TILE_SIZE),
+    seed,
+  };
+}
+
+/**
+ * Generates and strictly validates a procedural maze before presenting it to the player:
+ * verifies BFS reachability, minimum path complexity (no trivial spawns), sufficient floor space
+ * for keys/bubbles/enemies, and falls back to a guaranteed-valid layout if retries are exhausted.
+ */
+export function generateValidatedMaze(
+  opts: ValidatedMazeOptions,
+): { maze: MazeData; validation: MazeValidationResult } {
+  const maxAttempts = Math.max(1, opts.maxAttempts ?? 12);
+  const arenaMode = Boolean(opts.arenaMode);
+  const loopFactor = opts.loopFactor ?? 0.055;
+  const minPathRatio = arenaMode ? 0.2 : Math.max(0.25, Math.min(0.8, opts.minPathRatio ?? 0.42));
+  const minPathSteps = Math.max(6, Math.floor((opts.cols + opts.rows - 4) * minPathRatio));
+  const requiredFloorCells = Math.max(24, opts.requiredFloorCells ?? 40);
+
+  let lastMaze: MazeData | null = null;
+  let lastValidation: MazeValidationResult | null = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const attemptSeed = opts.seedOffset + (attempt - 1) * 7919;
+    const maze = generateMaze(opts.level, opts.cols, opts.rows, attemptSeed, arenaMode, loopFactor);
+    const validation = validateMaze(maze);
+    const distMap = computeDistanceMap(maze);
+
+    let shortestExitDist = Infinity;
+    for (const t of maze.exitTiles) {
+      const d = distMap[t.row * maze.cols + t.col];
+      if (d >= 0 && d < shortestExitDist) shortestExitDist = d;
+    }
+    const safeDist = Number.isFinite(shortestExitDist) ? shortestExitDist : 0;
+
+    // Ensure entrance has safe walkable corridor access and keys can spawn away from entrance
+    let farReachableCount = 0;
+    for (let r = 0; r < maze.rows; r++) {
+      for (let c = 0; c < maze.cols; c++) {
+        if (maze.grid[r][c] === 0 && distMap[r * maze.cols + c] >= 4) {
+          farReachableCount++;
+        }
+      }
+    }
+
+    const errors = [...validation.errors];
+    if (safeDist < minPathSteps) {
+      errors.push(`Parcours trop court (${safeDist} < ${minPathSteps}).`);
+    }
+    if (validation.reachableCount < requiredFloorCells || farReachableCount < 16) {
+      errors.push('Espace accessible insuffisant pour placer les objectifs.');
+    }
+
+    const fullValidation: MazeValidationResult = {
+      ...validation,
+      valid: errors.length === 0,
+      errors,
+      shortestPathLen: safeDist,
+      attempts: attempt,
+      usedFallback: false,
+    };
+
+    lastMaze = maze;
+    lastValidation = fullValidation;
+
+    if (fullValidation.valid) {
+      return { maze, validation: fullValidation };
+    }
+  }
+
+  // Fallback layout guaranteed navigable & valid even under extreme constraints
+  const fallbackMaze = buildFallbackValidMaze(
+    opts.level,
+    opts.cols,
+    opts.rows,
+    opts.seedOffset || 1,
+    arenaMode,
+  );
+  const fbCheck = validateMaze(fallbackMaze);
+  const fbDist = computeDistanceMap(fallbackMaze);
+  let fbExitDist = Infinity;
+  for (const t of fallbackMaze.exitTiles) {
+    const d = fbDist[t.row * fallbackMaze.cols + t.col];
+    if (d >= 0 && d < fbExitDist) fbExitDist = d;
+  }
+  const fbResult: MazeValidationResult = {
+    ...fbCheck,
+    shortestPathLen: Number.isFinite(fbExitDist) ? fbExitDist : 0,
+    attempts: maxAttempts,
+    usedFallback: true,
+  };
+  return {
+    maze: fbCheck.valid ? fallbackMaze : (lastMaze ?? fallbackMaze),
+    validation: fbCheck.valid ? fbResult : (lastValidation ?? fbResult),
+  };
 }
 
 export function isWallAtWorld(maze: MazeData, wx: number, wy: number): boolean {

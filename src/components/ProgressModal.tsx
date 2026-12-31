@@ -1,10 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { Award, CheckCircle2, Lock, Play, RotateCcw, Star, Trophy, X } from 'lucide-react';
+import { Award, CheckCircle2, Crown, Lock, Play, RotateCcw, Shield, Star, Trophy, X } from 'lucide-react';
 import { ACHIEVEMENTS } from '../game/achievements';
 import { DIFFICULTIES, DIFFICULTY_BY_ID } from '../game/config';
-import { CAMPAIGN_LEVELS } from '../game/levels';
+import {
+  CAMPAIGN_LEVELS,
+  CHAPTERS,
+  getChapterProgress,
+  getChapterUnlockRequirement,
+  getLevelsForChapter,
+  isChapterComplete,
+} from '../game/levels';
 import { getActiveSaveSlot, getHighestUnlockedLevel, levelKey, loadSave } from '../game/storage';
-import type { DifficultyId, GameModeId } from '../game/types';
+import type { ChapterId, DifficultyId, GameModeId, LevelPacingPhase } from '../game/types';
 
 const GAME_MODES: Array<{ id: GameModeId; label: string }> = [
   { id: 'classic', label: 'Classique' },
@@ -12,6 +19,17 @@ const GAME_MODES: Array<{ id: GameModeId; label: string }> = [
   { id: 'timed', label: 'Chrono' },
   { id: 'arena', label: 'Arène' },
 ];
+
+const PHASE_ACCENTS: Record<LevelPacingPhase, string> = {
+  discovery: 'text-sky-300',
+  adaptation: 'text-cyan-300',
+  mastery: 'text-emerald-300',
+  tension: 'text-amber-300',
+  challenge: 'text-orange-300',
+  breathing: 'text-teal-300',
+  boss: 'text-rose-300',
+  renewal: 'text-violet-300',
+};
 
 interface ProgressModalProps {
   open: boolean;
@@ -30,6 +48,7 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
 }) => {
   const [tab, setTab] = useState<'levels' | 'stats' | 'achievements'>('levels');
   const [diff, setDiff] = useState<DifficultyId>(currentDifficulty);
+  const [selectedChapterId, setSelectedChapterId] = useState<ChapterId>('stone');
 
   const save = useMemo(() => (open ? loadSave() : loadSave()), [open]);
   const activeSlot = useMemo(() => (open ? getActiveSaveSlot() : null), [open]);
@@ -45,6 +64,12 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
     (meta) => save.levels[levelKey(diff, meta.level)]?.completed,
   ).length;
   const diffLabel = DIFFICULTY_BY_ID[diff].label;
+  const selectedChapter = CHAPTERS.find((c) => c.id === selectedChapterId) ?? CHAPTERS[0];
+  const chapterLevels = getLevelsForChapter(selectedChapter.id);
+  const chapterStats = getChapterProgress(save.levels, diff, selectedChapter);
+  const chapterUnlocked = unlockAllLevels || highestUnlocked >= selectedChapter.startLevel;
+  const chapterCompleted = isChapterComplete(save.levels, diff, selectedChapter);
+  const chapterUnlockText = getChapterUnlockRequirement(selectedChapter);
 
   return (
     <div
@@ -57,7 +82,7 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label="Progression et records"
+      aria-label="Progression et chapitres"
     >
       <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700/75 bg-[#0d1322] text-slate-100 shadow-2xl animate-modal-in">
         <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3.5 sm:px-6">
@@ -65,12 +90,12 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
             <Trophy className="h-5 w-5 text-amber-300 shrink-0" />
             <div className="min-w-0">
               <h2 className="font-display text-lg font-bold tracking-wide text-white sm:text-xl truncate">
-                Progression & Records
+                Aventure & Chapitres
               </h2>
               <p className="text-xs text-slate-400 tabular-nums truncate">
                 {activeSlot
-                  ? `Sauvegarde active : ${activeSlot.name} · ${totalStars} étoiles au total`
-                  : `${totalStars} étoiles au total · Records indépendants des sauvegardes`}
+                  ? `Sauvegarde active : ${activeSlot.name} · ${completedCountForDiff}/${CAMPAIGN_LEVELS.length} niveaux (${diffLabel}) · ${totalStars} étoiles`
+                  : `${completedCountForDiff}/${CAMPAIGN_LEVELS.length} niveaux (${diffLabel}) · ${totalStars} étoiles au total`}
               </p>
             </div>
           </div>
@@ -84,10 +109,10 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
           </button>
         </div>
 
-        {/* Clean segmented tabs */}
+        {/* Segmented tabs */}
         <div className="flex items-center gap-1 border-b border-slate-800 px-4 py-2.5 sm:px-6 overflow-x-auto">
           {[
-            { id: 'levels', label: 'Carte des niveaux' },
+            { id: 'levels', label: `Chapitres (${CHAPTERS.length})` },
             { id: 'stats', label: 'Records & Stats' },
             { id: 'achievements', label: `Succès (${save.achievements.length}/${ACHIEVEMENTS.length})` },
           ].map((t) => (
@@ -109,6 +134,7 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
         <div className="flex-1 overflow-y-auto slim-scroll p-4 sm:p-6">
           {tab === 'levels' && (
             <div className="space-y-5">
+              {/* Difficulty selector + summary */}
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-1 rounded-lg bg-slate-950/70 p-1 ring-1 ring-slate-800 w-fit">
                   {DIFFICULTIES.map((d) => (
@@ -127,26 +153,115 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
                   ))}
                 </div>
                 <div className="text-xs text-slate-400 tabular-nums">
-                  {completedCountForDiff}/{CAMPAIGN_LEVELS.length} niveaux terminés en {diffLabel}
-                  <span aria-hidden="true" className="mx-1.5 text-slate-600">·</span>
-                  Rejouer un niveau conserve toujours ta sauvegarde
+                  {completedCountForDiff}/{CAMPAIGN_LEVELS.length} niveaux · Profondeurs infinies au-delà du niv. 30
                 </div>
               </div>
 
+              {/* 5 Chapter Selector Strip */}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                {CHAPTERS.map((ch) => {
+                  const prog = getChapterProgress(save.levels, diff, ch);
+                  const unlocked = unlockAllLevels || highestUnlocked >= ch.startLevel;
+                  const done = isChapterComplete(save.levels, diff, ch);
+                  const isSelected = ch.id === selectedChapter.id;
+
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => setSelectedChapterId(ch.id)}
+                      className={`flex flex-col gap-2 rounded-xl border p-3 text-left transition cursor-pointer ${
+                        isSelected
+                          ? 'bg-slate-800/85 border-slate-400/70 shadow-lg'
+                          : unlocked
+                            ? 'bg-slate-900/60 border-slate-800 hover:bg-slate-800/50'
+                            : 'bg-slate-950/50 border-slate-800/60 opacity-65 hover:opacity-85'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span
+                          className="text-[11px] font-bold uppercase tracking-wider"
+                          style={{ color: unlocked ? ch.accent : '#64748b' }}
+                        >
+                          Ch. {ch.number}
+                        </span>
+                        {done ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                        ) : unlocked ? (
+                          <span className="text-[11px] text-slate-400 tabular-nums">
+                            {prog.completed}/{prog.total}
+                          </span>
+                        ) : (
+                          <Lock className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                        )}
+                      </div>
+                      <div className="text-xs font-semibold text-white leading-tight truncate">
+                        {ch.name}
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-950 overflow-hidden">
+                        <div
+                          className="h-full transition-all duration-300"
+                          style={{
+                            width: `${(prog.completed / prog.total) * 100}%`,
+                            backgroundColor: ch.accent,
+                          }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Selected Chapter Banner */}
+              <div
+                className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between"
+                style={{ borderLeftWidth: '4px', borderLeftColor: selectedChapter.accent }}
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-display text-base font-bold text-white">
+                      Chapitre {selectedChapter.number} — {selectedChapter.name}
+                    </h3>
+                    {chapterCompleted && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Terminé
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-300">{selectedChapter.mechanicSummary}</p>
+                  {!chapterUnlocked && chapterUnlockText && (
+                    <p className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-300">
+                      <Lock className="h-3.5 w-3.5 shrink-0" />
+                      {chapterUnlockText}
+                    </p>
+                  )}
+                </div>
+                <div className="shrink-0 text-left sm:text-right text-xs space-y-0.5 tabular-nums">
+                  <div className="inline-flex items-center gap-1 font-semibold" style={{ color: selectedChapter.accent }}>
+                    <Crown className="h-3.5 w-3.5" />
+                    <span>{selectedChapter.bossName}</span>
+                  </div>
+                  <div className="text-slate-400">
+                    Récompense : {selectedChapter.rewardTitle} (+{selectedChapter.rewardBonusScore} pts)
+                  </div>
+                  <div className="text-slate-300">
+                    {chapterStats.stars}/{chapterStats.maxStars} étoiles
+                  </div>
+                </div>
+              </div>
+
+              {/* Levels grid inside selected chapter */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {CAMPAIGN_LEVELS.map((meta) => {
+                {chapterLevels.map((meta) => {
                   const lvl = meta.level;
                   const record = save.levels[levelKey(diff, lvl)];
                   const completed = Boolean(record?.completed);
                   const unlocked = completed || lvl <= highestUnlocked;
+                  const isCurrent = activeSlot?.difficulty === diff && activeSlot.currentLevel === lvl && unlocked;
                   const stars = record?.stars ?? 0;
                   const plays = record?.plays ?? 0;
-
-                  const statusLabel = completed
-                    ? 'Terminé'
-                    : unlocked
-                      ? 'Débloqué'
-                      : 'Verrouillé';
+                  const unlockCond = lvl > 1 ? `Termine le niveau ${lvl - 1}` : 'Toujours ouvert';
 
                   return (
                     <button
@@ -154,44 +269,45 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
                       type="button"
                       disabled={!unlocked}
                       onClick={() => onSelectLevel(diff, lvl)}
-                      className={`group flex flex-col justify-between gap-3 rounded-xl border p-4 text-left transition ${
+                      className={`group flex flex-col justify-between gap-2.5 rounded-xl border p-4 text-left transition ${
                         unlocked
                           ? completed
                             ? 'border-emerald-500/35 bg-emerald-500/[0.06] hover:bg-emerald-500/[0.12] cursor-pointer active:scale-[0.99]'
-                            : 'border-amber-400/40 bg-slate-900/70 hover:bg-slate-800/80 cursor-pointer active:scale-[0.99]'
+                            : isCurrent
+                              ? 'border-amber-400/70 bg-amber-500/[0.08] hover:bg-amber-500/[0.14] cursor-pointer active:scale-[0.99]'
+                              : 'border-slate-700/80 bg-slate-900/70 hover:bg-slate-800/80 cursor-pointer active:scale-[0.99]'
                           : 'cursor-not-allowed border-slate-800/80 bg-slate-950/50 opacity-55'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-xs font-medium text-slate-400 tabular-nums">
-                            Niveau {lvl} · {diffLabel}
+                          <div className="flex items-center gap-1.5 text-[11px] tabular-nums">
+                            <span className="font-medium text-slate-400">Niveau {lvl}</span>
+                            <span className="text-slate-600">·</span>
+                            <span className={`font-semibold ${PHASE_ACCENTS[meta.phase]}`}>
+                              {meta.phaseLabel}
+                            </span>
                           </div>
-                          <div className="mt-0.5 text-sm font-semibold text-white truncate">
-                            {meta.name}
+                          <div className="mt-0.5 text-sm font-semibold text-white truncate flex items-center gap-1.5">
+                            {meta.isBossLevel && <Shield className="h-3.5 w-3.5 text-rose-400 shrink-0" />}
+                            <span className="truncate">{meta.name}</span>
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-400 truncate">
+                            {meta.objectiveLabel}
                           </div>
                         </div>
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold shrink-0">
                           {completed ? (
-                            <>
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                              <span className="text-emerald-300">{statusLabel}</span>
-                            </>
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
                           ) : unlocked ? (
-                            <>
-                              <Play className="h-3.5 w-3.5 text-amber-300" />
-                              <span className="text-amber-200">{statusLabel}</span>
-                            </>
+                            <Play className="h-3.5 w-3.5 text-amber-300" />
                           ) : (
-                            <>
-                              <Lock className="h-3.5 w-3.5 text-slate-500" />
-                              <span className="text-slate-500">{statusLabel}</span>
-                            </>
+                            <Lock className="h-3.5 w-3.5 text-slate-500" />
                           )}
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5">
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-800/80 pt-2">
                         <div className="flex items-center gap-0.5" aria-label={`${stars} étoiles sur 3`}>
                           {[1, 2, 3].map((s) => (
                             <Star
@@ -202,7 +318,7 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
                             />
                           ))}
                         </div>
-                        <div className="flex items-center gap-2 text-xs text-slate-300 tabular-nums">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-300 tabular-nums">
                           <span className="font-semibold text-amber-200">
                             {record?.bestScore ? `${record.bestScore} pts` : '—'}
                           </span>
@@ -213,23 +329,31 @@ export const ProgressModal: React.FC<ProgressModalProps> = ({
                         </div>
                       </div>
 
-                      {unlocked && (
-                        <div className="flex items-center justify-between text-[11px] text-slate-400 tabular-nums">
-                          <span>
-                            {record?.bestTimeSec != null
-                              ? `Meilleur temps : ${Math.round(record.bestTimeSec)}s`
-                              : 'Aucun record enregistré'}
-                          </span>
-                          <span className="inline-flex items-center gap-1 font-semibold text-amber-300 group-hover:text-amber-200">
-                            {completed ? <RotateCcw className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-                            {completed ? 'Rejouer' : 'Jouer'}
-                          </span>
-                        </div>
-                      )}
+                      <div className="flex items-center justify-between text-[11px] text-slate-400 tabular-nums">
+                        {unlocked ? (
+                          <>
+                            <span>
+                              {record?.bestTimeSec != null
+                                ? `Record : ${Math.round(record.bestTimeSec)}s`
+                                : meta.bonusGoalLabel}
+                            </span>
+                            <span className="inline-flex items-center gap-1 font-semibold text-amber-300 group-hover:text-amber-200 shrink-0">
+                              {completed ? <RotateCcw className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                              {completed ? 'Rejouer' : isCurrent ? 'Reprendre' : 'Jouer'}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-slate-500">{unlockCond}</span>
+                        )}
+                      </div>
                     </button>
                   );
                 })}
               </div>
+
+              <p className="text-[11px] text-slate-500">
+                Rejouer un niveau débloqué ne fait jamais régresser ta sauvegarde active et ne remplace jamais un meilleur record.
+              </p>
             </div>
           )}
 
