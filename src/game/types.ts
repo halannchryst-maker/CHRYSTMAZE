@@ -10,7 +10,7 @@ export type DifficultyId = 'facile' | 'normale' | 'difficile';
 
 export type GameModeId = 'classic' | 'echo' | 'timed' | 'arena';
 
-export type DecorThemeId = 'classic' | 'horror' | 'ice' | 'magma' | 'emerald';
+export type DecorThemeId = 'classic' | 'horror' | 'ice' | 'magma' | 'emerald' | 'cyber' | 'astral';
 
 export type RandomEventId = 'golden_rain' | 'torch_dim' | 'guardian_frenzy';
 
@@ -505,8 +505,6 @@ export interface HudSnapshot {
   activeSaveSlotName: string | null;
   saveSlotsCount: number;
   activeSaveSlot: SaveSlot | null;
-  isCustomLevel: boolean;
-  customLevelName: string | null;
   invincible: boolean;
   minimapVisible: boolean;
   levelBonus: number;
@@ -517,6 +515,8 @@ export interface HudSnapshot {
   evolutionReadyCount?: number;
   environmentMode?: EnvironmentMode;
   activeEnvironmentLabel?: string;
+  activeHeroDecorId?: string;
+  heroDecorOverrideId?: string | null;
   chapterBanner?: {
     chapterNumber: number;
     title: string;

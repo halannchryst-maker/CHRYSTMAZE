@@ -1,6 +1,6 @@
 import { evaluateNewAchievements } from './achievements';
 import { SoundManager } from './audio';
-import { BIOMES, THEME_BIOMES } from './biomes';
+import { BIOMES, decorToBiomeTint, THEME_BIOMES } from './biomes';
 import {
   BUBBLE_META,
   CHARACTER_BY_ID,
@@ -20,22 +20,29 @@ import {
   STAGE_2_REQ,
   STAGE_3_REQ,
 } from './evolution';
+import { getHeroCampaign } from './heroCampaigns';
+import {
+  getCanonicalHeroStartSeed,
+  getHeroDecorById,
+  mixActionSeed,
+  resolveHeroDecorForLevel,
+  type HeroDecor,
+} from './heroDecors';
 import {
   BOSS_VARIANT_COLORS,
-  CHAPTERS,
+  getChaptersForCharacter,
   getLevelSpec,
   isChapterComplete,
   type LevelSpec,
 } from './levels';
-import { customLevelToMaze } from './customLevel';
 import { createRng, generateRunSeed, generateValidatedMaze, getFloorCells, isWallAtWorld, shuffleWithRng } from './maze';
 import { findPathAStar, hasLineOfSight } from './pathfinding';
 import {
   awardEvolutionProgress,
   createSaveSlot,
-  getActiveSaveSlot,
-  getSavedRun,
+  generateUniqueSaveName,
   getSaveSlotById,
+  getSaveSlotForCharacter,
   levelKey,
   listSaveSlots,
   loadSave,
@@ -55,7 +62,6 @@ import type {
   BubbleType,
   ChapterId,
   CharacterId,
-  CustomLevelData,
   DecorThemeId,
   DevFlags,
   DifficultyId,
@@ -129,7 +135,6 @@ export class LabyrintheEngine {
     narrative?: string;
     mechanic?: string;
   } | null = null;
-  private chapterBannerTimer = 0;
   private lastBannerChapter = -1;
   private bossArrival: {
     name: string;
@@ -147,7 +152,9 @@ export class LabyrintheEngine {
   private totalEnemiesDefeated = 0;
   private levelBonus = 0;
   private runTime = 0;
-  private runSeed = generateRunSeed();
+  private runSeed = getCanonicalHeroStartSeed('Sorcier');
+  private activeHeroDecor: HeroDecor = resolveHeroDecorForLevel('Sorcier', 1, getCanonicalHeroStartSeed('Sorcier'));
+  private heroDecorOverrideId: string | null = null;
   private levelSeed = 0;
   private levelDamageTaken = 0;
   private levelStartElapsed = 0;
@@ -173,7 +180,6 @@ export class LabyrintheEngine {
   private activeSaveSlotId: string | null = null;
   private graphicsQuality: GraphicsQuality = 'auto';
   private floorCellsCache: GridCoord[] = [];
-  private activeCustomLevel: CustomLevelData | null = null;
   private recentAchievement: AchievementDef | null = null;
   private achievementToastTimer = 0;
   private checkpointScore = 0;
@@ -304,14 +310,24 @@ export class LabyrintheEngine {
 
     const save = loadSave();
     this.themeId = save.preferences.theme in DECOR_THEME_BY_ID ? save.preferences.theme : 'classic';
-    this.environmentMode = save.preferences.environmentMode ?? 'auto';
+    // Always use each hero's unified decor collection (classic theme is now integrated as their default decor)
+    this.environmentMode = 'auto';
     this.gameMode = save.preferences.lastMode;
     this.difficultyId = save.preferences.lastDifficulty;
     this.characterId = CHARACTER_BY_ID[save.preferences.lastCharacter] ? save.preferences.lastCharacter : 'Sorcier';
     this.graphicsQuality = save.preferences.graphicsQuality;
     this.minimapVisible = save.preferences.minimapVisible;
     this.bestScore = save.bestScores[this.gameMode] ?? save.stats.bestScoreOverall ?? 0;
-    this.activeSaveSlotId = save.activeSlotId;
+    // Always bind the initial active slot strictly to the selected hero
+    const matchingSlot = getSaveSlotForCharacter(this.characterId);
+    this.activeSaveSlotId = matchingSlot ? matchingSlot.id : null;
+    // Start deterministically from the hero's canonical seed (or resume the hero's saved seed)
+    this.runSeed = matchingSlot ? matchingSlot.runSeed : getCanonicalHeroStartSeed(this.characterId);
+    this.activeHeroDecor = resolveHeroDecorForLevel(
+      this.characterId,
+      matchingSlot?.currentLevel ?? 1,
+      this.runSeed,
+    );
 
     this.loadAssets();
     this.maze = generateValidatedMaze({
@@ -380,13 +396,6 @@ export class LabyrintheEngine {
           this.emitHud();
         }
       }
-      if (this.chapterBannerTimer > 0) {
-        this.chapterBannerTimer = Math.max(0, this.chapterBannerTimer - dt);
-        if (this.chapterBannerTimer === 0) {
-          this.chapterBanner = null;
-          this.emitHud();
-        }
-      }
       if (this.bossArrivalTimer > 0) {
         this.bossArrivalTimer = Math.max(0, this.bossArrivalTimer - dt);
         if (this.bossArrivalTimer === 0) {
@@ -398,7 +407,9 @@ export class LabyrintheEngine {
       this.runTime += dt;
       if (!this.backgrounded) {
         if (this.screen === 'PLAYING') {
-          if (this.portalExitTimer > 0) {
+          if (this.chapterBanner) {
+            // Keep world paused safely until the user clicks "Commencer"
+          } else if (this.portalExitTimer > 0) {
             this.updatePortalExit(dt);
           } else if (this.hitstopTimer > 0) {
             this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
@@ -491,16 +502,34 @@ export class LabyrintheEngine {
   }
 
   public setCharacter(id: CharacterId) {
+    // Strictly forbid changing hero mid-campaign/in-run
+    if (this.screen === 'PLAYING' || this.screen === 'PAUSED' || this.screen === 'LEVEL_COMPLETE') {
+      return;
+    }
     this.audio.unlock();
     this.characterId = id;
+    const heroSlot = getSaveSlotForCharacter(id);
+    this.activeSaveSlotId = heroSlot ? heroSlot.id : null;
+    this.runSeed = heroSlot ? heroSlot.runSeed : getCanonicalHeroStartSeed(id);
+    this.heroDecorOverrideId = null;
+    this.activeHeroDecor = resolveHeroDecorForLevel(id, heroSlot?.currentLevel ?? 1, this.runSeed);
+    this.themeId = this.activeHeroDecor.themeHint;
+    this.currentLevelSpec = getLevelSpec(heroSlot?.currentLevel ?? 1, id);
     updateSave((s) => {
       s.preferences.lastCharacter = id;
+      if (heroSlot) {
+        s.activeSlotId = heroSlot.id;
+      }
     });
     this.audio.play('nav');
     this.emitHud();
   }
 
   public setDifficulty(id: DifficultyId) {
+    // Strictly forbid modifying difficulty mid-run or during active play
+    if (this.screen === 'PLAYING' || this.screen === 'PAUSED' || this.screen === 'LEVEL_COMPLETE') {
+      return;
+    }
     this.audio.unlock();
     this.difficultyId = id;
     updateSave((s) => {
@@ -511,6 +540,10 @@ export class LabyrintheEngine {
   }
 
   public setGameMode(mode: GameModeId) {
+    // Strictly forbid modifying mode mid-run or during active play
+    if (this.screen === 'PLAYING' || this.screen === 'PAUSED' || this.screen === 'LEVEL_COMPLETE') {
+      return;
+    }
     this.audio.unlock();
     this.gameMode = mode;
     const save = updateSave((s) => {
@@ -524,6 +557,7 @@ export class LabyrintheEngine {
   public setTheme(theme: DecorThemeId) {
     if (!(theme in DECOR_THEME_BY_ID)) return;
     this.audio.unlock();
+    this.heroDecorOverrideId = null;
     this.themeId = theme;
     this.environmentMode = theme;
     updateSave((s) => {
@@ -537,7 +571,11 @@ export class LabyrintheEngine {
   public setEnvironmentMode(mode: EnvironmentMode) {
     this.audio.unlock();
     this.environmentMode = mode;
-    if (mode !== 'auto') {
+    if (mode === 'auto') {
+      this.heroDecorOverrideId = null;
+      this.activeHeroDecor = resolveHeroDecorForLevel(this.characterId, this.level, this.runSeed);
+    } else {
+      this.heroDecorOverrideId = null;
       this.themeId = mode;
     }
     updateSave((s) => {
@@ -548,15 +586,47 @@ export class LabyrintheEngine {
     this.emitHud();
   }
 
+  /** Allows previewing/selecting any of the active hero's 7 unique decors live in the maze. */
+  public setHeroDecorOverride(decorId: string | null) {
+    this.audio.unlock();
+    if (!decorId) {
+      this.heroDecorOverrideId = null;
+      this.environmentMode = 'auto';
+      this.activeHeroDecor = resolveHeroDecorForLevel(this.characterId, this.level, this.runSeed);
+      updateSave((s) => {
+        s.preferences.environmentMode = 'auto';
+      });
+    } else {
+      const found = getHeroDecorById(this.characterId, decorId);
+      if (!found) return;
+      this.heroDecorOverrideId = found.id;
+      this.environmentMode = 'auto';
+      this.activeHeroDecor = found;
+      updateSave((s) => {
+        s.preferences.environmentMode = 'auto';
+      });
+    }
+    this.audio.play('nav');
+    this.emitHud();
+  }
+
   private getEffectiveTheme(): DecorThemeId {
-    if (this.environmentMode === 'auto' && !this.activeCustomLevel && this.gameMode !== 'arena') {
-      return this.currentLevelSpec.chapter.theme;
+    if (this.environmentMode === 'auto' && this.gameMode !== 'arena') {
+      return this.activeHeroDecor.themeHint;
     }
     return this.themeId;
   }
 
+  private getActiveCharacterSlot() {
+    if (this.activeSaveSlotId) {
+      const direct = getSaveSlotById(this.activeSaveSlotId);
+      if (direct && direct.character === this.characterId) return direct;
+    }
+    return getSaveSlotForCharacter(this.characterId);
+  }
+
   private getActiveEvolutionStage(id: CharacterId = this.characterId): EvolutionStage {
-    const slot = getSaveSlotById(this.activeSaveSlotId) ?? getActiveSaveSlot();
+    const slot = id === this.characterId ? this.getActiveCharacterSlot() : getSaveSlotForCharacter(id);
     return getCharacterEvolutionState(slot?.evolution, id).stage;
   }
 
@@ -684,7 +754,6 @@ export class LabyrintheEngine {
 
   public regenerateSeedAndRestart() {
     this.runSeed = generateRunSeed();
-    this.activeCustomLevel = null;
     this.loadLevel(this.level, true);
     this.screen = 'PLAYING';
     this.syncMusic();
@@ -695,7 +764,6 @@ export class LabyrintheEngine {
     this.audio.unlock();
     this.clearInputs();
     this.mouse.active = false;
-    this.activeCustomLevel = null;
     if (options?.difficulty) {
       this.difficultyId = options.difficulty;
     }
@@ -708,22 +776,29 @@ export class LabyrintheEngine {
     this.levelBonus = 0;
     this.lastLevelScore = 0;
     this.isNewLevelRecord = false;
-    this.runSeed = generateRunSeed();
+    this.runSeed = options?.replay
+      ? generateRunSeed()
+      : getCanonicalHeroStartSeed(this.characterId);
 
     if (!this.isReplayMode && this.gameMode !== 'arena') {
       if (options?.slotId) {
         const slot = getSaveSlotById(options.slotId);
         if (slot) {
           this.activeSaveSlotId = slot.id;
+          this.characterId = slot.character;
           setActiveSaveSlot(slot.id);
         }
+      } else {
+        const heroSlot = getSaveSlotForCharacter(this.characterId);
+        this.activeSaveSlotId = heroSlot ? heroSlot.id : null;
       }
       if (!this.activeSaveSlotId) {
         const created = createSaveSlot({
+          name: generateUniqueSaveName(this.characterId),
           character: this.characterId,
           difficulty: this.difficultyId,
           gameMode: this.gameMode,
-          theme: this.themeId,
+          theme: getHeroCampaign(this.characterId).chapters[0].theme,
           runSeed: this.runSeed,
           currentLevel: targetLevel,
         });
@@ -733,7 +808,6 @@ export class LabyrintheEngine {
           slot.currentLevel = targetLevel;
           if (options?.slotId) {
             slot.difficulty = this.difficultyId;
-            slot.character = this.characterId;
             slot.gameMode = this.gameMode as Exclude<GameModeId, 'arena'>;
             slot.theme = this.themeId;
             slot.totalScore = 0;
@@ -775,21 +849,26 @@ export class LabyrintheEngine {
   }
 
   private saveCurrentCheckpoint(levelOverride = this.level) {
-    if (this.activeCustomLevel || this.gameMode === 'arena' || this.isReplayMode) return;
+    if (this.gameMode === 'arena' || this.isReplayMode) return;
     if (this.activeSaveSlotId) {
+      let mismatched = false;
       const updated = updateSaveSlot(this.activeSaveSlotId, (slot) => {
+        if (slot.character !== this.characterId) {
+          mismatched = true;
+          return;
+        }
         slot.currentLevel = Math.max(1, Math.floor(levelOverride));
         slot.totalScore = this.checkpointScore;
         slot.elapsedSeconds = this.checkpointElapsed;
         slot.enemiesDefeated = this.checkpointEnemiesDefeated;
-        slot.character = this.characterId;
         slot.difficulty = this.difficultyId;
         slot.gameMode = this.gameMode as Exclude<GameModeId, 'arena'>;
         slot.theme = this.themeId;
         slot.runSeed = this.runSeed;
         slot.trapCharges = Math.max(0, Math.min(4, this.checkpointTrapCharges));
       });
-      if (updated) return;
+      if (updated && !mismatched) return;
+      if (mismatched) return;
     }
     saveActiveRun({
       level: levelOverride,
@@ -807,64 +886,50 @@ export class LabyrintheEngine {
   }
 
   public continueSavedRun(slotId?: string) {
-    const slot = slotId ? getSaveSlotById(slotId) : getActiveSaveSlot();
-    const saved = slot
-      ? {
-          level: slot.currentLevel,
-          score: slot.totalScore,
-          elapsedSeconds: slot.elapsedSeconds,
-          enemiesDefeated: slot.enemiesDefeated,
-          character: slot.character,
-          difficulty: slot.difficulty,
-          gameMode: slot.gameMode,
-          theme: slot.theme,
-          runSeed: slot.runSeed,
-          trapCharges: slot.trapCharges,
-          updatedAt: slot.updatedAt,
-        }
-      : getSavedRun();
+    // Explicit slotId (from SavesModal) switches to that slot's locked hero.
+    // Without slotId, strictly resume the selected hero's own campaign — NEVER hijack with another hero!
+    const slot = slotId
+      ? getSaveSlotById(slotId)
+      : getSaveSlotForCharacter(this.characterId);
 
-    if (!saved || saved.gameMode === 'arena') {
+    if (!slot) {
       this.startNewGame();
       return;
     }
     this.audio.unlock();
     this.clearInputs();
     this.mouse.active = false;
-    this.activeCustomLevel = null;
     this.isReplayMode = false;
-    if (slot) {
-      this.activeSaveSlotId = slot.id;
-      setActiveSaveSlot(slot.id);
-    }
-    this.characterId = saved.character;
-    this.difficultyId = saved.difficulty;
-    this.gameMode = saved.gameMode;
-    this.themeId = saved.theme;
-    this.runSeed = saved.runSeed;
-    this.level = saved.level;
-    this.score = saved.score;
-    this.elapsedSeconds = saved.elapsedSeconds;
-    this.totalEnemiesDefeated = saved.enemiesDefeated;
+    this.activeSaveSlotId = slot.id;
+    setActiveSaveSlot(slot.id);
+    this.characterId = slot.character;
+    this.difficultyId = slot.difficulty;
+    this.gameMode = slot.gameMode;
+    this.themeId = slot.theme;
+    this.runSeed = slot.runSeed;
+    this.level = slot.currentLevel;
+    this.score = slot.totalScore;
+    this.elapsedSeconds = slot.elapsedSeconds;
+    this.totalEnemiesDefeated = slot.enemiesDefeated;
     this.levelBonus = 0;
     this.lastLevelScore = 0;
     this.isNewLevelRecord = false;
     this.bestScore = loadSave().bestScores[this.gameMode] ?? 0;
-    this.captureCheckpoint(saved.score, saved.elapsedSeconds, saved.enemiesDefeated, saved.trapCharges);
+    updateSave((s) => {
+      s.preferences.lastCharacter = slot.character;
+    });
+    this.captureCheckpoint(slot.totalScore, slot.elapsedSeconds, slot.enemiesDefeated, slot.trapCharges);
     this.audio.endPause();
-    this.loadLevel(this.level, true);
-    this.player.trapCharges = Math.max(2, Math.min(this.player.maxTrapCharges, saved.trapCharges));
+    this.lastBannerChapter = -1;
     this.screen = 'PLAYING';
+    this.loadLevel(this.level, true);
+    this.player.trapCharges = Math.max(2, Math.min(this.player.maxTrapCharges, slot.trapCharges));
     this.syncMusic();
     this.audio.play('restart');
     this.emitHud();
   }
 
   public retryCurrentLevel() {
-    if (this.activeCustomLevel) {
-      this.loadCustomLevel(this.activeCustomLevel);
-      return;
-    }
     this.audio.unlock();
     this.clearInputs();
     this.mouse.active = false;
@@ -880,22 +945,6 @@ export class LabyrintheEngine {
     this.audio.endPause();
     this.loadLevel(this.level, true);
     this.player.trapCharges = Math.max(2, Math.min(this.player.maxTrapCharges, this.checkpointTrapCharges));
-    this.screen = 'PLAYING';
-    this.syncMusic();
-    this.audio.play('restart');
-    this.emitHud();
-  }
-
-  public loadCustomLevel(data: CustomLevelData) {
-    this.audio.unlock();
-    this.clearInputs();
-    this.activeCustomLevel = data;
-    this.level = 1;
-    this.score = 0;
-    this.elapsedSeconds = 0;
-    this.totalEnemiesDefeated = 0;
-    this.levelBonus = 0;
-    this.loadLevel(1, true);
     this.screen = 'PLAYING';
     this.syncMusic();
     this.audio.play('restart');
@@ -935,7 +984,8 @@ export class LabyrintheEngine {
     this.themeId = save.preferences.theme;
     this.graphicsQuality = save.preferences.graphicsQuality;
     this.minimapVisible = save.preferences.minimapVisible;
-    this.activeSaveSlotId = save.activeSlotId;
+    const heroSlot = getSaveSlotForCharacter(this.characterId);
+    this.activeSaveSlotId = heroSlot ? heroSlot.id : null;
     this.bestScore = save.bestScores[this.gameMode] ?? 0;
     this.resize(this.viewW, this.viewH);
     this.emitHud();
@@ -943,8 +993,8 @@ export class LabyrintheEngine {
 
   /** Synchronizes engine state after a save slot was renamed, deleted, or selected externally. */
   public syncSaveSlots() {
-    const active = getActiveSaveSlot();
-    this.activeSaveSlotId = active ? active.id : null;
+    const heroSlot = getSaveSlotForCharacter(this.characterId);
+    this.activeSaveSlotId = heroSlot ? heroSlot.id : null;
     this.emitHud();
   }
 
@@ -980,7 +1030,6 @@ export class LabyrintheEngine {
     if (this.gameMode === 'arena') return false;
     const keysOk = this.keysTotal === 0 || this.keysCollected >= this.keysTotal;
     if (!keysOk) return false;
-    if (this.activeCustomLevel) return true;
     if (this.currentLevelSpec.objective === 'bubbles') {
       return this.bubblesCollected >= this.bubblesQuota;
     }
@@ -994,7 +1043,7 @@ export class LabyrintheEngine {
     if (this.gameMode === 'arena') {
       return { done: this.arenaWave, target: this.arenaWave, label: `Vague ${this.arenaWave}` };
     }
-    const obj = this.activeCustomLevel ? 'keys' : this.currentLevelSpec.objective;
+    const obj = this.currentLevelSpec.objective;
     if (obj === 'bubbles') {
       return {
         done: Math.min(this.bubblesQuota, this.bubblesCollected),
@@ -1054,15 +1103,37 @@ export class LabyrintheEngine {
     this.emitHud();
   }
 
-  public startNewGame(options?: { name?: string }): { ok: true } | { ok: false; error: string } {
-    this.runSeed = generateRunSeed();
+  public startNewGame(options?: {
+    name?: string;
+    character?: CharacterId;
+    difficulty?: DifficultyId;
+    gameMode?: GameModeId;
+  }): { ok: true } | { ok: false; error: string } {
+    if (options?.character && CHARACTER_BY_ID[options.character]) {
+      this.characterId = options.character;
+    }
+    if (options?.difficulty && options.difficulty in DIFFICULTY_BY_ID) {
+      this.difficultyId = options.difficulty;
+    }
+    if (options?.gameMode) {
+      this.gameMode = options.gameMode;
+    }
+    // Every user starting a new game with this hero begins from the exact same seed & default decor
+    this.environmentMode = 'auto';
+    this.heroDecorOverrideId = null;
+    this.runSeed = getCanonicalHeroStartSeed(this.characterId);
+    this.activeHeroDecor = resolveHeroDecorForLevel(this.characterId, 1, this.runSeed);
+    this.themeId = this.activeHeroDecor.themeHint;
+    this.bestScore = loadSave().bestScores[this.gameMode] ?? 0;
+
     if (this.gameMode !== 'arena') {
+      const defaultName = generateUniqueSaveName(this.characterId);
       const created = createSaveSlot({
-        name: options?.name,
+        name: options?.name?.trim() || defaultName,
         character: this.characterId,
         difficulty: this.difficultyId,
         gameMode: this.gameMode,
-        theme: this.themeId,
+        theme: this.activeHeroDecor.themeHint,
         runSeed: this.runSeed,
         currentLevel: 1,
       });
@@ -1075,15 +1146,20 @@ export class LabyrintheEngine {
       this.activeSaveSlotId = null;
     }
 
+    updateSave((s) => {
+      s.preferences.lastCharacter = this.characterId;
+      s.preferences.lastDifficulty = this.difficultyId;
+      s.preferences.lastMode = this.gameMode;
+      s.preferences.environmentMode = 'auto';
+    });
+
     this.audio.unlock();
     this.clearInputs();
     this.mouse.active = false;
-    this.activeCustomLevel = null;
     this.isReplayMode = false;
     this.isDailyChallenge = false;
     this.lastBannerChapter = -1;
     this.chapterBanner = null;
-    this.chapterBannerTimer = 0;
     this.bossArrival = null;
     this.bossArrivalTimer = 0;
     this.portalExitTimer = 0;
@@ -1121,7 +1197,6 @@ export class LabyrintheEngine {
     this.audio.unlock();
     this.clearInputs();
     this.mouse.active = false;
-    this.activeCustomLevel = null;
     this.isReplayMode = true;
     this.isDailyChallenge = true;
     this.gameMode = daily.gameMode;
@@ -1130,7 +1205,6 @@ export class LabyrintheEngine {
     this.level = daily.level;
     this.lastBannerChapter = -1;
     this.chapterBanner = null;
-    this.chapterBannerTimer = 0;
     this.bossArrival = null;
     this.bossArrivalTimer = 0;
     this.portalExitTimer = 0;
@@ -1160,7 +1234,9 @@ export class LabyrintheEngine {
   public dismissChapterBanner() {
     if (this.chapterBanner) {
       this.chapterBanner = null;
-      this.chapterBannerTimer = 0;
+      this.lastTimestamp = performance.now();
+      this.audio.unlock();
+      this.audio.play('nav');
       this.emitHud();
     }
   }
@@ -1224,7 +1300,6 @@ export class LabyrintheEngine {
     this.audio.unlock();
     this.clearInputs();
     this.chapterBanner = null;
-    this.chapterBannerTimer = 0;
     this.bossArrival = null;
     this.bossArrivalTimer = 0;
     this.portalExitTimer = 0;
@@ -1275,7 +1350,7 @@ export class LabyrintheEngine {
     } else if ((key === 'escape' || key === 'p') && (this.screen === 'PLAYING' || this.screen === 'PAUSED')) {
       this.togglePause();
     } else if (key === 'r' && (this.screen === 'GAME_OVER' || this.screen === 'PAUSED')) {
-      if (this.gameMode !== 'arena' && !this.activeCustomLevel) {
+      if (this.gameMode !== 'arena') {
         this.retryCurrentLevel();
       } else {
         this.startNewGame();
@@ -1287,8 +1362,8 @@ export class LabyrintheEngine {
         this.nextLevel();
       }
     } else if (key === 'enter' && this.screen === 'TITLE_MENU') {
-      const active = getActiveSaveSlot();
-      if (active) this.continueSavedRun(active.id);
+      const heroSlot = getSaveSlotForCharacter(this.characterId);
+      if (heroSlot) this.continueSavedRun(heroSlot.id);
       else this.startNewGame();
     }
   }
@@ -1583,7 +1658,7 @@ export class LabyrintheEngine {
       s.stats.totalEnemiesDefeated += 1;
       if (isBoss) s.stats.totalBossesDefeated += 1;
     });
-    if (!this.activeCustomLevel && this.gameMode !== 'arena' && this.activeSaveSlotId) {
+    if (this.gameMode !== 'arena' && this.activeSaveSlotId) {
       awardEvolutionProgress(this.activeSaveSlotId, this.characterId, {
         enemiesDefeated: 1,
         xp: isBoss ? 65 : 10,
@@ -1696,9 +1771,12 @@ export class LabyrintheEngine {
     const diff = DIFFICULTY_BY_ID[this.difficultyId];
     const profile = this.getActiveProfile();
     const diffOffset = this.difficultyId === 'facile' ? 1 : this.difficultyId === 'normale' ? 2 : 3;
-    const custom = this.activeCustomLevel;
-    const spec = getLevelSpec(level);
+    const spec = getLevelSpec(level, this.characterId);
+    const heroCampaign = getHeroCampaign(this.characterId);
     this.currentLevelSpec = spec;
+    // Choose from the character's unified decor pool (Level 1 opens on their default classic theme)
+    const manualDecor = getHeroDecorById(this.characterId, this.heroDecorOverrideId);
+    this.activeHeroDecor = manualDecor ?? resolveHeroDecorForLevel(this.characterId, level, this.runSeed);
     this.levelEnemiesKilled = 0;
     this.purgeTarget = 0;
     this.portalExitTimer = 0;
@@ -1706,7 +1784,7 @@ export class LabyrintheEngine {
     this.comboTimer = 0;
     this.bossArrival = null;
     this.bossArrivalTimer = 0;
-    if (!custom && this.gameMode !== 'arena') {
+    if (this.gameMode !== 'arena') {
       const enteredNewChapter = spec.chapterNumber !== this.lastBannerChapter;
       if (enteredNewChapter || spec.isChapterBoss) {
         this.lastBannerChapter = spec.chapterNumber;
@@ -1726,14 +1804,14 @@ export class LabyrintheEngine {
           this.chapterBanner = {
             chapterNumber: spec.chapterNumber,
             title: spec.chapter.name,
-            subtitle: `Chapitre ${spec.chapterNumber} · ${spec.chapter.subtitle}`,
+            subtitle: `${heroCampaign.sagaTitle} · Ch. ${spec.chapterNumber}`,
             accent: spec.chapter.accent,
             isBoss: false,
             biomeId: spec.chapter.id,
-            narrative: spec.chapter.subtitle,
-            mechanic: spec.chapter.mechanicSummary,
+            narrative: spec.chapter.narrative ?? spec.chapter.subtitle,
+            mechanic: spec.chapter.questSummary ?? spec.chapter.mechanicSummary,
           };
-          this.chapterBannerTimer = this.reducedMotion ? 1.5 : 3.2;
+          // Stay visible until the user explicitly clicks "Commencer"
           if (this.screen === 'PLAYING') {
             this.audio.playChapterBanner(spec.chapter.id);
           }
@@ -1741,25 +1819,21 @@ export class LabyrintheEngine {
       }
     }
 
-    if (custom) {
-      this.maze = customLevelToMaze(custom);
-      this.levelSeed = 0;
-    } else {
-      const targetCols = Math.min(47, diff.cols + spec.gridBonusCols);
-      const targetRows = Math.min(33, diff.rows + spec.gridBonusRows);
-      const { maze } = generateValidatedMaze({
-        level,
-        cols: targetCols,
-        rows: targetRows,
-        seedOffset: this.runSeed + diffOffset * 101,
-        arenaMode: this.gameMode === 'arena',
-        loopFactor: spec.loopFactor,
-        minPathRatio: spec.minPathRatio,
-        requiredFloorCells: 48 + Math.max(0, spec.enemyCountDelta) * 4,
-      });
-      this.maze = maze;
-      this.levelSeed = this.maze.seed ?? this.runSeed;
-    }
+    const targetCols = Math.min(47, diff.cols + spec.gridBonusCols);
+    const targetRows = Math.min(33, diff.rows + spec.gridBonusRows);
+    const { maze } = generateValidatedMaze({
+      level,
+      cols: targetCols,
+      rows: targetRows,
+      // Salt seed uniquely per character so every hero explores completely distinct mazes
+      seedOffset: this.runSeed + diffOffset * 101 + heroCampaign.mazeProfile.salt,
+      arenaMode: this.gameMode === 'arena',
+      loopFactor: spec.loopFactor,
+      minPathRatio: spec.minPathRatio,
+      requiredFloorCells: 48 + Math.max(0, spec.enemyCountDelta) * 4,
+    });
+    this.maze = maze;
+    this.levelSeed = this.maze.seed ?? this.runSeed;
     this.floorCellsCache = getFloorCells(this.maze);
     this.levelRng = createRng((this.levelSeed || this.runSeed || 1) ^ 0x5f3759df);
     this.levelDamageTaken = 0;
@@ -1839,83 +1913,6 @@ export class LabyrintheEngine {
       const distStart = Math.hypot(c.col - this.maze.entrance.col, c.row - this.maze.entrance.row);
       return distStart > 2;
     });
-
-    if (custom) {
-      let bId = 1;
-      for (const pos of custom.bubbles) {
-        const cx = pos.col * TILE_SIZE + TILE_SIZE / 2;
-        const cy = pos.row * TILE_SIZE + TILE_SIZE / 2;
-        this.bubbles.push({ id: bId++, x: cx, y: cy, baseY: cy, radius: 13, type: 'point', phase: bId * 0.7, collected: false });
-      }
-      for (const pos of custom.keys) {
-        const kx = pos.col * TILE_SIZE + TILE_SIZE / 2;
-        const ky = pos.row * TILE_SIZE + TILE_SIZE / 2;
-        this.bubbles.push({ id: 5000 + bId++, x: kx, y: ky, baseY: ky, radius: 15, type: 'cle', phase: bId * 0.9, collected: false });
-      }
-      this.keysTotal = custom.keys.length;
-      this.bubblesQuota = Math.max(1, custom.bubbles.length);
-      const otherChars = CHARACTERS.filter((c) => c.id !== this.characterId);
-      custom.enemies.forEach((pos, idx) => {
-        const size = 34;
-        const archetype: 'scout' | 'shooter' = idx % 2 === 1 ? 'shooter' : 'scout';
-        this.enemies.push({
-          id: idx + 1,
-          x: pos.col * TILE_SIZE + (TILE_SIZE - size) / 2,
-          y: pos.row * TILE_SIZE + (TILE_SIZE - size) / 2,
-          size,
-          speed: diff.enemySpeed,
-          hp: 2,
-          maxHp: 2,
-          vision: diff.enemyVision,
-          state: 'patrol',
-          dirX: idx % 2 === 0 ? 1 : -1,
-          dirY: 0,
-          path: [],
-          recalcTimer: this.levelRng() * 0.25,
-          lastTargetCellKey: -1,
-          shootTimer: 1.0,
-          frozenTimer: 0,
-          trappedTimer: 0,
-          hitFlash: 0,
-          imageKey: otherChars[idx % otherChars.length].id,
-          archetype,
-        });
-      });
-      if (custom.boss) {
-        const bossSize = 38;
-        this.enemies.push({
-          id: 999,
-          x: custom.boss.col * TILE_SIZE + (TILE_SIZE - bossSize) / 2,
-          y: custom.boss.row * TILE_SIZE + (TILE_SIZE - bossSize) / 2,
-          size: bossSize,
-          speed: diff.enemySpeed * 0.9,
-          hp: 6,
-          maxHp: 6,
-          vision: diff.enemyVision + 130,
-          state: 'patrol',
-          dirX: 0,
-          dirY: 1,
-          path: [],
-          recalcTimer: 0.2,
-          lastTargetCellKey: -1,
-          shootTimer: 1.4,
-          frozenTimer: 0,
-          trappedTimer: 0,
-          hitFlash: 0,
-          imageKey: otherChars[0].id,
-          archetype: 'guardian',
-          carriesKey: false,
-          bossVariant: 'stone',
-          bossName: 'Gardien du Sanctuaire',
-          bossMaxPhases: 2,
-          bossPhase: 1,
-          bossTelegraphTimer: 0,
-          bossRecoverTimer: 0,
-        });
-      }
-      this.revealFogOfWar();
-      return;
-    }
 
     // Regular bubbles (score & bonus/malus effects) tuned by chapter pacing
     const totalBubbles = Math.max(8, Math.min(floorCells.length - 12, 12 + spec.bubbleCountBonus + Math.floor(level * 0.9)));
@@ -2111,7 +2108,7 @@ export class LabyrintheEngine {
     const profile = this.getActiveProfile();
     const bonus = this.player.lightTimer > 0 ? 115 : 0;
     const companionLight = this.companion.active ? 54 : 0;
-    const chapterLightMult = this.activeCustomLevel ? 1 : this.currentLevelSpec.lightMult;
+    const chapterLightMult = this.currentLevelSpec.lightMult;
     let base = (diff.lightRadius + profile.lightBonus) * chapterLightMult + companionLight;
     if (this.gameMode === 'echo') {
       base = Math.max(106, (diff.lightRadius + profile.lightBonus) * 0.56 + companionLight * 0.8);
@@ -3214,22 +3211,20 @@ export class LabyrintheEngine {
     const timedExtra = this.gameMode === 'timed'
       ? Math.max(0, Math.round((this.maze.cols * TILE_SIZE - this.mistFrontX) / 14))
       : 0;
-    const specBonus = this.activeCustomLevel ? 0 : this.currentLevelSpec.rewardBonus;
+    const specBonus = this.currentLevelSpec.rewardBonus;
     const levelTimeSec = Math.max(0, this.elapsedSeconds - this.levelStartElapsed);
     const threeStarSec = Math.round(60 + this.maze.cols * this.maze.rows * 0.055);
     const stars = this.levelDamageTaken === 0 ? (levelTimeSec <= threeStarSec ? 3 : 2) : this.levelDamageTaken <= 1 ? 2 : 1;
 
     // Evaluate real bonusGoalLabel objective and award score/shards/XP
-    const bonusGoal = this.activeCustomLevel
-      ? null
-      : evaluateBonusGoal({
-          label: this.currentLevelSpec.bonusGoalLabel,
-          levelDamageTaken: this.levelDamageTaken,
-          levelTimeSec,
-          bubblesCollected: this.bubblesCollected,
-          enemiesKilled: this.levelEnemiesKilled,
-          isBoss: this.currentLevelSpec.isBossLevel,
-        });
+    const bonusGoal = evaluateBonusGoal({
+      label: this.currentLevelSpec.bonusGoalLabel,
+      levelDamageTaken: this.levelDamageTaken,
+      levelTimeSec,
+      bubblesCollected: this.bubblesCollected,
+      enemiesKilled: this.levelEnemiesKilled,
+      isBoss: this.currentLevelSpec.isBossLevel,
+    });
     const bonusGoalPts = bonusGoal?.achieved ? bonusGoal.rewardScore : 0;
 
     this.levelBonus = 100 + this.level * 25 + specBonus + timedExtra + bonusGoalPts;
@@ -3244,7 +3239,7 @@ export class LabyrintheEngine {
     this.lastLevelXpEarned = 0;
     let levelScore = Math.max(0, this.score - this.levelStartScore);
 
-    if (!this.activeCustomLevel) {
+    {
       const preSave = loadSave();
       const prevRec = preSave.levels[levelKey(this.difficultyId, this.level)];
       this.lastLevelBestTimeSec = prevRec?.bestTimeSec ?? null;
@@ -3282,7 +3277,8 @@ export class LabyrintheEngine {
       let chapterXp = 0;
       const newlyClaimedKeys: string[] = [];
       const newTitles: string[] = [];
-      for (const ch of CHAPTERS) {
+      const heroChapters = getChaptersForCharacter(this.characterId);
+      for (const ch of heroChapters) {
         if (isChapterComplete(projectedLevels, this.difficultyId, ch)) {
           completedChapterIds.push(ch.achievementId);
           newTitles.push(ch.rewardTitle);
@@ -3379,13 +3375,23 @@ export class LabyrintheEngine {
       });
 
       if (!this.isReplayMode && this.gameMode !== 'arena') {
+        if (!this.isDailyChallenge) {
+          // Diverge the deterministic seed strictly from the player's actual actions during this level
+          this.runSeed = mixActionSeed(this.runSeed, {
+            level: this.level,
+            levelScore,
+            enemiesKilled: this.levelEnemiesKilled,
+            levelTimeSec,
+            damageTaken: this.levelDamageTaken,
+            bubblesCollected: this.bubblesCollected,
+            trapCharges: this.player.trapCharges,
+          });
+        }
         this.captureCheckpoint(this.score, this.elapsedSeconds, this.totalEnemiesDefeated, this.player.trapCharges);
+        if (!this.isDailyChallenge) {
+          this.saveCurrentCheckpoint(this.level + 1);
+        }
       }
-    } else {
-      this.lastLevelScore = levelScore;
-      this.lastLevelBestScore = levelScore;
-      this.lastLevelBestTimeSec = null;
-      this.isNewLevelRecord = false;
     }
 
     this.screen = 'LEVEL_COMPLETE';
@@ -3403,7 +3409,7 @@ export class LabyrintheEngine {
     const levelTimeSec = Math.max(0, this.elapsedSeconds - this.levelStartElapsed);
     this.lastLevelScore = Math.max(0, this.score - this.levelStartScore);
     this.isNewLevelRecord = false;
-    if (!this.activeCustomLevel) {
+    {
       updateSave((s) => {
         s.stats.totalDeaths += 1;
         s.stats.totalPlayTimeSec += levelTimeSec;
@@ -3432,7 +3438,7 @@ export class LabyrintheEngine {
       updateSave((s) => {
         s.stats.totalKeysCollected += 1;
       });
-      if (!this.activeCustomLevel && this.gameMode !== 'arena' && this.activeSaveSlotId) {
+      if (this.gameMode !== 'arena' && this.activeSaveSlotId) {
         awardEvolutionProgress(this.activeSaveSlotId, this.characterId, {
           shards: 1,
           xp: 12,
@@ -3635,16 +3641,14 @@ export class LabyrintheEngine {
     this.score += finalPoints;
     if (this.score > this.bestScore) {
       this.bestScore = this.score;
-      if (!this.activeCustomLevel) {
-        updateSave((s) => {
-          if (this.bestScore > (s.bestScores[this.gameMode] ?? 0)) {
-            s.bestScores[this.gameMode] = this.bestScore;
-          }
-          if (this.bestScore > s.stats.bestScoreOverall) {
-            s.stats.bestScoreOverall = this.bestScore;
-          }
-        });
-      }
+      updateSave((s) => {
+        if (this.bestScore > (s.bestScores[this.gameMode] ?? 0)) {
+          s.bestScores[this.gameMode] = this.bestScore;
+        }
+        if (this.bestScore > s.stats.bestScoreOverall) {
+          s.stats.bestScoreOverall = this.bestScore;
+        }
+      });
     }
   }
 
@@ -3674,11 +3678,17 @@ export class LabyrintheEngine {
   private render() {
     const ctx = this.ctx;
     const theme = this.getEffectiveTheme();
+    const heroDecor = this.activeHeroDecor;
+    const useHeroDecor = this.environmentMode === 'auto' && this.gameMode !== 'arena';
     const decorIntensity = Math.min(1, 0.65 + (this.currentLevelSpec.indexInChapter - 1) * 0.08);
-    const biome = theme === 'classic'
-      ? BIOMES[(this.level - 1) % BIOMES.length]
-      : THEME_BIOMES[theme];
-    const useHorrorTex = theme === 'horror' || theme === 'magma';
+    const biome = useHeroDecor
+      ? decorToBiomeTint(heroDecor)
+      : theme === 'classic'
+        ? BIOMES[(this.level - 1) % BIOMES.length]
+        : THEME_BIOMES[theme];
+    const useHorrorTex = useHeroDecor
+      ? heroDecor.useHorrorTexture
+      : theme === 'horror' || theme === 'magma' || theme === 'astral';
     const activeFloorImg = useHorrorTex ? (this.horrorFloorImg ?? this.floorImg) : this.floorImg;
     const activeWallImg = useHorrorTex ? (this.horrorWallImg ?? this.wallImg) : this.wallImg;
 
@@ -3720,10 +3730,13 @@ export class LabyrintheEngine {
           ctx.fillStyle = (r + c) % 2 === 0 ? '#1b2230' : '#171d29';
           ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
         }
+        if (useHeroDecor) {
+          this.drawHeroDecorFloorTile(ctx, heroDecor, x, y, r, c, this.tileHash(r, c));
+        }
       }
     }
 
-    // 2. Walls with brick texture & bevel depth
+    // 2. Walls with brick texture, bevel depth & distinct per-hero procedural architecture
     for (let r = startRow; r <= endRow; r++) {
       for (let c = startCol; c <= endCol; c++) {
         if (this.maze.grid[r][c] !== 1) continue;
@@ -3737,12 +3750,16 @@ export class LabyrintheEngine {
           ctx.fillStyle = '#334155';
           ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
         }
-        ctx.fillStyle = biome.wallCap;
-        ctx.globalAlpha = 0.25 + decorIntensity * 0.1;
-        ctx.fillRect(x, y, TILE_SIZE, 4);
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = 'rgba(0,0,0,0.3)';
-        ctx.fillRect(x, y + TILE_SIZE - 4, TILE_SIZE, 4);
+        if (useHeroDecor) {
+          this.drawHeroDecorWallTile(ctx, heroDecor, x, y, r, c, this.tileHash(r, c), decorIntensity);
+        } else {
+          ctx.fillStyle = biome.wallCap;
+          ctx.globalAlpha = 0.25 + decorIntensity * 0.1;
+          ctx.fillRect(x, y, TILE_SIZE, 4);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = 'rgba(0,0,0,0.3)';
+          ctx.fillRect(x, y + TILE_SIZE - 4, TILE_SIZE, 4);
+        }
       }
     }
 
@@ -4000,11 +4017,17 @@ export class LabyrintheEngine {
     }
 
     // Environment-matched stone jambs & trim framing the outer-wall opening
-    const stoneBase =
-      theme === 'ice' ? '#38bdf8' : theme === 'magma' ? '#7c2d12' : theme === 'emerald' ? '#065f46' : theme === 'horror' ? '#3f1d38' : '#475569';
-    const stoneDark =
-      theme === 'ice' ? '#0c4a6e' : theme === 'magma' ? '#431407' : theme === 'emerald' ? '#022c22' : theme === 'horror' ? '#1e0b1b' : '#1e293b';
-    const stoneTrim = portalUnlocked ? '#34d399' : theme === 'ice' ? '#7dd3fc' : theme === 'magma' ? '#fb923c' : theme === 'horror' ? '#c084fc' : '#f59e0b';
+    const stoneBase = useHeroDecor
+      ? heroDecor.stoneBase
+      : theme === 'ice' ? '#38bdf8' : theme === 'magma' ? '#7c2d12' : theme === 'emerald' ? '#065f46' : theme === 'horror' ? '#3f1d38' : theme === 'cyber' ? '#0891b2' : theme === 'astral' ? '#7e22ce' : '#475569';
+    const stoneDark = useHeroDecor
+      ? heroDecor.stoneDark
+      : theme === 'ice' ? '#0c4a6e' : theme === 'magma' ? '#431407' : theme === 'emerald' ? '#022c22' : theme === 'horror' ? '#1e0b1b' : theme === 'cyber' ? '#082f49' : theme === 'astral' ? '#2e1065' : '#1e293b';
+    const stoneTrim = portalUnlocked
+      ? '#34d399'
+      : useHeroDecor
+        ? heroDecor.stoneTrim
+        : theme === 'ice' ? '#7dd3fc' : theme === 'magma' ? '#fb923c' : theme === 'horror' ? '#c084fc' : theme === 'cyber' ? '#67e8f9' : theme === 'astral' ? '#f0abfc' : '#f59e0b';
     // Top stone jamb block
     ctx.fillStyle = stoneBase;
     ctx.fillRect(ex.x - 4, ex.y - 4, ex.w + 4, 12);
@@ -4051,9 +4074,9 @@ export class LabyrintheEngine {
       labelText = 'SORTIE →';
     } else if (this.keysCollected < this.keysTotal) {
       labelText = `🔑 ${this.keysCollected}/${this.keysTotal}`;
-    } else if (!this.activeCustomLevel && this.currentLevelSpec.objective === 'bubbles') {
+    } else if (this.currentLevelSpec.objective === 'bubbles') {
       labelText = `◎ ${this.bubblesCollected}/${this.bubblesQuota}`;
-    } else if (!this.activeCustomLevel && this.currentLevelSpec.objective === 'purge') {
+    } else if (this.currentLevelSpec.objective === 'purge') {
       labelText = `⚔ ${this.levelEnemiesKilled}/${this.purgeTarget}`;
     } else {
       labelText = `🔑 ${this.keysCollected}/${this.keysTotal}`;
@@ -4723,7 +4746,31 @@ export class LabyrintheEngine {
           : (qRender === 'balanced' ? 14 : 24);
         for (let i = 0; i < ambientCount; i++) {
           const s = (i * 2654435761) >>> 0;
-          if (theme === 'classic') {
+          if (useHeroDecor) {
+            const hb = heroDecor;
+            const speedX = hb.ambientStyle === 'leaves' ? 12 + (s % 10) : hb.ambientStyle === 'sparks' ? -10 + (s % 20) : 6 + (s % 10);
+            const speedY = hb.ambientStyle === 'shards' || hb.ambientStyle === 'leaves'
+              ? 14 + ((s >>> 4) % 14)
+              : hb.ambientStyle === 'pearls'
+                ? Math.sin(this.runTime * 0.9 + i * 1.7) * 14
+                : -10 - ((s >>> 4) % 14);
+            const px = ((s % this.viewW) + this.runTime * speedX + Math.sin(this.runTime * 1.1 + i) * 18 + this.viewW * 10) % this.viewW;
+            const py = (((s >>> 8) % this.viewH) + this.runTime * speedY + this.viewH * 100) % this.viewH;
+            const a = 0.24 + 0.32 * Math.max(0, Math.sin(this.runTime * 2.4 + i * 1.3));
+            const rgb = i % 3 === 0 ? hb.ambientAltRgb : hb.ambientRgb;
+            ctx.fillStyle = `rgba(${rgb}, ${a})`;
+            ctx.beginPath();
+            if (hb.ambientStyle === 'shards') {
+              ctx.moveTo(px, py - 2.6);
+              ctx.lineTo(px + 2, py);
+              ctx.lineTo(px, py + 2.6);
+              ctx.lineTo(px - 2, py);
+              ctx.closePath();
+            } else {
+              ctx.arc(px, py, hb.ambientStyle === 'pearls' ? 2.2 : 1.5 + (i % 2) * 0.6, 0, Math.PI * 2);
+            }
+            ctx.fill();
+          } else if (theme === 'classic') {
             const speedX = 4 + (s % 6);
             const speedY = -6 - ((s >>> 4) % 8);
             const px = ((s % this.viewW) + this.runTime * speedX + Math.sin(this.runTime * 0.8 + i) * 14) % this.viewW;
@@ -4973,7 +5020,7 @@ export class LabyrintheEngine {
             }
           }
           pointerColor = '#facc15';
-        } else if (!this.activeCustomLevel && this.currentLevelSpec.objective === 'bubbles' && this.bubblesCollected < this.bubblesQuota) {
+        } else if (this.currentLevelSpec.objective === 'bubbles' && this.bubblesCollected < this.bubblesQuota) {
           let bestDist = Infinity;
           for (const b of this.bubbles) {
             if (b.type === 'cle') continue;
@@ -4985,7 +5032,7 @@ export class LabyrintheEngine {
             }
           }
           pointerColor = '#38bdf8';
-        } else if (!this.activeCustomLevel && this.currentLevelSpec.objective === 'purge' && this.levelEnemiesKilled < this.purgeTarget) {
+        } else if (this.currentLevelSpec.objective === 'purge' && this.levelEnemiesKilled < this.purgeTarget) {
           let bestDist = Infinity;
           for (const e of this.enemies) {
             const bx = e.x + e.size / 2;
@@ -5340,7 +5387,7 @@ export class LabyrintheEngine {
 
   private emitHud() {
     this.lastHudEmitAt = this.runTime;
-    const activeSlot = getSaveSlotById(this.activeSaveSlotId) ?? getActiveSaveSlot();
+    const activeSlot = this.getActiveCharacterSlot();
     const saveSlotsCount = listSaveSlots().length;
     const profile = this.getActiveProfile();
     const effTheme = this.getEffectiveTheme();
@@ -5418,9 +5465,9 @@ export class LabyrintheEngine {
       bossVariant: boss?.bossVariant ?? 'stone',
       chapterNumber: this.currentLevelSpec.chapterNumber,
       chapterName: this.currentLevelSpec.chapter.name,
-      levelTitle: this.activeCustomLevel ? this.activeCustomLevel.name : this.currentLevelSpec.name,
+      levelTitle: this.currentLevelSpec.name,
       levelPhaseLabel: this.currentLevelSpec.phaseLabel,
-      objectiveType: this.activeCustomLevel ? 'keys' : this.currentLevelSpec.objective,
+      objectiveType: this.currentLevelSpec.objective,
       objectiveLabel: this.getObjectiveProgress().label,
       objectiveDone: this.getObjectiveProgress().done,
       objectiveTarget: this.getObjectiveProgress().target,
@@ -5468,20 +5515,299 @@ export class LabyrintheEngine {
       activeSaveSlotName: activeSlot?.name ?? null,
       saveSlotsCount,
       activeSaveSlot: activeSlot,
-      isCustomLevel: Boolean(this.activeCustomLevel),
-      customLevelName: this.activeCustomLevel?.name ?? null,
       invincible: this.devFlags.invincible,
       minimapVisible: this.minimapVisible,
       levelBonus: this.levelBonus,
       recentAchievement: this.recentAchievement,
-      savedRun: getSavedRun(),
+      savedRun: activeSlot
+        ? {
+            level: activeSlot.currentLevel,
+            score: activeSlot.totalScore,
+            elapsedSeconds: activeSlot.elapsedSeconds,
+            enemiesDefeated: activeSlot.enemiesDefeated,
+            character: activeSlot.character,
+            difficulty: activeSlot.difficulty,
+            gameMode: activeSlot.gameMode,
+            theme: activeSlot.theme,
+            runSeed: activeSlot.runSeed,
+            trapCharges: activeSlot.trapCharges,
+            updatedAt: activeSlot.updatedAt,
+          }
+        : null,
       evolutionStage: profile.evolutionStage,
       evolutionShards: activeSlot?.evolution?.shards ?? 0,
       evolutionReadyCount: countReadyEvolutions(activeSlot?.evolution),
       environmentMode: this.environmentMode,
-      activeEnvironmentLabel: DECOR_THEME_BY_ID[effTheme].label,
+      activeEnvironmentLabel: this.environmentMode === 'auto'
+        ? this.activeHeroDecor.name
+        : DECOR_THEME_BY_ID[effTheme].label,
+      activeHeroDecorId: this.activeHeroDecor.id,
+      heroDecorOverrideId: this.heroDecorOverrideId,
       chapterBanner: this.chapterBanner,
     });
+  }
+
+  private drawHeroDecorFloorTile(
+    ctx: CanvasRenderingContext2D,
+    decor: HeroDecor,
+    x: number,
+    y: number,
+    r: number,
+    c: number,
+    seed: number,
+  ) {
+    const s = TILE_SIZE;
+    const alt = (r + c) % 2 === 0;
+    const mod = seed % 100;
+
+    // Subtle per-decor color wash so each of the 7 decors per hero reads unmistakably
+    ctx.fillStyle = alt ? `rgba(${decor.ambientRgb}, 0.09)` : `rgba(${decor.ambientAltRgb}, 0.04)`;
+    ctx.fillRect(x, y, s, s);
+
+    // Distinct tile grout border matched to the decor palette
+    ctx.strokeStyle = `rgba(${decor.ambientRgb}, 0.16)`;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
+
+    switch (decor.ambientStyle) {
+      case 'astral': {
+        // Sorcier: arcane rune flagstones & inlaid diamond stars
+        if (mod < 36) {
+          ctx.strokeStyle = `rgba(${decor.ambientRgb}, 0.28)`;
+          ctx.beginPath();
+          ctx.moveTo(x + s * 0.5, y + 8);
+          ctx.lineTo(x + s - 8, y + s * 0.5);
+          ctx.lineTo(x + s * 0.5, y + s - 8);
+          ctx.lineTo(x + 8, y + s * 0.5);
+          ctx.closePath();
+          ctx.stroke();
+        }
+        if (mod < 16) {
+          ctx.fillStyle = `rgba(${decor.ambientAltRgb}, 0.5)`;
+          ctx.beginPath();
+          ctx.arc(x + s * 0.5, y + s * 0.5, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
+      case 'leaves': {
+        // Archer: organic woodland mossy flagstones & leaf silhouettes
+        if (mod < 28) {
+          ctx.fillStyle = `rgba(${decor.ambientRgb}, 0.18)`;
+          ctx.beginPath();
+          ctx.ellipse(x + 14 + (seed % 18), y + 14 + ((seed >>> 4) % 18), 7, 3.5, (seed % 5) * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (mod >= 28 && mod < 46) {
+          ctx.fillStyle = `rgba(${decor.ambientAltRgb}, 0.28)`;
+          ctx.fillRect(x + 4, y + 4, 4, 4);
+          ctx.fillRect(x + s - 8, y + s - 8, 3, 3);
+        }
+        break;
+      }
+      case 'embers': {
+        // Mercenaire: riveted iron floor plates & glowing slag cracks
+        ctx.fillStyle = `rgba(${decor.ambientRgb}, 0.28)`;
+        ctx.fillRect(x + 4, y + 4, 2.5, 2.5);
+        ctx.fillRect(x + s - 6.5, y + 4, 2.5, 2.5);
+        ctx.fillRect(x + 4, y + s - 6.5, 2.5, 2.5);
+        ctx.fillRect(x + s - 6.5, y + s - 6.5, 2.5, 2.5);
+        if (mod < 24) {
+          ctx.strokeStyle = `rgba(${decor.ambientRgb}, 0.42)`;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(x + 8, y + s - 10);
+          ctx.lineTo(x + s * 0.48, y + s * 0.45);
+          ctx.lineTo(x + s - 10, y + 12);
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'shards': {
+        // Sorciere: faceted crystal/ice floor sheen & hex corner glints
+        ctx.fillStyle = alt ? `rgba(${decor.ambientRgb}, 0.12)` : 'rgba(255,255,255,0.03)';
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + s * 0.65, y);
+        ctx.lineTo(x, y + s * 0.65);
+        ctx.closePath();
+        ctx.fill();
+        if (mod < 26) {
+          ctx.strokeStyle = `rgba(${decor.ambientAltRgb}, 0.42)`;
+          ctx.beginPath();
+          ctx.moveTo(x + s * 0.5, y + 10);
+          ctx.lineTo(x + s * 0.5, y + s - 10);
+          ctx.moveTo(x + 12, y + s * 0.5);
+          ctx.lineTo(x + s - 12, y + s * 0.5);
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'sparks': {
+        // Robot: PCB circuit board traces & glowing terminal nodes
+        ctx.strokeStyle = `rgba(${decor.ambientRgb}, 0.28)`;
+        ctx.lineWidth = 1.2;
+        if (alt) {
+          ctx.beginPath();
+          ctx.moveTo(x, y + s * 0.3);
+          ctx.lineTo(x + s * 0.5, y + s * 0.3);
+          ctx.lineTo(x + s * 0.5, y + s * 0.72);
+          ctx.lineTo(x + s, y + s * 0.72);
+          ctx.stroke();
+          ctx.fillStyle = `rgba(${decor.ambientAltRgb}, 0.58)`;
+          ctx.beginPath();
+          ctx.arc(x + s * 0.5, y + s * 0.3, 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
+      case 'banners': {
+        // Chevalier: grand checkerboard cathedral marble & gilded corner crosses
+        ctx.fillStyle = alt ? `rgba(${decor.ambientRgb}, 0.14)` : 'rgba(15, 23, 42, 0.24)';
+        ctx.fillRect(x + 2, y + 2, s - 4, s - 4);
+        ctx.strokeStyle = `rgba(${decor.ambientAltRgb}, 0.22)`;
+        ctx.strokeRect(x + 5, y + 5, s - 10, s - 10);
+        if (mod < 18) {
+          ctx.strokeStyle = `rgba(${decor.ambientRgb}, 0.42)`;
+          ctx.beginPath();
+          ctx.moveTo(x + s * 0.5, y + 10);
+          ctx.lineTo(x + s * 0.5, y + s - 10);
+          ctx.moveTo(x + 12, y + s * 0.42);
+          ctx.lineTo(x + s - 12, y + s * 0.42);
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'pearls': {
+        // Magicienne: luminous opalescent medallion mosaic
+        ctx.strokeStyle = `rgba(${decor.ambientRgb}, 0.26)`;
+        ctx.beginPath();
+        ctx.arc(x + s * 0.5, y + s * 0.5, s * 0.32, 0, Math.PI * 2);
+        ctx.stroke();
+        if (mod < 30) {
+          ctx.fillStyle = `rgba(${decor.ambientAltRgb}, 0.28)`;
+          ctx.beginPath();
+          ctx.arc(x + s * 0.5, y + s * 0.5, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
+    }
+  }
+
+  private drawHeroDecorWallTile(
+    ctx: CanvasRenderingContext2D,
+    decor: HeroDecor,
+    x: number,
+    y: number,
+    _r: number,
+    _c: number,
+    seed: number,
+    decorIntensity: number,
+  ) {
+    const s = TILE_SIZE;
+    // Rich tinted wall body so every decor family pops visibly even in shadows
+    ctx.fillStyle = decor.stoneDark;
+    ctx.globalAlpha = 0.52;
+    ctx.fillRect(x, y, s, s);
+
+    // Inner stone slab face
+    ctx.fillStyle = decor.stoneBase;
+    ctx.globalAlpha = 0.48;
+    ctx.fillRect(x + 3, y + 5, s - 6, s - 10);
+
+    // Signature colored top crown & trim line
+    ctx.globalAlpha = 0.72 + decorIntensity * 0.22;
+    ctx.fillStyle = decor.wallCap;
+    ctx.fillRect(x, y, s, 5);
+    ctx.fillStyle = decor.stoneTrim;
+    ctx.globalAlpha = 0.55;
+    ctx.fillRect(x + 2, y + 5, s - 4, 2);
+
+    // Bottom shadow edge for crisp depth
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(x, y + s - 4, s, 4);
+
+    ctx.globalAlpha = 1;
+    // Distinct hero wall ornamentation
+    switch (decor.ambientStyle) {
+      case 'sparks': {
+        // Horizontal neon LED bar across robot walls
+        ctx.fillStyle = decor.wallCap;
+        ctx.fillRect(x + 8, y + s * 0.5 - 1.5, s - 16, 3);
+        break;
+      }
+      case 'embers': {
+        // Glowing molten vertical mortar seam & rivets
+        ctx.fillStyle = decor.torchColor;
+        ctx.globalAlpha = 0.6;
+        ctx.fillRect(x + s * 0.5 - 1, y + 9, 2, s - 18);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = decor.stoneTrim;
+        ctx.fillRect(x + 5, y + 9, 3, 3);
+        ctx.fillRect(x + s - 8, y + 9, 3, 3);
+        break;
+      }
+      case 'shards': {
+        // Diagonal ice crystal bevel highlight
+        ctx.strokeStyle = decor.stoneTrim;
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(x + 6, y + s - 9);
+        ctx.lineTo(x + s - 6, y + 10);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        break;
+      }
+      case 'astral': {
+        // Glowing arcane rune pip centered on wall face
+        if (seed % 3 === 0) {
+          ctx.fillStyle = decor.stoneTrim;
+          ctx.beginPath();
+          ctx.moveTo(x + s * 0.5, y + s * 0.5 - 5);
+          ctx.lineTo(x + s * 0.5 + 5, y + s * 0.5);
+          ctx.lineTo(x + s * 0.5, y + s * 0.5 + 5);
+          ctx.lineTo(x + s * 0.5 - 5, y + s * 0.5);
+          ctx.closePath();
+          ctx.fill();
+        }
+        break;
+      }
+      case 'leaves': {
+        // Draped moss/vine crest along top edge
+        ctx.fillStyle = decor.wallCap;
+        ctx.beginPath();
+        ctx.arc(x + 12, y + 6, 4.5, 0, Math.PI * 2);
+        ctx.arc(x + s - 12, y + 7, 4, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'banners': {
+        // Heraldic gold studs & noble recessed frame
+        ctx.strokeStyle = decor.stoneTrim;
+        ctx.globalAlpha = 0.55;
+        ctx.strokeRect(x + 6, y + 10, s - 12, s - 18);
+        ctx.globalAlpha = 1;
+        if (seed % 2 === 0) {
+          ctx.fillStyle = decor.wallCap;
+          ctx.fillRect(x + s * 0.5 - 3, y + 10, 6, s - 18);
+        }
+        break;
+      }
+      case 'pearls': {
+        // Opalescent arched prism accent
+        ctx.strokeStyle = decor.stoneTrim;
+        ctx.globalAlpha = 0.6;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(x + s * 0.5, y + s * 0.58, 9, Math.PI, 0);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        break;
+      }
+    }
   }
 
   private tileHash(r: number, c: number): number {

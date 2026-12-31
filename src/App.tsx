@@ -12,11 +12,10 @@ const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) =
 const ProgressModal = lazy(() => import('./components/ProgressModal').then((m) => ({ default: m.ProgressModal })));
 const SavesModal = lazy(() => import('./components/SavesModal').then((m) => ({ default: m.SavesModal })));
 const DevToolsPanel = lazy(() => import('./components/DevToolsPanel').then((m) => ({ default: m.DevToolsPanel })));
-const LevelEditorModal = lazy(() => import('./components/LevelEditorModal').then((m) => ({ default: m.LevelEditorModal })));
 const EvolutionModal = lazy(() => import('./components/EvolutionModal').then((m) => ({ default: m.EvolutionModal })));
 import { LabyrintheEngine } from './game/engine';
 import { loadSave } from './game/storage';
-import type { CustomLevelData, DevFlags, DifficultyId, EnvironmentMode, HudSnapshot, TouchControlsConfig } from './game/types';
+import type { CharacterId, DevFlags, DifficultyId, EnvironmentMode, GameModeId, HudSnapshot, TouchControlsConfig } from './game/types';
 import { useIsTouchDevice } from './hooks/useIsTouchDevice';
 
 const TUTORIAL_DONE_KEY = 'chrystmaze_tutorial_done';
@@ -95,8 +94,6 @@ const INITIAL_HUD: HudSnapshot = {
   lastLevelBestScore: 0,
   isNewLevelRecord: false,
   isReplayMode: false,
-  isCustomLevel: false,
-  customLevelName: null,
   invincible: false,
   levelBonus: 0,
   minimapVisible: true,
@@ -133,7 +130,6 @@ export default function App() {
   const [progressOpen, setProgressOpen] = useState(false);
   const [savesOpen, setSavesOpen] = useState(false);
   const [savesNewGameError, setSavesNewGameError] = useState<string | null>(null);
-  const [editorOpen, setEditorOpen] = useState(false);
   const [evolutionOpen, setEvolutionOpen] = useState(false);
   const [touchConfig, setTouchConfig] = useState<TouchControlsConfig>(() => loadSave().preferences.touchControls);
   const [devFlags, setDevFlags] = useState<DevFlags>(() => {
@@ -209,8 +205,8 @@ export default function App() {
 
   useEffect(() => {
     guideOpenRef.current = guideOpen;
-    modalOpenRef.current = guideOpen || settingsOpen || progressOpen || savesOpen || editorOpen || evolutionOpen;
-  }, [guideOpen, settingsOpen, progressOpen, savesOpen, editorOpen, evolutionOpen]);
+    modalOpenRef.current = guideOpen || settingsOpen || progressOpen || savesOpen || evolutionOpen;
+  }, [guideOpen, settingsOpen, progressOpen, savesOpen, evolutionOpen]);
 
   useEffect(() => {
     screenRef.current = hud.screen;
@@ -224,7 +220,6 @@ export default function App() {
         setSettingsOpen(false);
         setProgressOpen(false);
         setSavesOpen(false);
-        setEditorOpen(false);
         setEvolutionOpen(false);
         return true;
       }
@@ -271,13 +266,16 @@ export default function App() {
     }
   }, [hud.screen]);
 
-  const startGame = useCallback((name?: string): { ok: boolean; error?: string } => {
+  const startGame = useCallback((
+    options?: { name?: string; character?: CharacterId; difficulty?: DifficultyId; gameMode?: GameModeId },
+  ): { ok: boolean; error?: string } => {
     setGuideOpen(false);
     guideOpenRef.current = false;
     const engine = engineRef.current;
     if (!engine) return { ok: false, error: 'Moteur de jeu indisponible.' };
-    const result = engine.startNewGame(name ? { name } : undefined);
-    if (result.ok && hud.gameMode !== 'arena' && !readTutorialDone()) {
+    const chosenMode = options?.gameMode ?? hud.gameMode;
+    const result = engine.startNewGame(options);
+    if (result.ok && chosenMode !== 'arena' && !readTutorialDone()) {
       setTutorialSteps(INITIAL_STEPS);
       setTutorialCompletedBanner(false);
       setTutorialActive(true);
@@ -373,7 +371,6 @@ export default function App() {
           setProgressOpen(false);
           setSavesOpen(false);
           setSavesNewGameError(null);
-          setEditorOpen(false);
           setEvolutionOpen(false);
         } else if (!isTypingField && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
           e.preventDefault();
@@ -465,8 +462,6 @@ export default function App() {
         level={hud.level}
         arenaWave={hud.arenaWave}
         gameMode={hud.gameMode}
-        isCustomLevel={hud.isCustomLevel}
-        customLevelName={hud.customLevelName}
         hasChapterBanner={Boolean(hud.chapterBanner || hud.bossArrival)}
         reducedMotion={reducedMotion}
       />
@@ -535,10 +530,6 @@ export default function App() {
             engineRef.current?.playNav();
             setEvolutionOpen(true);
           }}
-          onOpenEditor={() => {
-            engineRef.current?.playNav();
-            setEditorOpen(true);
-          }}
           onOpenSettings={() => {
             engineRef.current?.playNav();
             setSettingsOpen(true);
@@ -548,6 +539,8 @@ export default function App() {
           onSelectGameMode={(mode) => engineRef.current?.setGameMode(mode)}
           onSelectTheme={(theme) => engineRef.current?.setTheme(theme)}
           onSetEnvironmentMode={(mode: EnvironmentMode) => engineRef.current?.setEnvironmentMode(mode)}
+          onSelectHeroDecor={(decorId) => engineRef.current?.setHeroDecorOverride(decorId)}
+          heroDecorOverrideId={hud.heroDecorOverrideId}
           onOpenCharacters={() => engineRef.current?.setScreen('CHARACTER_SELECT')}
           onBackToMenu={() => engineRef.current?.setScreen('TITLE_MENU')}
           onToggleMute={() => engineRef.current?.toggleMute()}
@@ -585,6 +578,7 @@ export default function App() {
           onTogglePlaylistAuto={() => engineRef.current?.togglePlaylistAuto()}
           onSelectTheme={(theme) => engineRef.current?.setTheme(theme)}
           onSetEnvironmentMode={(mode: EnvironmentMode) => engineRef.current?.setEnvironmentMode(mode)}
+          onSelectHeroDecor={(decorId) => engineRef.current?.setHeroDecorOverride(decorId)}
           onRestart={() => engineRef.current?.startNewGame()}
           onRetryLevel={() => engineRef.current?.retryCurrentLevel()}
           onNextLevel={() => engineRef.current?.nextLevel()}
@@ -611,7 +605,7 @@ export default function App() {
         />
       )}
 
-      {tutorialActive && hud.screen === 'PLAYING' && !guideOpen && !settingsOpen && !progressOpen && !savesOpen && !editorOpen && !evolutionOpen && (
+      {tutorialActive && hud.screen === 'PLAYING' && !guideOpen && !settingsOpen && !progressOpen && !savesOpen && !evolutionOpen && (
         <TutorialOverlay
           steps={tutorialSteps}
           completedBanner={tutorialCompletedBanner}
@@ -650,6 +644,7 @@ export default function App() {
         {progressOpen && (
           <ProgressModal
             open={progressOpen}
+            character={hud.character}
             currentDifficulty={hud.difficulty}
             unlockAllLevels={devFlags.unlockAllLevels}
             onClose={() => {
@@ -666,6 +661,7 @@ export default function App() {
         {savesOpen && (
           <SavesModal
             open={savesOpen}
+            character={hud.character}
             activeSlotId={hud.activeSaveSlotId}
             newGameError={savesNewGameError}
             onClose={() => {
@@ -678,20 +674,16 @@ export default function App() {
               setSavesOpen(false);
               engineRef.current?.continueSavedRun(slotId);
             }}
-            onNewGame={(customName?: string) => {
+            onNewGame={() => {
               setSavesNewGameError(null);
-              const res = startGame(customName);
-              if (res.ok) {
-                setSavesOpen(false);
-              } else {
-                setSavesNewGameError(res.error ?? 'Impossible de créer une nouvelle partie.');
-              }
+              setSavesOpen(false);
+              engineRef.current?.setScreen('CHARACTER_SELECT');
             }}
             onSlotsChanged={() => engineRef.current?.syncSaveSlots()}
           />
         )}
 
-        {devFlags.enabled && !guideOpen && !settingsOpen && !progressOpen && !savesOpen && !editorOpen && !evolutionOpen && (
+        {devFlags.enabled && !guideOpen && !settingsOpen && !progressOpen && !savesOpen && !evolutionOpen && (
           <DevToolsPanel
             flags={devFlags}
             hud={hud}
@@ -702,19 +694,7 @@ export default function App() {
             onTeleportExit={() => engineRef.current?.teleportToExit()}
             onSimulateWin={() => engineRef.current?.simulateWin()}
             onSimulateDefeat={() => engineRef.current?.simulateDefeat()}
-            onOpenEditor={() => setEditorOpen(true)}
             onClose={toggleDevMode}
-          />
-        )}
-
-        {editorOpen && (
-          <LevelEditorModal
-            open={editorOpen}
-            onClose={() => setEditorOpen(false)}
-            onTestLevel={(customLevel: CustomLevelData) => {
-              setEditorOpen(false);
-              engineRef.current?.loadCustomLevel(customLevel);
-            }}
           />
         )}
 

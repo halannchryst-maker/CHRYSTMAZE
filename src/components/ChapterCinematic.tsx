@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { Crown, Sparkles } from 'lucide-react';
+import { Crown, Play, Sparkles } from 'lucide-react';
 import { BOSS_VARIANT_COLORS } from '../game/levels';
 import type { ChapterId, HudSnapshot } from '../game/types';
 
@@ -46,19 +46,16 @@ export function ChapterCinematic({
       : null;
 
   useEffect(() => {
-    if (!activeKind) return;
+    // Only boss arrival overlay allows quick keyboard skip; chapter intro waits for explicit "Commencer" click
+    if (activeKind !== 'boss') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape') {
-        if (activeKind === 'boss') {
-          onDismissBoss();
-        } else {
-          onDismissChapter();
-        }
+        onDismissBoss();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeKind, onDismissBoss, onDismissChapter]);
+  }, [activeKind, onDismissBoss]);
 
   const particles = useMemo(
     () =>
@@ -150,11 +147,10 @@ export function ChapterCinematic({
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-label={`Chapitre ${chapterBanner.chapterNumber} : ${chapterBanner.title}. Toucher pour passer.`}
-      onClick={onDismissChapter}
-      className="fixed inset-0 z-30 flex items-center justify-center px-6 cursor-pointer animate-screen-fade"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Chapitre ${chapterBanner.chapterNumber} : ${chapterBanner.title}`}
+      className="fixed inset-0 z-30 flex items-center justify-center px-6 animate-screen-fade"
       style={{ background: BIOME_GRADIENTS[biome] }}
     >
       {/* Bespoke biome atmosphere layers */}
@@ -294,9 +290,17 @@ export function ChapterCinematic({
           </p>
         )}
 
-        <p className="pt-3 text-[11px] tracking-wide text-slate-400">
-          Toucher ou appuyer sur une touche pour passer
-        </p>
+        <div className="pt-4">
+          <button
+            type="button"
+            onClick={onDismissChapter}
+            autoFocus
+            className="inline-flex items-center justify-center gap-2 min-h-[48px] px-8 py-3 rounded-xl font-display font-bold text-sm sm:text-base tracking-[0.08em] text-[#140a02] bg-gradient-to-b from-[#fcd34d] via-[#f59e0b] to-[#c26d07] border border-amber-200/60 shadow-[0_8px_24px_rgba(245,158,11,0.35),inset_0_1px_0_rgba(255,250,235,0.65)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200"
+          >
+            <Play className="w-4 h-4 fill-[#140a02]" />
+            <span>COMMENCER</span>
+          </button>
+        </div>
       </div>
     </div>
   );

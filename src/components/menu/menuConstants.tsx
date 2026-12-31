@@ -25,6 +25,14 @@ export const THEME_TEXTURE_BG: Record<DecorThemeId, { image: string; gradient: s
     image: '/assets/floor_stone.jpg',
     gradient: 'linear-gradient(135deg, rgba(52,211,153,0.45), rgba(6,38,28,0.90))',
   },
+  cyber: {
+    image: '/assets/floor_stone.jpg',
+    gradient: 'linear-gradient(135deg, rgba(6,182,212,0.48), rgba(6,20,40,0.92))',
+  },
+  astral: {
+    image: '/assets/wall_horror.jpg',
+    gradient: 'linear-gradient(135deg, rgba(232,121,249,0.46), rgba(24,8,42,0.92))',
+  },
 };
 
 export const GAME_MODES: {

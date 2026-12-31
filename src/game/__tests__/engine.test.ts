@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEmptyCustomLevel } from '../customLevel';
 import { LabyrintheEngine } from '../engine';
 import { getSavedRun, resetSaveCache } from '../storage';
 import type { HudSnapshot } from '../types';
@@ -35,6 +34,8 @@ function makeCanvasStub() {
     ellipse: noop,
     moveTo: noop,
     lineTo: noop,
+    quadraticCurveTo: noop,
+    bezierCurveTo: noop,
     fill: noop,
     stroke: noop,
     save: noop,
@@ -159,24 +160,24 @@ describe('LabyrintheEngine gameplay & checkpoint persistence', () => {
     expect(latestHud?.hp).toBe(latestHud?.maxHp);
   });
 
-  it('resumes saved campaign run after returning to menu and ignores arena/custom overwrites', () => {
+  it('resumes saved campaign run after returning to menu and locks difficulty/mode mid-run', () => {
     engine!.setCharacter('Magicienne');
+    engine!.setDifficulty('difficile');
     engine!.setGameMode('echo');
     engine!.startAtLevel(3);
     expect(getSavedRun()?.level).toBe(3);
     expect(getSavedRun()?.gameMode).toBe('echo');
 
-    // Entering Arena must not overwrite the saved campaign checkpoint
-    engine!.setGameMode('arena');
-    engine!.startNewGame();
+    // Difficulty and game mode must be locked during active gameplay
+    engine!.setDifficulty('facile');
+    engine!.setGameMode('classic');
+    expect(latestHud?.difficulty).toBe('difficile');
+    expect(latestHud?.gameMode).toBe('echo');
+
+    // Entering Arena via explicit New Game must not overwrite the saved campaign checkpoint
+    engine!.startNewGame({ gameMode: 'arena', character: 'Magicienne' });
     expect(getSavedRun()?.level).toBe(3);
     expect(getSavedRun()?.gameMode).toBe('echo');
-
-    // Testing a custom level must not overwrite the saved campaign checkpoint
-    const custom = createEmptyCustomLevel('Test', 13, 9);
-    engine!.loadCustomLevel(custom);
-    expect(latestHud?.isCustomLevel).toBe(true);
-    expect(getSavedRun()?.level).toBe(3);
 
     // Continuing saved run restores Echo level 3 with Magicienne
     engine!.returnToMenu();
@@ -185,7 +186,7 @@ describe('LabyrintheEngine gameplay & checkpoint persistence', () => {
     expect(latestHud?.level).toBe(3);
     expect(latestHud?.gameMode).toBe('echo');
     expect(latestHud?.character).toBe('Magicienne');
-    expect(latestHud?.isCustomLevel).toBe(false);
+    expect(latestHud?.difficulty).toBe('difficile');
   });
 
   it('handles combat, traps, active ability, and pause cleanly', () => {
@@ -232,6 +233,12 @@ describe('LabyrintheEngine gameplay & checkpoint persistence', () => {
       }
     };
 
+    // Chapter title banner stays open and freezes simulation until the player clicks "Commencer"
+    stepFrames(10);
+    expect(latestHud?.chapterBanner).not.toBeNull();
+    expect(latestHud?.elapsedSeconds ?? 0).toBe(0);
+
+    engine!.dismissChapterBanner();
     stepFrames(15); // ~0.6s active gameplay
     const afterPlay = latestHud?.elapsedSeconds ?? 0;
     expect(afterPlay).toBeGreaterThan(0.3);

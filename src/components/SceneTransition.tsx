@@ -7,8 +7,6 @@ interface SceneTransitionProps {
   level: number;
   arenaWave: number;
   gameMode: GameModeId;
-  isCustomLevel?: boolean;
-  customLevelName?: string | null;
   hasChapterBanner: boolean;
   reducedMotion: boolean;
 }
@@ -26,8 +24,6 @@ export function SceneTransition({
   level,
   arenaWave,
   gameMode,
-  isCustomLevel = false,
-  customLevelName = null,
   hasChapterBanner,
   reducedMotion,
 }: SceneTransitionProps) {
@@ -84,10 +80,6 @@ export function SceneTransition({
       eyebrow = 'Arène · Survie';
       title = `Vague ${arenaWave}`;
       accent = '#fb7185';
-    } else if (isCustomLevel) {
-      eyebrow = 'Niveau personnalisé';
-      title = customLevelName ?? 'Labyrinthe';
-      accent = '#c4b5fd';
     } else {
       const ch = getChapterForLevel(level);
       eyebrow = `Chapitre ${ch.number} · Niveau ${level}`;
@@ -100,7 +92,7 @@ export function SceneTransition({
       setCue((cur) => (cur?.id === id ? null : cur));
     }, 2300);
     return () => window.clearTimeout(timer);
-  }, [screen, level, arenaWave, gameMode, isCustomLevel, customLevelName, reducedMotion]);
+  }, [screen, level, arenaWave, gameMode, reducedMotion]);
 
   if (!cue || reducedMotion) return null;
 

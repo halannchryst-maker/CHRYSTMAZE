@@ -15,11 +15,13 @@ export interface DecorThemeMeta {
 }
 
 export const DECOR_THEMES: DecorThemeMeta[] = [
-  { id: 'classic', label: 'Classique', accent: '#f59e0b', swatch: '#64748b', desc: 'Briques & pierre d’origine' },
-  { id: 'horror', label: 'Crypte Maudite', accent: '#ef4444', swatch: '#7f1d1d', desc: 'Crânes, bougies & yeux rouges' },
-  { id: 'ice', label: 'Palais de Glace', accent: '#38bdf8', swatch: '#0284c7', desc: 'Givre, cristaux & flocons' },
-  { id: 'magma', label: 'Forge Volcanique', accent: '#f97316', swatch: '#9a3412', desc: 'Basalte, lave & braises' },
-  { id: 'emerald', label: 'Temple Englouti', accent: '#34d399', swatch: '#047857', desc: 'Mousse, lianes & lucioles' },
+  { id: 'classic', label: 'Classique', accent: '#f59e0b', swatch: '#64748b', desc: 'Sanctuaire de pierre & or (Chevalier)' },
+  { id: 'horror', label: 'Crypte Maudite', accent: '#ef4444', swatch: '#7f1d1d', desc: 'Crânes, bougies & runes d’ombre (Sorcier)' },
+  { id: 'ice', label: 'Palais de Glace', accent: '#38bdf8', swatch: '#0284c7', desc: 'Givre, cristaux & lune pâle (Sorcière)' },
+  { id: 'magma', label: 'Forge Volcanique', accent: '#f97316', swatch: '#9a3412', desc: 'Basalte, lave & braises (Mercenaire)' },
+  { id: 'emerald', label: 'Temple Englouti', accent: '#34d399', swatch: '#047857', desc: 'Mousse, lianes & lucioles (Archer)' },
+  { id: 'cyber', label: 'Citadelle Néon', accent: '#06b6d4', swatch: '#0891b2', desc: 'Acier, circuits & LED cyan (Robot)' },
+  { id: 'astral', label: 'Palais des Songes', accent: '#e879f9', swatch: '#9333ea', desc: 'Nacre, prismes & poussière d’étoiles (Magicienne)' },
 ];
 
 export const DECOR_THEME_BY_ID: Record<DecorThemeId, DecorThemeMeta> = DECOR_THEMES.reduce(
@@ -29,6 +31,17 @@ export const DECOR_THEME_BY_ID: Record<DecorThemeId, DecorThemeMeta> = DECOR_THE
   },
   {} as Record<DecorThemeId, DecorThemeMeta>,
 );
+
+/** Unique 1-to-1 classic theme matched to each character's universe. */
+export const CHARACTER_CLASSIC_THEME: Record<CharacterId, DecorThemeId> = {
+  Chevalier: 'classic',
+  Sorcier: 'horror',
+  Sorciere: 'ice',
+  Mercenaire: 'magma',
+  Archer: 'emerald',
+  Robot: 'cyber',
+  Magicienne: 'astral',
+};
 
 export const CHARACTERS: CharacterProfile[] = [
   {

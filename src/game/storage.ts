@@ -56,6 +56,7 @@ export interface SavePreferences {
   playlistAuto: boolean;
   theme: DecorThemeId;
   environmentMode: EnvironmentMode;
+  heroDecorsAutoMigrated?: boolean;
   lastMode: GameModeId;
   lastDifficulty: DifficultyId;
   lastCharacter: CharacterId;
@@ -139,6 +140,7 @@ export function createDefaultSave(): SaveDataV2 {
       playlistAuto: true,
       theme: 'classic',
       environmentMode: 'auto',
+      heroDecorsAutoMigrated: true,
       lastMode: 'classic',
       lastDifficulty: 'normale',
       lastCharacter: 'Sorcier',
@@ -172,7 +174,7 @@ function clamp(val: number, min: number, max: number, fallback: number): number 
   return typeof val === 'number' && Number.isFinite(val) ? Math.max(min, Math.min(max, val)) : fallback;
 }
 
-const VALID_THEMES = new Set<DecorThemeId>(['classic', 'horror', 'ice', 'magma', 'emerald']);
+const VALID_THEMES = new Set<DecorThemeId>(['classic', 'horror', 'ice', 'magma', 'emerald', 'cyber', 'astral']);
 const VALID_MODES = new Set<GameModeId>(['classic', 'echo', 'timed', 'arena']);
 const VALID_CAMPAIGN_MODES = new Set<Exclude<GameModeId, 'arena'>>(['classic', 'echo', 'timed']);
 const VALID_DIFFS = new Set<DifficultyId>(['facile', 'normale', 'difficile']);
@@ -299,10 +301,11 @@ export function normalizeSave(raw: unknown): SaveDataV2 {
     base.preferences.playlistAuto = p.playlistAuto !== false;
     if (p.theme && VALID_THEMES.has(p.theme)) base.preferences.theme = p.theme;
     if (p.environmentMode === 'auto' || (p.environmentMode && VALID_THEMES.has(p.environmentMode))) {
-      base.preferences.environmentMode = p.environmentMode;
+      base.preferences.environmentMode = p.heroDecorsAutoMigrated ? p.environmentMode : 'auto';
     } else {
       base.preferences.environmentMode = 'auto';
     }
+    base.preferences.heroDecorsAutoMigrated = true;
     if (p.lastMode && VALID_MODES.has(p.lastMode)) base.preferences.lastMode = p.lastMode;
     if (p.lastDifficulty && VALID_DIFFS.has(p.lastDifficulty)) base.preferences.lastDifficulty = p.lastDifficulty;
     if (p.lastCharacter && VALID_CHARS.has(p.lastCharacter)) base.preferences.lastCharacter = p.lastCharacter;
@@ -713,6 +716,18 @@ export function getActiveSaveSlot(customStorage?: Storage): SaveSlot | null {
   return null;
 }
 
+export function listSaveSlotsForCharacter(characterId: CharacterId, customStorage?: Storage): SaveSlot[] {
+  const save = loadSave(customStorage);
+  return save.saveSlots
+    .filter((s) => s.character === characterId)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function getSaveSlotForCharacter(characterId: CharacterId, customStorage?: Storage): SaveSlot | null {
+  const slots = listSaveSlotsForCharacter(characterId, customStorage);
+  return slots[0] ?? null;
+}
+
 export function setActiveSaveSlot(slotId: string | null, customStorage?: Storage): SaveSlot | null {
   let active: SaveSlot | null = null;
   updateSave((s) => {
@@ -741,6 +756,69 @@ export interface CreateSaveSlotInput {
   currentLevel?: number;
 }
 
+const HERO_SAVE_NAME_TEMPLATES: Record<CharacterId, string[]> = {
+  Sorcier: ['Grimoire du Sorcier', 'Veille Astrale', 'Chronique des Runes', 'Comète d’Obsidienne', 'Orbe du Crépuscule'],
+  Archer: ['Sentier de l’Archer', 'Flèche Émeraude', 'Chronique des Bois', 'Vent de la Clairière', 'Piste Sylvestre'],
+  Mercenaire: ['Contrat du Mercenaire', 'Lame de Braise', 'Chronique d’Acier', 'Serment des Cendres', 'Marche de la Forge'],
+  Sorciere: ['Miroir de la Sorcière', 'Éclat de Givre', 'Chronique Lunaire', 'Voile d’Hiver', 'Sortilège Pâle'],
+  Robot: ['Protocole Robot', 'Circuit Cyan', 'Chronique Titan', 'Séquence Orbitale', 'Noyau Mécanique'],
+  Chevalier: ['Blason du Chevalier', 'Bannière d’Or', 'Chronique Sacrée', 'Vœu de l’Aube', 'Lance d’Argent'],
+  Magicienne: ['Prisme de la Magicienne', 'Perle d’Aurore', 'Chronique des Songes', 'Lueur d’Opale', 'Étoile Nacrée'],
+};
+
+function toRoman(num: number): string {
+  const table: Array<[number, string]> = [
+    [10, 'X'],
+    [9, 'IX'],
+    [5, 'V'],
+    [4, 'IV'],
+    [1, 'I'],
+  ];
+  let n = Math.max(1, Math.floor(num));
+  let out = '';
+  for (const [val, sym] of table) {
+    while (n >= val) {
+      out += sym;
+      n -= val;
+    }
+  }
+  return out;
+}
+
+export function generateUniqueSaveName(
+  character: CharacterId,
+  customStorage?: Storage,
+  avoidNames?: string[],
+): string {
+  const existing = loadSave(customStorage).saveSlots;
+  const taken = new Set<string>(existing.map((s) => s.name.trim().toLowerCase()));
+  if (avoidNames) {
+    for (const n of avoidNames) {
+      const clean = n.trim().toLowerCase();
+      if (clean) taken.add(clean);
+    }
+  }
+
+  const templates = HERO_SAVE_NAME_TEMPLATES[character] ?? [`Saga de ${character}`];
+  const heroCount = existing.filter((s) => s.character === character).length;
+
+  for (let round = 0; round < 50; round++) {
+    for (let i = 0; i < templates.length; i++) {
+      const base = templates[(i + heroCount) % templates.length];
+      const candidate = round === 0 ? base : `${base} ${toRoman(round + 1)}`;
+      if (!taken.has(candidate.toLowerCase())) {
+        return candidate.slice(0, 32);
+      }
+    }
+  }
+
+  let idx = existing.length + 1;
+  while (taken.has(`saga de ${character} #${idx}`.toLowerCase())) {
+    idx += 1;
+  }
+  return `Saga de ${character} #${idx}`.slice(0, 32);
+}
+
 export function createSaveSlot(
   input: CreateSaveSlotInput,
   customStorage?: Storage,
@@ -754,11 +832,10 @@ export function createSaveSlot(
   }
 
   const now = Date.now();
-  const nextIndex = current.saveSlots.length + 1;
   const trimmedName = input.name?.trim().slice(0, 40);
   const slot: SaveSlot = {
     id: generateSlotId(),
-    name: trimmedName || `Partie ${nextIndex}`,
+    name: trimmedName || generateUniqueSaveName(input.character, customStorage),
     character: input.character,
     difficulty: input.difficulty,
     gameMode: input.gameMode,

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Volume2,
   VolumeX,
@@ -13,7 +13,6 @@ import {
   Settings,
   FolderOpen,
   Plus,
-  X,
   Zap,
   Heart,
   Gauge,
@@ -21,18 +20,27 @@ import {
   Sun,
   Sparkles,
   GraduationCap,
-  Wrench,
-  SlidersHorizontal,
   Calendar,
+  Target,
+  RefreshCw,
 } from 'lucide-react';
-import { CHARACTER_BY_ID, CHARACTERS, DECOR_THEMES, DIFFICULTIES, DIFFICULTY_BY_ID } from '../game/config';
+import { CHARACTER_BY_ID, CHARACTERS, DIFFICULTIES, DIFFICULTY_BY_ID } from '../game/config';
 import {
   checkEvolutionEligibility,
   getCharacterEvolutionState,
   getEffectiveCharacterStats,
   getStageImage,
 } from '../game/evolution';
+import { getHeroCampaign } from '../game/heroCampaigns';
+import {
+  getCanonicalHeroStartSeed,
+  getHeroDecorById,
+  getHeroDefaultDecor,
+  resolveHeroDecorForLevel,
+} from '../game/heroDecors';
 import { CAMPAIGN_LEVEL_COUNT, getLevelName } from '../game/levels';
+import { computeNextMilestone } from '../game/milestones';
+import { generateUniqueSaveName, getSaveSlotForCharacter, loadSave } from '../game/storage';
 import type {
   CharacterId,
   DecorThemeId,
@@ -58,6 +66,13 @@ import {
   THEME_TEXTURE_BG,
 } from './menu/menuConstants';
 
+interface StartGameOptions {
+  name?: string;
+  character?: CharacterId;
+  difficulty?: DifficultyId;
+  gameMode?: GameModeId;
+}
+
 interface MenuOverlayProps {
   screen: GameScreenState;
   character: CharacterId;
@@ -82,20 +97,21 @@ interface MenuOverlayProps {
   dailyLabel?: string;
   dailyCompletedToday?: boolean;
   onStartDailyChallenge?: () => void;
-  onStart: (name?: string) => { ok: boolean; error?: string };
+  onStart: (options?: StartGameOptions) => { ok: boolean; error?: string };
   onContinue: () => void;
   onOpenSaves: () => void;
   onOpenGuide: () => void;
   onStartTutorial: () => void;
   onOpenProgress: () => void;
   onOpenEvolution?: () => void;
-  onOpenEditor?: () => void;
   onOpenSettings: () => void;
   onSelectCharacter: (id: CharacterId) => void;
   onSelectDifficulty: (id: DifficultyId) => void;
   onSelectGameMode: (mode: GameModeId) => void;
   onSelectTheme: (theme: DecorThemeId) => void;
   onSetEnvironmentMode?: (mode: EnvironmentMode) => void;
+  onSelectHeroDecor?: (decorId: string | null) => void;
+  heroDecorOverrideId?: string | null;
   onOpenCharacters: () => void;
   onBackToMenu: () => void;
   onToggleMute: () => void;
@@ -110,7 +126,6 @@ export function MenuOverlay({
   character,
   difficulty,
   gameMode,
-  theme,
   bestScore,
   muted,
   volume,
@@ -124,8 +139,6 @@ export function MenuOverlay({
   evolutionStage,
   evolutionShards = 0,
   evolutionReadyCount = 0,
-  environmentMode = 'auto',
-  activeEnvironmentLabel,
   dailyLabel,
   dailyCompletedToday = false,
   onStartDailyChallenge,
@@ -136,13 +149,8 @@ export function MenuOverlay({
   onStartTutorial,
   onOpenProgress,
   onOpenEvolution,
-  onOpenEditor,
   onOpenSettings,
-  onSelectCharacter,
-  onSelectDifficulty,
-  onSelectGameMode,
-  onSelectTheme,
-  onSetEnvironmentMode,
+  heroDecorOverrideId = null,
   onOpenCharacters,
   onBackToMenu,
   onToggleMute,
@@ -151,24 +159,44 @@ export function MenuOverlay({
   onNextTrack,
   onTogglePlaylistAuto,
 }: MenuOverlayProps) {
-  const [confirming, setConfirming] = useState<CharacterId | null>(null);
-  const [showNewGameForm, setShowNewGameForm] = useState(false);
-  const [newGameName, setNewGameName] = useState('');
+  // Draft configuration strictly isolated to the New Game / Character Selection page
+  const [draftCharacter, setDraftCharacter] = useState<CharacterId>(character);
+  const [draftDifficulty, setDraftDifficulty] = useState<DifficultyId>(difficulty);
+  const [draftGameMode, setDraftGameMode] = useState<GameModeId>(gameMode === 'arena' ? 'classic' : gameMode);
+  const [newGameName, setNewGameName] = useState<string>(() => generateUniqueSaveName(character));
   const [newGameError, setNewGameError] = useState<string | null>(null);
-  const [showModesDrawer, setShowModesDrawer] = useState(false);
 
+  // Reset draft cleanly whenever entering the New Game page
+  useEffect(() => {
+    if (screen === 'CHARACTER_SELECT') {
+      setDraftCharacter(character);
+      setDraftDifficulty(difficulty);
+      setDraftGameMode(gameMode === 'arena' ? 'classic' : gameMode);
+      setNewGameName(generateUniqueSaveName(character));
+      setNewGameError(null);
+    }
+  }, [screen, character, difficulty, gameMode]);
+
+  const activeSlot = activeSaveSlot;
+  const displayedHeroId: CharacterId = activeSlot ? activeSlot.character : character;
+  const displayedDiffId: DifficultyId = activeSlot ? activeSlot.difficulty : difficulty;
+  const displayedModeId: GameModeId = activeSlot ? activeSlot.gameMode : gameMode;
+
+  const heroCampaign = getHeroCampaign(displayedHeroId);
   const activeEvoStage: EvolutionStage =
-    evolutionStage ?? getCharacterEvolutionState(activeSaveSlot?.evolution, character).stage;
-  const activeProfile = getEffectiveCharacterStats(character, activeEvoStage);
-  const heroIdx = CHARACTERS.findIndex((c) => c.id === character);
-  const diffMeta = DIFFICULTY_BY_ID[difficulty];
-  const modeMeta = GAME_MODES.find((m) => m.id === gameMode) ?? GAME_MODES[0];
-  const themeMeta = DECOR_THEMES.find((t) => t.id === theme) ?? DECOR_THEMES[0];
-  const displayedEnvLabel =
-    environmentMode === 'auto'
-      ? `Auto · ${activeEnvironmentLabel ?? themeMeta.label}`
-      : themeMeta.label;
-  const themeTex = THEME_TEXTURE_BG[theme];
+    evolutionStage ?? getCharacterEvolutionState(activeSlot?.evolution, displayedHeroId).stage;
+  const activeProfile = getEffectiveCharacterStats(displayedHeroId, activeEvoStage);
+  const diffMeta = DIFFICULTY_BY_ID[displayedDiffId];
+  const modeMeta = GAME_MODES.find((m) => m.id === displayedModeId) ?? GAME_MODES[0];
+
+  const heroCurrentDecor =
+    getHeroDecorById(displayedHeroId, heroDecorOverrideId) ??
+    resolveHeroDecorForLevel(
+      displayedHeroId,
+      activeSlot?.currentLevel ?? 1,
+      activeSlot?.runSeed ?? getCanonicalHeroStartSeed(displayedHeroId),
+    );
+  const themeTex = THEME_TEXTURE_BG[heroCurrentDecor.themeHint];
 
   const embers = useMemo(
     () =>
@@ -182,52 +210,37 @@ export function MenuOverlay({
     [],
   );
 
-  const handleOpenNewGame = () => {
-    setNewGameError(null);
-    if (gameMode === 'arena') {
-      const res = onStart();
-      if (!res.ok && res.error) setNewGameError(res.error);
-      return;
+  const canContinue = Boolean(activeSlot);
+  const continueLevel = activeSlot ? activeSlot.currentLevel : 1;
+  const continueLevelName = getLevelName(continueLevel, displayedHeroId);
+  const continueHero = activeSlot ? CHARACTER_BY_ID[activeSlot.character] : null;
+  const completedCount = activeSlot ? activeSlot.completedLevels.length : 0;
+
+  const currentSave = loadSave();
+  const nextMilestone = computeNextMilestone({
+    character: displayedHeroId,
+    difficulty: displayedDiffId,
+    activeSlot,
+    levels: currentSave.levels,
+    dailyCompletedToday,
+    dailyLabel,
+  });
+
+  const handleMilestoneClick = () => {
+    if (nextMilestone.action === 'evolution' && onOpenEvolution) {
+      onOpenEvolution();
+    } else if (nextMilestone.action === 'daily' && onStartDailyChallenge) {
+      onStartDailyChallenge();
+    } else if (nextMilestone.action === 'progress') {
+      onOpenProgress();
+    } else if (canContinue) {
+      onContinue();
+    } else {
+      onOpenCharacters();
     }
-    setNewGameName('');
-    setShowNewGameForm(true);
   };
 
-  const handleCreateNewGame = (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = onStart(newGameName.trim() || undefined);
-    if (!res.ok) {
-      setNewGameError(res.error ?? 'Impossible de créer une nouvelle sauvegarde.');
-      return;
-    }
-    setShowNewGameForm(false);
-    setNewGameName('');
-    setNewGameError(null);
-  };
-
-  const cycleHero = (dir: -1 | 1) => {
-    const nextIdx = (heroIdx + dir + CHARACTERS.length) % CHARACTERS.length;
-    onSelectCharacter(CHARACTERS[nextIdx].id);
-  };
-
-  const canContinue = Boolean(activeSaveSlot) || Boolean(savedRun && savedRun.gameMode !== 'arena');
-  const continueLevel = activeSaveSlot ? activeSaveSlot.currentLevel : (savedRun?.level ?? 1);
-  const continueLevelName = getLevelName(continueLevel);
-  const continueHero = activeSaveSlot ? CHARACTER_BY_ID[activeSaveSlot.character] : null;
-  const continueDiff = activeSaveSlot ? DIFFICULTY_BY_ID[activeSaveSlot.difficulty] : null;
-  const continueMode = activeSaveSlot
-    ? (GAME_MODES.find((m) => m.id === activeSaveSlot.gameMode) ?? modeMeta)
-    : modeMeta;
-  const completedCount = activeSaveSlot ? activeSaveSlot.completedLevels.length : 0;
-
-  const handleConfirmCharacter = (id: CharacterId) => {
-    onSelectCharacter(id);
-    setConfirming(id);
-    window.setTimeout(() => {
-      setConfirming(null);
-      onBackToMenu();
-    }, 340);
-  };
+  void savedRun; // Keep prop accepted for compatibility
 
   const renderHeroStats = (profile: typeof activeProfile) => (
     <div className="space-y-2">
@@ -256,7 +269,43 @@ export function MenuOverlay({
     </div>
   );
 
+  // =========================================================================
+  // NEW GAME PAGE (CHARACTER_SELECT): Hero + Difficulty + Mode + Unique Name
+  // =========================================================================
   if (screen === 'CHARACTER_SELECT') {
+    const draftSlot = getSaveSlotForCharacter(draftCharacter);
+    const draftEvo = getCharacterEvolutionState(draftSlot?.evolution, draftCharacter);
+    const draftProfile = getEffectiveCharacterStats(draftCharacter, draftEvo.stage);
+    const draftCampaign = getHeroCampaign(draftCharacter);
+    const draftDefaultDecor = getHeroDefaultDecor(draftCharacter);
+
+    const handleSelectDraftHero = (id: CharacterId) => {
+      setDraftCharacter(id);
+      setNewGameName(generateUniqueSaveName(id));
+      setNewGameError(null);
+    };
+
+    const handleCycleDefaultName = () => {
+      setNewGameName((prev) =>
+        generateUniqueSaveName(draftCharacter, undefined, prev.trim() ? [prev] : []),
+      );
+      if (newGameError) setNewGameError(null);
+    };
+
+    const handleLaunchNewGame = (e: React.FormEvent) => {
+      e.preventDefault();
+      setNewGameError(null);
+      const res = onStart({
+        name: draftGameMode === 'arena' ? undefined : (newGameName.trim() || generateUniqueSaveName(draftCharacter)),
+        character: draftCharacter,
+        difficulty: draftDifficulty,
+        gameMode: draftGameMode,
+      });
+      if (!res.ok) {
+        setNewGameError(res.error ?? 'Impossible de créer une nouvelle partie.');
+      }
+    };
+
     return (
       <div className="absolute inset-0 z-20 flex flex-col bg-[#060911] text-slate-100 animate-screen-fade">
         <img
@@ -274,14 +323,14 @@ export function MenuOverlay({
             className={`${ICON_BTN_CLASS} h-10 px-3.5 gap-2 text-xs sm:text-sm font-medium shrink-0`}
           >
             <ArrowLeft className="w-4 h-4 shrink-0 text-amber-300" />
-            <span className="hidden xs:inline">Retour</span>
+            <span className="hidden xs:inline">Menu</span>
           </button>
           <div className="text-center min-w-0">
             <h1 className="font-display text-base sm:text-xl font-bold tracking-[0.06em] text-amber-100 truncate">
-              Choisir un héros
+              Nouvelle partie
             </h1>
-            <p className="text-[11px] text-slate-400 tabular-nums hidden xs:block">
-              {CHARACTERS.length} combattants · {evolutionShards} éclats disponibles
+            <p className="text-[11px] text-slate-400 truncate hidden xs:block">
+              Choisis ton héros, la difficulté et le mode de jeu
             </p>
           </div>
           <button
@@ -294,196 +343,307 @@ export function MenuOverlay({
           </button>
         </header>
 
-        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain slim-scroll flex flex-col items-center py-5 sm:py-7 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1.75rem,env(safe-area-inset-bottom))]">
-          <div className="w-full max-w-5xl my-auto flex flex-col items-center gap-5 sm:gap-7 shrink-0 animate-stage-enter">
-            {/* Hero Roster Grid */}
-            <div className="w-full grid grid-cols-2 xs:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3">
-              {CHARACTERS.map((hero, idx) => {
-                const isSelected = hero.id === character;
-                const heroEvo = getCharacterEvolutionState(activeSaveSlot?.evolution, hero.id);
-                const heroReady = checkEvolutionEligibility(activeSaveSlot?.evolution, hero.id).canEvolve;
-                const roman = heroEvo.stage === 3 ? 'III' : heroEvo.stage === 2 ? 'II' : 'I';
-                return (
-                  <button
-                    key={hero.id}
-                    type="button"
-                    onClick={() => onSelectCharacter(hero.id)}
-                    className={`relative group flex flex-col items-center gap-2 p-3 rounded-xl border transition-[background-color,border-color,transform] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                      isSelected
-                        ? 'bg-white/[0.11] border-amber-300/85 -translate-y-0.5 shadow-[0_0_24px_rgba(251,191,36,0.22)]'
-                        : 'bg-white/[0.035] hover:bg-white/[0.075] border-white/[0.1] hover:border-white/25'
-                    }`}
-                  >
-                    {heroReady && (
-                      <span
-                        className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#060911]"
-                        title="Évolution prête"
-                      />
-                    )}
-                    <div className="relative w-16 h-16 sm:w-20 sm:h-20 flex items-end justify-center shrink-0">
-                      <div
-                        className={`absolute inset-1 rounded-full blur-xl pointer-events-none transition-opacity duration-300 ${
-                          isSelected ? 'opacity-80 animate-hero-halo' : 'opacity-25 group-hover:opacity-50'
-                        }`}
-                        style={{ backgroundColor: hero.accent }}
-                      />
-                      <img
-                        src={getStageImage(hero.id, heroEvo.stage)}
-                        alt={hero.label}
-                        referrerPolicy="no-referrer"
-                        className={`relative z-10 w-16 h-16 sm:w-20 sm:h-20 object-contain object-bottom transition-transform duration-200 ${
-                          isSelected
-                            ? 'animate-hero-selected-mini'
-                            : 'animate-hero-idle group-hover:scale-105'
-                        }`}
-                        style={{
-                          animationDelay: isSelected ? '0s' : `${(idx * 0.28).toFixed(2)}s`,
-                          filter: isSelected
-                            ? `brightness(1.34) contrast(1.08) saturate(1.14) drop-shadow(0 0 12px ${hero.accent}bb) drop-shadow(0 6px 12px rgba(0,0,0,0.75))`
-                            : 'brightness(1.22) contrast(1.06) saturate(1.08) drop-shadow(0 6px 12px rgba(0,0,0,0.75))',
-                        }}
-                      />
-                    </div>
-                    <div className="text-center min-w-0 max-w-full space-y-0.5">
-                      <div className={`text-xs sm:text-sm font-semibold truncate ${isSelected ? 'text-amber-100' : 'text-white'}`}>
-                        {hero.label}
+        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain slim-scroll flex flex-col items-center py-4 sm:py-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1.75rem,env(safe-area-inset-bottom))]">
+          <form
+            onSubmit={handleLaunchNewGame}
+            className="w-full max-w-5xl my-auto flex flex-col items-center gap-4 sm:gap-5 shrink-0 animate-stage-enter"
+          >
+            {/* 1. 7 Heroes Roster Grid */}
+            <div className="w-full space-y-2">
+              <div className="text-[11px] font-semibold tracking-[0.16em] text-amber-300/90 uppercase px-0.5">
+                1. Personnage ({CHARACTERS.length} héros uniques)
+              </div>
+              <div className="w-full grid grid-cols-2 xs:grid-cols-4 lg:grid-cols-7 gap-2 sm:gap-2.5">
+                {CHARACTERS.map((hero, idx) => {
+                  const isSelected = hero.id === draftCharacter;
+                  const cardSlot = getSaveSlotForCharacter(hero.id);
+                  const heroEvo = getCharacterEvolutionState(cardSlot?.evolution, hero.id);
+                  const heroReady = checkEvolutionEligibility(cardSlot?.evolution, hero.id).canEvolve;
+                  const roman = heroEvo.stage === 3 ? 'III' : heroEvo.stage === 2 ? 'II' : 'I';
+                  return (
+                    <button
+                      key={hero.id}
+                      type="button"
+                      onClick={() => handleSelectDraftHero(hero.id)}
+                      className={`relative group flex flex-col items-center gap-1.5 p-2.5 rounded-xl border transition-[background-color,border-color,transform] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                        isSelected
+                          ? 'bg-white/[0.11] border-amber-300/85 -translate-y-0.5 shadow-[0_0_24px_rgba(251,191,36,0.22)]'
+                          : 'bg-white/[0.035] hover:bg-white/[0.075] border-white/[0.1] hover:border-white/25'
+                      }`}
+                    >
+                      {cardSlot && (
+                        <span
+                          className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/65 border border-white/15 text-[9px] font-bold text-amber-200 tabular-nums"
+                          title={`Sauvegarde existante — Niveau ${cardSlot.currentLevel}`}
+                        >
+                          Niv. {cardSlot.currentLevel}
+                        </span>
+                      )}
+                      {heroReady && (
+                        <span
+                          className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#060911]"
+                          title="Évolution prête"
+                        />
+                      )}
+                      <div className="relative w-14 h-14 sm:w-16 sm:h-16 flex items-end justify-center shrink-0">
+                        <div
+                          className={`absolute inset-1 rounded-full blur-xl pointer-events-none transition-opacity duration-300 ${
+                            isSelected ? 'opacity-80 animate-hero-halo' : 'opacity-25 group-hover:opacity-50'
+                          }`}
+                          style={{ backgroundColor: hero.accent }}
+                        />
+                        <img
+                          src={getStageImage(hero.id, heroEvo.stage)}
+                          alt={hero.label}
+                          referrerPolicy="no-referrer"
+                          className={`relative z-10 w-14 h-14 sm:w-16 sm:h-16 object-contain object-bottom transition-transform duration-200 ${
+                            isSelected
+                              ? 'animate-hero-selected-mini'
+                              : 'animate-hero-idle group-hover:scale-105'
+                          }`}
+                          style={{
+                            animationDelay: isSelected ? '0s' : `${(idx * 0.28).toFixed(2)}s`,
+                            filter: isSelected
+                              ? `brightness(1.34) contrast(1.08) saturate(1.14) drop-shadow(0 0 12px ${hero.accent}bb) drop-shadow(0 6px 12px rgba(0,0,0,0.75))`
+                              : 'brightness(1.22) contrast(1.06) saturate(1.08) drop-shadow(0 6px 12px rgba(0,0,0,0.75))',
+                          }}
+                        />
                       </div>
-                      <div className="text-[10px] font-medium tracking-wide text-slate-300/85 truncate">
-                        {hero.role} · {roman}
+                      <div className="text-center min-w-0 max-w-full space-y-0.5">
+                        <div className={`text-xs font-semibold truncate ${isSelected ? 'text-amber-100' : 'text-white'}`}>
+                          {hero.label}
+                        </div>
+                        <div className="text-[10px] font-medium tracking-wide text-slate-300/85 truncate">
+                          {hero.role} · {roman}
+                        </div>
                       </div>
-                    </div>
-                    {isSelected && (
-                      <span
-                        className="absolute inset-x-3 bottom-0 h-[2.5px] rounded-full"
-                        style={{
-                          backgroundColor: '#fcd34d',
-                          boxShadow: `0 0 10px ${hero.accent}`,
-                        }}
-                      />
-                    )}
-                  </button>
-                );
-              })}
+                      {isSelected && (
+                        <span
+                          className="absolute inset-x-3 bottom-0 h-[2.5px] rounded-full"
+                          style={{
+                            backgroundColor: '#fcd34d',
+                            boxShadow: `0 0 10px ${hero.accent}`,
+                          }}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Selected Hero Showcase */}
-            <div className={`w-full max-w-3xl rounded-2xl p-5 sm:p-7 flex flex-col sm:flex-row items-center gap-5 sm:gap-8 relative overflow-hidden ${PANEL_CLASS}`}>
+            {/* 2. Selected Hero Showcase + New Game Configuration */}
+            <div className={`w-full rounded-2xl p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 relative overflow-hidden ${PANEL_CLASS}`}>
               <div
                 className="absolute -top-24 -left-24 w-72 h-72 rounded-full blur-3xl opacity-22 pointer-events-none transition-colors duration-300"
-                style={{ backgroundColor: activeProfile.accent }}
+                style={{ backgroundColor: draftProfile.accent }}
               />
-              <div
-                key={activeProfile.id}
-                className={`relative w-36 h-40 sm:w-44 sm:h-48 flex items-end justify-center shrink-0 ${
-                  confirming === activeProfile.id ? 'animate-confirm-pop' : 'animate-hero-switch'
-                }`}
-              >
+
+              {/* Left: Hero Profile & Lore */}
+              <div className="lg:col-span-6 flex flex-col sm:flex-row items-center sm:items-start gap-5 relative">
                 <div
-                  className="absolute inset-1 rounded-full blur-2xl pointer-events-none animate-hero-halo"
-                  style={{
-                    background:
-                      activeEvoStage === 3
-                        ? `radial-gradient(circle, rgba(253,224,71,0.62), ${activeProfile.auraColor}, transparent 72%)`
-                        : `radial-gradient(circle, ${activeProfile.accent}78, ${activeProfile.auraColor}, transparent 74%)`,
-                  }}
-                />
-                {/* Orbital pedestal ring */}
-                <div
-                  className="absolute bottom-0 left-1/2 -translate-x-1/2 w-36 h-36 sm:w-40 sm:h-40 rounded-full border-2 border-dashed pointer-events-none animate-hero-orbit"
-                  style={{ borderColor: `${activeProfile.accent}aa` }}
-                />
-                <div
-                  className="absolute bottom-1 left-1/2 -translate-x-1/2 w-4/5 h-3.5 rounded-full pointer-events-none"
-                  style={{
-                    background: `radial-gradient(ellipse, ${activeProfile.accent}99, transparent 78%)`,
-                  }}
-                />
-                {[0, 1, 2, 3, 4, 5].map((sp) => (
-                  <span
-                    key={sp}
-                    aria-hidden="true"
-                    className="absolute rounded-full pointer-events-none animate-hero-sparkle"
+                  key={draftProfile.id}
+                  className="relative w-32 h-36 sm:w-36 sm:h-44 flex items-end justify-center shrink-0 animate-hero-switch"
+                >
+                  <div
+                    className="absolute inset-1 rounded-full blur-2xl pointer-events-none animate-hero-halo"
                     style={{
-                      left: `${18 + sp * 13}%`,
-                      bottom: `${10 + (sp % 3) * 14}%`,
-                      width: `${3 + (sp % 2) * 1.5}px`,
-                      height: `${3 + (sp % 2) * 1.5}px`,
-                      backgroundColor: sp % 2 === 0 ? '#fef08a' : activeProfile.accent,
-                      boxShadow: `0 0 8px ${activeProfile.accent}`,
-                      animationDelay: `${(sp * 0.38).toFixed(2)}s`,
-                      ['--spark-dx' as string]: `${sp % 2 === 0 ? 10 : -10}px`,
+                      background: `radial-gradient(circle, ${draftProfile.accent}78, ${draftProfile.auraColor}, transparent 74%)`,
                     }}
                   />
-                ))}
-                <img
-                  src={getStageImage(activeProfile.id, activeEvoStage)}
-                  alt={activeProfile.label}
-                  referrerPolicy="no-referrer"
-                  className="relative z-10 w-full h-full object-contain object-bottom mb-2 animate-hero-selected"
-                  style={{
-                    filter:
-                      activeEvoStage === 3
-                        ? `brightness(1.32) contrast(1.08) saturate(1.14) drop-shadow(0 12px 22px rgba(0,0,0,0.82)) drop-shadow(0 0 22px rgba(253,224,71,0.58))`
-                        : `brightness(1.3) contrast(1.07) saturate(1.12) drop-shadow(0 12px 22px rgba(0,0,0,0.8)) drop-shadow(0 0 18px ${activeProfile.accent}88)`,
-                  }}
-                />
-              </div>
-
-              <div className="relative flex-1 min-w-0 w-full text-center sm:text-left space-y-3">
-                <div>
                   <div
-                    className="text-[11px] font-semibold tracking-[0.16em] uppercase"
-                    style={{ color: activeProfile.accent }}
-                  >
-                    {activeProfile.role} · Stade {activeProfile.stageRoman}
+                    className="absolute bottom-0 left-1/2 -translate-x-1/2 w-32 h-32 rounded-full border-2 border-dashed pointer-events-none animate-hero-orbit"
+                    style={{ borderColor: `${draftProfile.accent}aa` }}
+                  />
+                  <img
+                    src={getStageImage(draftProfile.id, draftEvo.stage)}
+                    alt={draftProfile.label}
+                    referrerPolicy="no-referrer"
+                    className="relative z-10 w-full h-full object-contain object-bottom mb-1.5 animate-hero-selected"
+                    style={{
+                      filter: `brightness(1.3) contrast(1.07) saturate(1.12) drop-shadow(0 12px 22px rgba(0,0,0,0.8)) drop-shadow(0 0 18px ${draftProfile.accent}88)`,
+                    }}
+                  />
+                </div>
+
+                <div className="relative flex-1 min-w-0 w-full text-center sm:text-left space-y-2.5">
+                  <div>
+                    <div
+                      className="text-[11px] font-semibold tracking-[0.16em] uppercase"
+                      style={{ color: draftProfile.accent }}
+                    >
+                      {draftProfile.role} · {draftCampaign.realmName} · Stade {draftProfile.stageRoman}
+                    </div>
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5">
+                      {draftProfile.label}
+                    </h2>
+                    <p className="text-xs italic text-amber-100/85 mt-0.5">
+                      {draftCampaign.sagaTitle}
+                    </p>
                   </div>
-                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5">
-                    {activeProfile.label}
-                  </h2>
+                  <p className="text-xs text-slate-300/90 leading-relaxed line-clamp-3">
+                    {draftCampaign.prologue}
+                  </p>
+                  <div className="flex items-center justify-center sm:justify-start gap-2 text-[11px] text-slate-300">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-white/25"
+                      style={{ backgroundColor: draftDefaultDecor.wallCap }}
+                    />
+                    <span>
+                      Décor par défaut : <strong className="text-white">{draftDefaultDecor.name}</strong> (+ 7 décors dédiés)
+                    </span>
+                  </div>
+                  <div className="border-t border-white/[0.08] pt-2 flex items-center justify-center sm:justify-start gap-2 text-xs">
+                    <Zap className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                    <span className="font-semibold text-amber-100">{draftProfile.abilityName}</span>
+                    <span className="text-slate-500">·</span>
+                    <span className="text-slate-400 tabular-nums">{draftProfile.abilityCooldown}s</span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 -mt-1.5">{draftProfile.abilityDesc}</p>
+                  <div className="pt-0.5">{renderHeroStats(draftProfile)}</div>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{activeProfile.bonusLabel}</p>
-                <div className="border-t border-white/[0.08] pt-2.5 flex items-center justify-center sm:justify-start gap-2 text-xs">
-                  <Zap className="w-3.5 h-3.5 shrink-0 text-amber-300" />
-                  <span className="font-semibold text-amber-100">{activeProfile.abilityName}</span>
-                  <span className="text-slate-500">·</span>
-                  <span className="text-slate-400 tabular-nums">{activeProfile.abilityCooldown}s</span>
-                </div>
-                <p className="text-[11px] text-slate-400 -mt-1.5">{activeProfile.abilityDesc}</p>
-                <div className="pt-1">{renderHeroStats(activeProfile)}</div>
               </div>
 
-              <div className="relative flex flex-col gap-2.5 w-full sm:w-44 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleConfirmCharacter(activeProfile.id)}
-                  className={`w-full inline-flex items-center justify-center gap-2 px-5 min-h-[48px] rounded-xl text-sm whitespace-nowrap ${GOLD_BTN_CLASS}`}
-                >
-                  <Check className="w-4 h-4" />
-                  <span>VALIDER</span>
-                </button>
-                {onOpenEvolution && (
+              {/* Right: Difficulty + Game Mode + Save Name + Start */}
+              <div className="lg:col-span-6 relative space-y-4 lg:border-l lg:border-white/[0.08] lg:pl-6 flex flex-col justify-between">
+                <div className="space-y-4">
+                  {/* Difficulty */}
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-semibold tracking-[0.16em] text-amber-300/90 uppercase">
+                      2. Difficulté de la partie
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {DIFFICULTIES.map((d) => {
+                        const active = d.id === draftDifficulty;
+                        return (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => setDraftDifficulty(d.id)}
+                            className={`py-2.5 px-2 rounded-xl border text-center transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                              active
+                                ? 'bg-amber-400/[0.14] border-amber-300/80 text-amber-100'
+                                : 'bg-white/[0.025] border-white/[0.08] text-slate-300 hover:border-white/25 hover:bg-white/[0.05]'
+                            }`}
+                          >
+                            <div className="text-xs sm:text-sm font-semibold">{d.label}</div>
+                            <div className="text-[10px] text-slate-400 tabular-nums mt-0.5">
+                              {d.cols}×{d.rows} · {d.baseEnemies} enn.
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Game Mode */}
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-semibold tracking-[0.16em] text-amber-300/90 uppercase">
+                      3. Mode de jeu
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {GAME_MODES.map((m) => {
+                        const active = m.id === draftGameMode;
+                        const Icon = m.icon;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => setDraftGameMode(m.id)}
+                            className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-left transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                              active
+                                ? 'bg-amber-400/[0.11] border-amber-300/75'
+                                : 'bg-white/[0.025] border-white/[0.08] hover:border-white/25 hover:bg-white/[0.05]'
+                            }`}
+                          >
+                            <Icon
+                              className="w-4 h-4 mt-0.5 shrink-0"
+                              style={{ color: active ? '#fcd34d' : m.accent }}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-semibold text-white truncate">{m.label}</div>
+                              <div className="text-[10px] text-slate-400 truncate">{m.bonus}</div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Unique editable Save Name (hidden for Arena) */}
+                  {draftGameMode !== 'arena' && (
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="new-game-save-name"
+                        className="block text-[11px] font-semibold tracking-[0.16em] text-amber-300/90 uppercase"
+                      >
+                        4. Nom de la sauvegarde
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="new-game-save-name"
+                          type="text"
+                          maxLength={32}
+                          value={newGameName}
+                          onChange={(e) => {
+                            setNewGameName(e.target.value);
+                            if (newGameError) setNewGameError(null);
+                          }}
+                          placeholder={generateUniqueSaveName(draftCharacter)}
+                          className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-xl bg-black/45 border border-white/15 focus:border-amber-400 focus:outline-none text-sm text-white placeholder:text-slate-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleCycleDefaultName}
+                          title="Proposer un autre nom unique"
+                          aria-label="Proposer un autre nom unique"
+                          className={`${GHOST_BTN_CLASS} min-h-[44px] min-w-[44px] inline-flex items-center justify-center shrink-0`}
+                        >
+                          <RefreshCw className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {newGameError && <p className="text-xs text-rose-300">{newGameError}</p>}
+                </div>
+
+                {/* Launch Action */}
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
                   <button
-                    type="button"
-                    onClick={onOpenEvolution}
-                    className={`${GHOST_BTN_CLASS} w-full px-4 min-h-[44px] gap-2 text-xs sm:text-sm whitespace-nowrap`}
+                    type="submit"
+                    className={`flex-1 inline-flex items-center justify-center gap-2 px-5 min-h-[50px] rounded-xl text-sm sm:text-base whitespace-nowrap ${GOLD_BTN_CLASS}`}
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                    <span>Évolution ({activeProfile.stageRoman})</span>
-                    {evolutionReadyCount > 0 && (
-                      <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-400 text-[#04140d] text-[10px] font-bold flex items-center justify-center tabular-nums">
-                        {evolutionReadyCount}
-                      </span>
-                    )}
+                    <Play className="w-4 h-4 fill-[#140a02]" />
+                    <span>COMMENCER ({draftProfile.label})</span>
                   </button>
-                )}
+                  {onOpenEvolution && (
+                    <button
+                      type="button"
+                      onClick={onOpenEvolution}
+                      className={`${GHOST_BTN_CLASS} px-4 min-h-[50px] gap-2 text-xs sm:text-sm whitespace-nowrap shrink-0`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                      <span>Évolution</span>
+                      {evolutionReadyCount > 0 && (
+                        <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-400 text-[#04140d] text-[10px] font-bold flex items-center justify-center tabular-nums">
+                          {evolutionReadyCount}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
+          </form>
         </div>
       </div>
     );
   }
 
+  // =========================================================================
+  // SIMPLIFIED MAIN MENU (TITLE_MENU)
+  // =========================================================================
   return (
     <div className="absolute inset-0 z-20 flex flex-col justify-between bg-[#060911] text-slate-100 animate-screen-fade overflow-hidden">
       {/* Atmospheric full-bleed backdrop */}
@@ -513,7 +673,7 @@ export function MenuOverlay({
         ))}
       </div>
 
-      {/* Restrained Studio Header */}
+      {/* Studio Header: Guide, Tutoriel, Progression, Volume, Paramètres */}
       <header className="relative z-20 shrink-0 flex items-center justify-between gap-2 bg-gradient-to-b from-[#060911]/90 via-[#060911]/55 to-transparent border-b border-white/[0.07] pt-[max(0.6rem,env(safe-area-inset-top))] pb-2.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
@@ -528,7 +688,7 @@ export function MenuOverlay({
             </h1>
             <div className="text-[10px] sm:text-[11px] text-slate-400 tabular-nums truncate">
               {bestScore > 0 ? `Record ${bestScore}` : 'Find the Way'}
-              {activeSaveSlot ? ` · ${completedCount}/${CAMPAIGN_LEVEL_COUNT}` : ''}
+              {activeSlot ? ` · ${completedCount}/${CAMPAIGN_LEVEL_COUNT}` : ''}
             </div>
           </div>
         </div>
@@ -555,18 +715,6 @@ export function MenuOverlay({
             <GraduationCap className="w-4 h-4 shrink-0 text-slate-300" />
             <span className="hidden lg:inline">Tutoriel</span>
           </button>
-          {onOpenEditor && (
-            <button
-              type="button"
-              onClick={onOpenEditor}
-              aria-label="Ouvrir l’éditeur de niveaux"
-              title="Éditeur de niveaux"
-              className={`${ICON_BTN_CLASS} hidden sm:inline-flex w-9 h-9 xl:w-auto xl:px-3 gap-1.5 text-xs font-medium`}
-            >
-              <Wrench className="w-4 h-4 shrink-0 text-slate-300" />
-              <span className="hidden xl:inline">Éditeur</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={onOpenProgress}
@@ -575,7 +723,7 @@ export function MenuOverlay({
             className={`${ICON_BTN_CLASS} w-9 h-9 sm:w-auto sm:px-3 gap-1.5 text-xs font-medium`}
           >
             <Trophy className="w-4 h-4 shrink-0 text-amber-200/85" />
-            <span className="hidden lg:inline">Succès</span>
+            <span className="hidden lg:inline">Progression</span>
           </button>
           <span className="hidden md:block w-px h-5 bg-white/10 mx-1" aria-hidden="true" />
           <input
@@ -611,223 +759,118 @@ export function MenuOverlay({
 
       {/* Main Split Stage */}
       <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain slim-scroll flex items-center justify-center py-4 sm:py-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
-        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-center my-auto animate-stage-enter">
-          {/* LEFT: Open Hero Pedestal (no clunky box-in-box nesting) */}
-          <section className="lg:col-span-7 flex flex-col justify-between gap-5 relative">
-            <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-7">
-              {/* Framed Hero Portrait */}
-              <div className="flex items-center justify-center gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => cycleHero(-1)}
-                  aria-label="Héros précédent"
-                  className={`${ICON_BTN_CLASS} sm:hidden w-10 h-10 rounded-full shrink-0`}
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  key={activeProfile.id}
-                  type="button"
-                  onClick={onOpenCharacters}
-                  aria-label={`Ouvrir la sélection des héros (${activeProfile.label})`}
-                  className="group relative w-36 h-40 sm:w-48 sm:h-56 flex items-end justify-center cursor-pointer transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded-2xl animate-hero-switch"
-                >
-                  {/* Pulsing spotlight halo behind selected hero */}
-                  <div
-                    className="absolute inset-0 rounded-full blur-3xl pointer-events-none animate-hero-halo"
-                    style={{
-                      background:
-                        activeEvoStage === 3
-                          ? `radial-gradient(circle, rgba(253,224,71,0.68), ${activeProfile.auraColor}, transparent 72%)`
-                          : `radial-gradient(circle, ${activeProfile.accent}7a, ${activeProfile.auraColor}, transparent 72%)`,
-                    }}
-                  />
-                  {/* Subtle rotating pedestal arcane ring */}
-                  <div
-                    className="absolute bottom-0 left-1/2 -translate-x-1/2 w-36 h-36 sm:w-44 sm:h-44 rounded-full border-2 border-dashed pointer-events-none animate-hero-orbit"
-                    style={{
-                      borderColor: `${activeProfile.accent}aa`,
-                      boxShadow: `0 0 18px ${activeProfile.accent}44`,
-                    }}
-                  />
-                  {/* Bright ground reflection pool */}
-                  <div
-                    className="absolute bottom-2 left-1/2 -translate-x-1/2 w-4/5 h-4 rounded-full pointer-events-none"
-                    style={{
-                      background: `radial-gradient(ellipse, ${activeProfile.accent}a6, transparent 78%)`,
-                    }}
-                  />
-                  {/* Rising sparkles unique to the selected hero */}
-                  {[0, 1, 2, 3, 4, 5, 6].map((sp) => (
-                    <span
-                      key={sp}
-                      aria-hidden="true"
-                      className="absolute rounded-full pointer-events-none animate-hero-sparkle"
-                      style={{
-                        left: `${14 + sp * 11.5}%`,
-                        bottom: `${10 + (sp % 3) * 14}%`,
-                        width: `${3 + (sp % 2) * 1.5}px`,
-                        height: `${3 + (sp % 2) * 1.5}px`,
-                        backgroundColor: sp % 2 === 0 ? '#fef08a' : activeProfile.accent,
-                        boxShadow: `0 0 9px ${activeProfile.accent}`,
-                        animationDelay: `${(sp * 0.34).toFixed(2)}s`,
-                        ['--spark-dx' as string]: `${sp % 2 === 0 ? 12 : -12}px`,
-                      }}
-                    />
-                  ))}
-                  <img
-                    src={getStageImage(activeProfile.id, activeEvoStage)}
-                    alt={activeProfile.label}
-                    referrerPolicy="no-referrer"
-                    className="relative z-10 max-h-full max-w-full object-contain object-bottom mb-2.5 block animate-hero-selected"
-                    style={{
-                      filter:
-                        activeEvoStage === 3
-                          ? 'brightness(1.32) contrast(1.08) saturate(1.14) drop-shadow(0 14px 24px rgba(0,0,0,0.8)) drop-shadow(0 0 24px rgba(253,224,71,0.62))'
-                          : `brightness(1.3) contrast(1.07) saturate(1.12) drop-shadow(0 14px 22px rgba(0,0,0,0.78)) drop-shadow(0 0 20px ${activeProfile.accent}8c)`,
-                    }}
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => cycleHero(1)}
-                  aria-label="Héros suivant"
-                  className={`${ICON_BTN_CLASS} sm:hidden w-10 h-10 rounded-full shrink-0`}
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Clean Typographic Hero Details */}
-              <div className="flex-1 min-w-0 w-full space-y-3 text-center sm:text-left">
-                <div>
-                  <div
-                    className="text-[11px] font-semibold tracking-[0.18em] uppercase"
-                    style={{ color: activeProfile.accent }}
-                  >
-                    {activeProfile.role} · {activeProfile.stageTitle} ({activeProfile.stageRoman})
-                  </div>
-                  <h2 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-[0.02em] mt-0.5 truncate">
-                    {activeProfile.label}
-                  </h2>
-                </div>
-
-                {/* Hairline-separated Ability & Evolution metadata (zero pill clutter) */}
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1.5 text-xs text-slate-300 border-y border-white/[0.08] py-2">
-                  <span className="inline-flex items-center gap-1.5 min-w-0">
-                    <Zap className="w-3.5 h-3.5 shrink-0 text-amber-300" />
-                    <span className="font-medium text-amber-100 truncate">{activeProfile.abilityName}</span>
-                    <span className="text-slate-500 tabular-nums">{activeProfile.abilityCooldown}s</span>
-                  </span>
-                  {onOpenEvolution && (
-                    <>
-                      <span className="text-white/15" aria-hidden="true">|</span>
-                      <button
-                        type="button"
-                        onClick={onOpenEvolution}
-                        className="inline-flex items-center gap-1.5 text-amber-200/90 hover:text-amber-100 font-medium cursor-pointer transition-colors"
-                      >
-                        <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                        <span>Évolution</span>
-                        {evolutionShards > 0 && (
-                          <span className="text-slate-400 tabular-nums">({evolutionShards})</span>
-                        )}
-                        {evolutionReadyCount > 0 && (
-                          <span
-                            className="w-1.5 h-1.5 rounded-full bg-emerald-400"
-                            aria-label={`${evolutionReadyCount} évolution prête`}
-                          />
-                        )}
-                      </button>
-                    </>
-                  )}
-                </div>
-
-                {renderHeroStats(activeProfile)}
-
-                <div className="pt-0.5 flex items-center justify-center sm:justify-start">
-                  <button
-                    type="button"
-                    onClick={onOpenCharacters}
-                    className="text-xs font-medium text-amber-300/90 hover:text-amber-200 tracking-wide cursor-pointer transition-colors"
-                  >
-                    Voir les 7 héros →
-                  </button>
-                </div>
-              </div>
+        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center my-auto animate-stage-enter">
+          {/* LEFT: Current Hero Showcase (read-only — hero switching happens in New Game or Saves) */}
+          <section className="lg:col-span-6 flex flex-col sm:flex-row items-center gap-5 sm:gap-7 relative">
+            <div
+              key={activeProfile.id}
+              className="relative w-36 h-40 sm:w-48 sm:h-56 flex items-end justify-center shrink-0 animate-hero-switch"
+            >
+              <div
+                className="absolute inset-0 rounded-full blur-3xl pointer-events-none animate-hero-halo"
+                style={{
+                  background:
+                    activeEvoStage === 3
+                      ? `radial-gradient(circle, rgba(253,224,71,0.68), ${activeProfile.auraColor}, transparent 72%)`
+                      : `radial-gradient(circle, ${activeProfile.accent}7a, ${activeProfile.auraColor}, transparent 72%)`,
+                }}
+              />
+              <div
+                className="absolute bottom-0 left-1/2 -translate-x-1/2 w-36 h-36 sm:w-44 sm:h-44 rounded-full border-2 border-dashed pointer-events-none animate-hero-orbit"
+                style={{
+                  borderColor: `${activeProfile.accent}aa`,
+                  boxShadow: `0 0 18px ${activeProfile.accent}44`,
+                }}
+              />
+              <div
+                className="absolute bottom-2 left-1/2 -translate-x-1/2 w-4/5 h-4 rounded-full pointer-events-none"
+                style={{
+                  background: `radial-gradient(ellipse, ${activeProfile.accent}a6, transparent 78%)`,
+                }}
+              />
+              {[0, 1, 2, 3, 4, 5].map((sp) => (
+                <span
+                  key={sp}
+                  aria-hidden="true"
+                  className="absolute rounded-full pointer-events-none animate-hero-sparkle"
+                  style={{
+                    left: `${16 + sp * 13}%`,
+                    bottom: `${10 + (sp % 3) * 14}%`,
+                    width: `${3 + (sp % 2) * 1.5}px`,
+                    height: `${3 + (sp % 2) * 1.5}px`,
+                    backgroundColor: sp % 2 === 0 ? '#fef08a' : activeProfile.accent,
+                    boxShadow: `0 0 9px ${activeProfile.accent}`,
+                    animationDelay: `${(sp * 0.34).toFixed(2)}s`,
+                    ['--spark-dx' as string]: `${sp % 2 === 0 ? 12 : -12}px`,
+                  }}
+                />
+              ))}
+              <img
+                src={getStageImage(activeProfile.id, activeEvoStage)}
+                alt={activeProfile.label}
+                referrerPolicy="no-referrer"
+                className="relative z-10 max-h-full max-w-full object-contain object-bottom mb-2.5 block animate-hero-selected"
+                style={{
+                  filter:
+                    activeEvoStage === 3
+                      ? 'brightness(1.32) contrast(1.08) saturate(1.14) drop-shadow(0 14px 24px rgba(0,0,0,0.8)) drop-shadow(0 0 24px rgba(253,224,71,0.62))'
+                      : `brightness(1.3) contrast(1.07) saturate(1.12) drop-shadow(0 14px 22px rgba(0,0,0,0.78)) drop-shadow(0 0 20px ${activeProfile.accent}8c)`,
+                }}
+              />
             </div>
 
-            {/* Minimal Bottom Hero Roster Strip */}
-            <div className="pt-3 border-t border-white/[0.08]">
-              <div className="flex items-center justify-between gap-1 sm:gap-2 overflow-x-auto pb-1 slim-scroll">
-                {CHARACTERS.map((hero, idx) => {
-                  const active = hero.id === character;
-                  const heroEvo = getCharacterEvolutionState(activeSaveSlot?.evolution, hero.id);
-                  const heroReady = checkEvolutionEligibility(activeSaveSlot?.evolution, hero.id).canEvolve;
-                  return (
+            <div className="flex-1 min-w-0 w-full space-y-3 text-center sm:text-left">
+              <div>
+                <div
+                  className="text-[11px] font-semibold tracking-[0.18em] uppercase truncate"
+                  style={{ color: activeProfile.accent }}
+                >
+                  {activeProfile.role} · {heroCampaign.realmName} · {activeProfile.stageRoman}
+                </div>
+                <h2 className="font-display text-3xl sm:text-4xl font-bold text-white tracking-[0.02em] mt-0.5 truncate">
+                  {activeProfile.label}
+                </h2>
+                <p className="text-xs italic text-amber-100/80 mt-0.5 line-clamp-1">
+                  {heroCampaign.sagaTitle}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1.5 text-xs text-slate-300 border-y border-white/[0.08] py-2">
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <Zap className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                  <span className="font-medium text-amber-100 truncate">{activeProfile.abilityName}</span>
+                  <span className="text-slate-500 tabular-nums">{activeProfile.abilityCooldown}s</span>
+                </span>
+                {onOpenEvolution && (
+                  <>
+                    <span className="text-white/15" aria-hidden="true">|</span>
                     <button
-                      key={hero.id}
                       type="button"
-                      onClick={() => onSelectCharacter(hero.id)}
-                      className={`group relative flex flex-col items-center gap-1.5 px-2 pt-2 pb-2 rounded-lg shrink-0 transition-[background-color,opacity,transform] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                        active
-                          ? 'bg-white/[0.11] opacity-100 shadow-[0_0_18px_rgba(251,191,36,0.18)]'
-                          : 'opacity-90 hover:opacity-100 hover:bg-white/[0.06]'
-                      }`}
+                      onClick={onOpenEvolution}
+                      className="inline-flex items-center gap-1.5 text-amber-200/90 hover:text-amber-100 font-medium cursor-pointer transition-colors"
                     >
-                      {heroReady && (
-                        <span
-                          className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-400 ring-1 ring-[#060911]"
-                          title="Évolution prête"
-                        />
+                      <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                      <span>Évolution</span>
+                      {evolutionShards > 0 && (
+                        <span className="text-slate-400 tabular-nums">({evolutionShards})</span>
                       )}
-                      <div className="relative w-11 h-11 sm:w-12 sm:h-12 flex items-end justify-center">
-                        <div
-                          className={`absolute inset-0.5 rounded-full blur-lg pointer-events-none transition-opacity duration-300 ${
-                            active ? 'opacity-85 animate-hero-halo' : 'opacity-25 group-hover:opacity-55'
-                          }`}
-                          style={{ backgroundColor: hero.accent }}
-                        />
-                        <img
-                          src={getStageImage(hero.id, heroEvo.stage)}
-                          alt={hero.label}
-                          referrerPolicy="no-referrer"
-                          className={`relative z-10 w-11 h-11 sm:w-12 sm:h-12 object-contain object-bottom ${
-                            active ? 'animate-hero-selected-mini' : 'animate-hero-idle'
-                          }`}
-                          style={{
-                            animationDelay: active ? '0s' : `${(idx * 0.31).toFixed(2)}s`,
-                            filter: active
-                              ? `brightness(1.34) contrast(1.08) saturate(1.14) drop-shadow(0 0 10px ${hero.accent}c4) drop-shadow(0 4px 8px rgba(0,0,0,0.72))`
-                              : 'brightness(1.22) contrast(1.06) saturate(1.08) drop-shadow(0 4px 8px rgba(0,0,0,0.72))',
-                          }}
-                        />
-                      </div>
-                      <span
-                        className={`text-[10px] font-medium leading-none ${
-                          active ? 'text-amber-100 font-semibold' : 'text-slate-200'
-                        }`}
-                      >
-                        {hero.label}
-                      </span>
-                      {active && (
+                      {evolutionReadyCount > 0 && (
                         <span
-                          className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-full"
-                          style={{
-                            backgroundColor: '#fcd34d',
-                            boxShadow: `0 0 8px ${hero.accent}`,
-                          }}
+                          className="w-1.5 h-1.5 rounded-full bg-emerald-400"
+                          aria-label={`${evolutionReadyCount} évolution prête`}
                         />
                       )}
                     </button>
-                  );
-                })}
+                  </>
+                )}
               </div>
+
+              {renderHeroStats(activeProfile)}
             </div>
           </section>
 
-          {/* RIGHT: Unified Obsidian Command Deck */}
-          <section className={`lg:col-span-5 rounded-2xl overflow-hidden flex flex-col ${PANEL_CLASS}`}>
+          {/* RIGHT: Essential Main Menu Command Deck */}
+          <section className={`lg:col-span-6 rounded-2xl overflow-hidden flex flex-col ${PANEL_CLASS}`}>
             {/* Subtle Biome Header */}
             <div className="relative px-5 py-4 border-b border-white/[0.08] overflow-hidden">
               <img
@@ -841,94 +884,37 @@ export function MenuOverlay({
               <div className="relative space-y-0.5">
                 <div className="text-[10px] font-semibold tracking-[0.18em] text-amber-300 uppercase truncate">
                   {canContinue
-                    ? `${activeSaveSlot ? activeSaveSlot.name : 'Partie en cours'} · ${displayedEnvLabel}`
-                    : `Nouvelle expédition · ${displayedEnvLabel}`}
+                    ? `${activeSlot ? activeSlot.name : heroCampaign.sagaTitle} · ${heroCurrentDecor.name}`
+                    : `${heroCampaign.sagaTitle} · ${heroCurrentDecor.name}`}
                 </div>
                 <div className="font-display text-lg sm:text-xl font-bold text-white truncate">
-                  {canContinue ? `Niv. ${continueLevel} — ${continueLevelName}` : 'Escape the Maze'}
+                  {canContinue ? `Niv. ${continueLevel} — ${continueLevelName}` : 'Prêt pour l’aventure'}
                 </div>
                 <div className="text-xs text-slate-300/90 tabular-nums truncate">
                   {canContinue
-                    ? `${continueMode.label} · ${continueDiff?.label ?? diffMeta.label}${continueHero ? ` · ${continueHero.label}` : ''}${activeSaveSlot ? ` · ${activeSaveSlot.totalScore} pts` : ''}`
-                    : `${modeMeta.label} · ${diffMeta.label} · ${activeProfile.label}`}
+                    ? `${modeMeta.label} · ${diffMeta.label}${continueHero ? ` · ${continueHero.label}` : ''}${activeSlot ? ` · ${activeSlot.totalScore} pts` : ''}`
+                    : 'Lance une nouvelle partie pour choisir ton héros et la difficulté'}
                 </div>
               </div>
             </div>
 
-            {/* Deck Controls */}
-            <div className="p-5 space-y-4">
-              {showNewGameForm ? (
-                <form onSubmit={handleCreateNewGame} className="space-y-3 animate-modal-in">
-                  <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="new-save-name" className="text-sm font-semibold text-amber-100">
-                      Nouvelle sauvegarde
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowNewGameForm(false);
-                        setNewGameError(null);
-                      }}
-                      aria-label="Annuler la nouvelle partie"
-                      className="p-1 text-slate-400 hover:text-white rounded cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Tes autres parties et records restent intacts. Départ au Niveau 1 ({diffMeta.label} · {activeProfile.label}).
-                  </p>
-                  <input
-                    id="new-save-name"
-                    type="text"
-                    maxLength={32}
-                    value={newGameName}
-                    onChange={(e) => {
-                      setNewGameName(e.target.value);
-                      if (newGameError) setNewGameError(null);
-                    }}
-                    placeholder={`Ex. Partie ${saveSlotsCount + 1}`}
-                    autoFocus
-                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-black/45 border border-white/15 focus:border-amber-400 focus:outline-none text-sm text-white placeholder:text-slate-500"
-                  />
-                  {newGameError && <p className="text-xs text-rose-300">{newGameError}</p>}
-                  <div className="flex items-center justify-end gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowNewGameForm(false);
-                        setNewGameError(null);
-                      }}
-                      className={`${GHOST_BTN_CLASS} min-h-[42px] px-4 text-xs sm:text-sm`}
-                    >
-                      Annuler
-                    </button>
-                    <button
-                      type="submit"
-                      className={`min-h-[42px] inline-flex items-center gap-1.5 px-5 rounded-xl text-xs sm:text-sm ${GOLD_BTN_CLASS}`}
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>CRÉER & JOUER</span>
-                    </button>
-                  </div>
-                </form>
-              ) : (
+            {/* Primary Menu Actions */}
+            <div className="p-5 space-y-3">
+              {canContinue ? (
                 <>
-                  {/* Dominant Primary Action */}
                   <button
                     type="button"
-                    onClick={canContinue ? onContinue : handleOpenNewGame}
-                    className={`w-full min-h-[56px] rounded-xl text-base sm:text-lg inline-flex items-center justify-center gap-2.5 ${GOLD_BTN_CLASS}`}
+                    onClick={onContinue}
+                    className={`w-full min-h-[54px] rounded-xl text-base sm:text-lg inline-flex items-center justify-center gap-2.5 ${GOLD_BTN_CLASS}`}
                   >
                     <Play className="w-5 h-5 fill-[#140a02]" />
-                    <span>{canContinue ? 'CONTINUER' : 'JOUER'}</span>
+                    <span>Continuer la partie</span>
                   </button>
 
-                  {/* Secondary Actions */}
                   <div className="grid grid-cols-2 gap-2.5">
                     <button
                       type="button"
-                      onClick={handleOpenNewGame}
+                      onClick={onOpenCharacters}
                       className={`${GHOST_BTN_CLASS} min-h-[44px] px-3 gap-2 text-xs sm:text-sm whitespace-nowrap`}
                     >
                       <Plus className="w-4 h-4 text-amber-300 shrink-0" />
@@ -940,97 +926,171 @@ export function MenuOverlay({
                       className={`${GHOST_BTN_CLASS} min-h-[44px] px-3 gap-2 text-xs sm:text-sm whitespace-nowrap`}
                     >
                       <FolderOpen className="w-4 h-4 text-amber-300 shrink-0" />
-                      <span className="truncate tabular-nums">Parties ({saveSlotsCount})</span>
+                      <span className="truncate tabular-nums">Sauvegardes ({saveSlotsCount})</span>
                     </button>
                   </div>
-                  {newGameError && <p className="text-xs text-rose-300">{newGameError}</p>}
-
-                  {onStartDailyChallenge && (
-                    <button
-                      type="button"
-                      onClick={onStartDailyChallenge}
-                      className={`w-full min-h-[46px] px-3.5 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
-                        dailyCompletedToday
-                          ? 'bg-emerald-500/[0.08] border-emerald-400/35 hover:bg-emerald-500/[0.14]'
-                          : 'bg-amber-400/[0.07] border-amber-300/35 hover:bg-amber-400/[0.14]'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-2.5 min-w-0">
-                        <Calendar className={`w-4 h-4 shrink-0 ${dailyCompletedToday ? 'text-emerald-300' : 'text-amber-300'}`} />
-                        <span className="min-w-0">
-                          <span className="block text-xs font-semibold text-white truncate">
-                            Défi du jour{dailyLabel ? ` · ${dailyLabel}` : ''}
-                          </span>
-                          <span className="block text-[10px] text-slate-400 truncate">
-                            {dailyCompletedToday ? 'Complété aujourd’hui · Rejouable' : 'Graine unique · ×2 éclats'}
-                          </span>
-                        </span>
-                      </span>
-                      {dailyCompletedToday ? (
-                        <Check className="w-4 h-4 text-emerald-300 shrink-0" />
-                      ) : (
-                        <span className="text-[11px] font-bold text-amber-300 shrink-0 tabular-nums">×2</span>
-                      )}
-                    </button>
-                  )}
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={onOpenCharacters}
+                    className={`w-full min-h-[54px] rounded-xl text-base sm:text-lg inline-flex items-center justify-center gap-2.5 ${GOLD_BTN_CLASS}`}
+                  >
+                    <Play className="w-5 h-5 fill-[#140a02]" />
+                    <span>Nouvelle partie</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenSaves}
+                    className={`${GHOST_BTN_CLASS} w-full min-h-[44px] px-3 gap-2 text-xs sm:text-sm whitespace-nowrap`}
+                  >
+                    <FolderOpen className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span className="truncate tabular-nums">Sauvegardes ({saveSlotsCount})</span>
+                  </button>
                 </>
               )}
 
-              {/* Hairline-Separated Mode & Decor Selector */}
-              <div className="pt-3 border-t border-white/[0.08] space-y-3">
+              {/* Quick Access Row: Guide, Tutoriel, Progression, Paramètres */}
+              <div className="grid grid-cols-2 xs:grid-cols-4 gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowModesDrawer(true)}
-                  className="w-full py-2 px-1 -mx-1 rounded-lg hover:bg-white/[0.04] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                  onClick={onOpenGuide}
+                  className={`${GHOST_BTN_CLASS} min-h-[40px] px-2 gap-1.5 text-[11px] whitespace-nowrap`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <SlidersHorizontal className="w-4 h-4 text-amber-300 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-semibold text-white truncate">
-                        {modeMeta.label} · {diffMeta.label}
-                      </div>
-                      <div className="text-[11px] text-slate-400 truncate">
-                        {displayedEnvLabel} · {modeMeta.bonus}
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-xs font-medium text-amber-300/90 shrink-0">Modifier</span>
+                  <BookOpen className="w-3.5 h-3.5 text-amber-200/90 shrink-0" />
+                  <span className="truncate">Guide</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={onStartTutorial}
+                  className={`${GHOST_BTN_CLASS} min-h-[40px] px-2 gap-1.5 text-[11px] whitespace-nowrap`}
+                >
+                  <GraduationCap className="w-3.5 h-3.5 text-amber-200/90 shrink-0" />
+                  <span className="truncate">Tutoriel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenProgress}
+                  className={`${GHOST_BTN_CLASS} min-h-[40px] px-2 gap-1.5 text-[11px] whitespace-nowrap`}
+                >
+                  <Trophy className="w-3.5 h-3.5 text-amber-200/90 shrink-0" />
+                  <span className="truncate">Progression</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className={`${GHOST_BTN_CLASS} min-h-[40px] px-2 gap-1.5 text-[11px] whitespace-nowrap`}
+                >
+                  <Settings className="w-3.5 h-3.5 text-amber-200/90 shrink-0" />
+                  <span className="truncate">Paramètres</span>
+                </button>
+              </div>
 
-                {/* Minimal Music Strip */}
-                <div className="flex items-center gap-1.5 pt-2.5 border-t border-white/[0.07] text-xs text-slate-300">
-                  <EqualizerBars active={!muted} />
-                  <button
-                    type="button"
-                    onClick={onPrevTrack}
-                    aria-label="Piste précédente"
-                    className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] text-slate-400 hover:text-amber-200 cursor-pointer shrink-0 rounded-lg hover:bg-white/[0.05] transition-colors"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="flex-1 min-w-0 truncate text-center text-[11px] sm:text-xs font-medium text-slate-300 tabular-nums">
-                    {trackIndex + 1}/{trackCount} · {trackName}
+              {/* Daily Challenge */}
+              {onStartDailyChallenge && (
+                <button
+                  type="button"
+                  onClick={onStartDailyChallenge}
+                  className={`w-full min-h-[46px] px-3.5 rounded-xl border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                    dailyCompletedToday
+                      ? 'bg-emerald-500/[0.08] border-emerald-400/35 hover:bg-emerald-500/[0.14]'
+                      : 'bg-amber-400/[0.07] border-amber-300/35 hover:bg-amber-400/[0.14]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2.5 min-w-0">
+                    <Calendar className={`w-4 h-4 shrink-0 ${dailyCompletedToday ? 'text-emerald-300' : 'text-amber-300'}`} />
+                    <span className="min-w-0">
+                      <span className="block text-xs font-semibold text-white truncate">
+                        Défi du jour{dailyLabel ? ` · ${dailyLabel}` : ''}
+                      </span>
+                      <span className="block text-[10px] text-slate-400 truncate">
+                        {dailyCompletedToday ? 'Complété aujourd’hui · Rejouable' : 'Graine unique · ×2 éclats'}
+                      </span>
+                    </span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={onNextTrack}
-                    aria-label="Piste suivante"
-                    className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] text-slate-400 hover:text-amber-200 cursor-pointer shrink-0 rounded-lg hover:bg-white/[0.05] transition-colors"
+                  {dailyCompletedToday ? (
+                    <Check className="w-4 h-4 text-emerald-300 shrink-0" />
+                  ) : (
+                    <span className="text-[11px] font-bold text-amber-300 shrink-0 tabular-nums">×2</span>
+                  )}
+                </button>
+              )}
+
+              {/* Discreet Next Milestone Goal */}
+              <button
+                type="button"
+                onClick={handleMilestoneClick}
+                className="w-full rounded-xl border border-white/[0.09] bg-white/[0.03] hover:bg-white/[0.06] px-3.5 py-2.5 text-left transition-colors cursor-pointer space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <Target className="w-3.5 h-3.5 shrink-0" style={{ color: nextMilestone.accent }} />
+                    <span className="min-w-0">
+                      <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                        Prochain palier
+                      </span>
+                      <span className="block text-xs font-semibold text-white truncate">
+                        {nextMilestone.title}
+                      </span>
+                    </span>
+                  </span>
+                  <span
+                    className="text-[11px] font-semibold shrink-0 whitespace-nowrap"
+                    style={{ color: nextMilestone.accent }}
                   >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onTogglePlaylistAuto}
-                    aria-label={playlistAuto ? 'Désactiver la playlist auto' : 'Activer la playlist auto'}
-                    title={playlistAuto ? 'Enchaînement auto activé' : 'Enchaînement auto désactivé'}
-                    className={`inline-flex items-center justify-center min-w-[32px] min-h-[32px] cursor-pointer transition-colors shrink-0 rounded-lg hover:bg-white/[0.05] ${
-                      playlistAuto ? 'text-amber-300' : 'text-slate-500 hover:text-slate-300'
-                    }`}
-                  >
-                    <Repeat className="w-3.5 h-3.5" />
-                  </button>
+                    {nextMilestone.ctaLabel} →
+                  </span>
                 </div>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 h-1 rounded-full bg-white/[0.08] overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${Math.max(4, Math.round(nextMilestone.progress * 100))}%`,
+                        backgroundColor: nextMilestone.accent,
+                      }}
+                    />
+                  </div>
+                  <span className="text-[10px] text-slate-400 truncate max-w-[55%]">
+                    {nextMilestone.detail}
+                  </span>
+                </div>
+              </button>
+
+              {/* Music Bar */}
+              <div className="flex items-center gap-1.5 pt-2.5 border-t border-white/[0.07] text-xs text-slate-300">
+                <EqualizerBars active={!muted} />
+                <button
+                  type="button"
+                  onClick={onPrevTrack}
+                  aria-label="Piste précédente"
+                  className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] text-slate-400 hover:text-amber-200 cursor-pointer shrink-0 rounded-lg hover:bg-white/[0.05] transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="flex-1 min-w-0 truncate text-center text-[11px] sm:text-xs font-medium text-slate-300 tabular-nums">
+                  {trackIndex + 1}/{trackCount} · {trackName}
+                </span>
+                <button
+                  type="button"
+                  onClick={onNextTrack}
+                  aria-label="Piste suivante"
+                  className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] text-slate-400 hover:text-amber-200 cursor-pointer shrink-0 rounded-lg hover:bg-white/[0.05] transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onTogglePlaylistAuto}
+                  aria-label={playlistAuto ? 'Désactiver la playlist auto' : 'Activer la playlist auto'}
+                  title={playlistAuto ? 'Enchaînement auto activé' : 'Enchaînement auto désactivé'}
+                  className={`inline-flex items-center justify-center min-w-[32px] min-h-[32px] cursor-pointer transition-colors shrink-0 rounded-lg hover:bg-white/[0.05] ${
+                    playlistAuto ? 'text-amber-300' : 'text-slate-500 hover:text-slate-300'
+                  }`}
+                >
+                  <Repeat className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           </section>
@@ -1046,176 +1106,6 @@ export function MenuOverlay({
           Joystick à gauche · Actions à droite · Tutoriel en haut
         </span>
       </footer>
-
-      {/* Mode / Difficulty / Decor Modal Drawer */}
-      {showModesDrawer && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/72 backdrop-blur-sm p-0 sm:p-4 animate-screen-fade"
-          onClick={() => setShowModesDrawer(false)}
-        >
-          <div
-            className={`w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 max-h-[86dvh] overflow-y-auto slim-scroll space-y-6 animate-modal-in pb-[max(1.25rem,env(safe-area-inset-bottom))] ${PANEL_CLASS}`}
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Paramètres de partie"
-          >
-            <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-3.5">
-              <div>
-                <h3 className="font-display text-lg font-bold text-amber-100 tracking-[0.04em]">
-                  Paramètres de Partie
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Mode de jeu, difficulté et ambiance du labyrinthe
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowModesDrawer(false)}
-                aria-label="Fermer les paramètres de partie"
-                className={`${ICON_BTN_CLASS} w-10 h-10`}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-2.5">
-              <div className="text-[11px] font-semibold tracking-[0.16em] text-amber-300/90 uppercase">
-                Mode de jeu
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {GAME_MODES.map((m) => {
-                  const active = m.id === gameMode;
-                  const Icon = m.icon;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => onSelectGameMode(m.id)}
-                      className={`flex items-start gap-3 p-3.5 rounded-xl border text-left transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                        active
-                          ? 'bg-amber-400/[0.09] border-amber-300/70'
-                          : 'bg-white/[0.025] border-white/[0.08] hover:border-white/25 hover:bg-white/[0.05]'
-                      }`}
-                    >
-                      <Icon
-                        className="w-4 h-4 mt-0.5 shrink-0"
-                        style={{ color: active ? '#fcd34d' : m.accent }}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="text-sm font-semibold text-white truncate">{m.label}</span>
-                          <span className="text-[11px] font-medium text-slate-400 shrink-0 tabular-nums">
-                            {m.bonus}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">{m.desc}</p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              <div className="text-[11px] font-semibold tracking-[0.16em] text-amber-300/90 uppercase">
-                Difficulté
-              </div>
-              <div className="grid grid-cols-1 xs:grid-cols-3 gap-2.5">
-                {DIFFICULTIES.map((d) => {
-                  const active = d.id === difficulty;
-                  return (
-                    <button
-                      key={d.id}
-                      type="button"
-                      onClick={() => onSelectDifficulty(d.id)}
-                      className={`py-3 px-3 rounded-xl border text-center transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                        active
-                          ? 'bg-amber-400/[0.11] border-amber-300/75 text-amber-100'
-                          : 'bg-white/[0.025] border-white/[0.08] text-slate-300 hover:border-white/25 hover:bg-white/[0.05]'
-                      }`}
-                    >
-                      <div className="text-sm font-semibold">{d.label}</div>
-                      <div className="text-[11px] text-slate-400 tabular-nums mt-0.5">
-                        {d.cols}×{d.rows} · {d.baseEnemies} enn.
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              <div className="text-[11px] font-semibold tracking-[0.16em] text-amber-300/90 uppercase">
-                Décor du labyrinthe
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {onSetEnvironmentMode && (
-                  <button
-                    type="button"
-                    onClick={() => onSetEnvironmentMode('auto')}
-                    className={`relative overflow-hidden rounded-xl border p-3 min-h-[60px] flex flex-col justify-end text-left transition-colors duration-150 cursor-pointer col-span-2 sm:col-span-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                      environmentMode === 'auto'
-                        ? 'border-amber-300/75 bg-amber-400/[0.09]'
-                        : 'border-white/[0.08] hover:border-white/25 bg-white/[0.025]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between w-full gap-1">
-                      <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-white truncate">
-                        <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                        <span>Auto (Évolutif par chapitre)</span>
-                      </span>
-                      {environmentMode === 'auto' && <Check className="w-4 h-4 text-amber-300 shrink-0" />}
-                    </div>
-                    <span className="text-[11px] text-slate-400 truncate mt-0.5">
-                      Pierre → Émeraude → Glace → Magma → Crypte
-                    </span>
-                  </button>
-                )}
-                {DECOR_THEMES.map((t) => {
-                  const active = environmentMode !== 'auto' && t.id === theme;
-                  const tex = THEME_TEXTURE_BG[t.id];
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => (onSetEnvironmentMode ? onSetEnvironmentMode(t.id) : onSelectTheme(t.id))}
-                      title={t.desc}
-                      className={`relative overflow-hidden rounded-xl border p-3 h-16 flex items-end text-left transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                        active
-                          ? 'border-amber-300/80'
-                          : 'border-white/10 hover:border-white/30'
-                      }`}
-                    >
-                      <img
-                        src={tex.image}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        className="absolute inset-0 w-full h-full object-cover opacity-48"
-                      />
-                      <div className="absolute inset-0" style={{ background: tex.gradient }} />
-                      <div className="relative flex items-center justify-between w-full gap-1">
-                        <span className="text-xs font-semibold text-white drop-shadow truncate">
-                          {t.label}
-                        </span>
-                        {active && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowModesDrawer(false)}
-              className={`w-full min-h-[48px] rounded-xl text-sm ${GOLD_BTN_CLASS}`}
-            >
-              APPLIQUER
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

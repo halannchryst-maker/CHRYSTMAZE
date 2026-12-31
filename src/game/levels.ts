@@ -1,7 +1,9 @@
+import { getHeroCampaign, getHeroChapter } from './heroCampaigns';
 import type {
   AchievementId,
   BossVariant,
   ChapterId,
+  CharacterId,
   DecorThemeId,
   DifficultyId,
   LevelObjectiveType,
@@ -51,6 +53,8 @@ export interface ChapterDef {
   bossVariant: BossVariant;
   bossPhases: 2 | 3;
   mechanicSummary: string;
+  narrative?: string;
+  questSummary?: string;
   rewardTitle: string;
   rewardBonusScore: number;
   achievementId: AchievementId;
@@ -459,20 +463,45 @@ function buildCampaignLevels(): LevelMeta[] {
 export const CAMPAIGN_LEVELS: LevelMeta[] = buildCampaignLevels();
 export const CAMPAIGN_LEVEL_COUNT = CAMPAIGN_LEVELS.length;
 
-export function getChapterForLevel(level: number): ChapterDef {
+export function getChaptersForCharacter(characterId?: CharacterId): ChapterDef[] {
+  if (!characterId) return CHAPTERS;
+  const campaign = getHeroCampaign(characterId);
+  return CHAPTERS.map((base, idx) => {
+    const heroCh = campaign.chapters[idx];
+    if (!heroCh) return base;
+    return {
+      ...base,
+      name: heroCh.name,
+      subtitle: heroCh.subtitle,
+      narrative: heroCh.narrative,
+      questSummary: heroCh.questSummary,
+      mechanicSummary: heroCh.mechanicSummary,
+      theme: heroCh.theme,
+      accent: heroCh.accent,
+      bossName: heroCh.bossName,
+      bossVariant: heroCh.bossVariant,
+      bossPhases: heroCh.bossPhases,
+      rewardTitle: heroCh.rewardTitle,
+      rewardBonusScore: heroCh.rewardBonusScore,
+    };
+  });
+}
+
+export function getChapterForLevel(level: number, characterId?: CharacterId): ChapterDef {
   const safe = Math.max(1, Math.floor(level));
+  const chapters = characterId ? getChaptersForCharacter(characterId) : CHAPTERS;
   if (safe <= CAMPAIGN_LEVEL_COUNT) {
-    const chIdx = Math.min(CHAPTERS.length - 1, Math.floor((safe - 1) / 6));
-    return CHAPTERS[chIdx];
+    const chIdx = Math.min(chapters.length - 1, Math.floor((safe - 1) / 6));
+    return chapters[chIdx];
   }
   // Beyond level 30: endless rotating chapters
-  const endlessIdx = Math.floor((safe - 1) / 6) % CHAPTERS.length;
-  return CHAPTERS[endlessIdx];
+  const endlessIdx = Math.floor((safe - 1) / 6) % chapters.length;
+  return chapters[endlessIdx];
 }
 
 function formatChapterGuardianName(chapterName: string): string {
   const noun = chapterName.split(' ')[0];
-  const feminineNouns = new Set(['Forge', 'Crypte', 'Forêt', 'Tour', 'Citadelle', 'Caverne']);
+  const feminineNouns = new Set(['Forge', 'Crypte', 'Forêt', 'Tour', 'Citadelle', 'Caverne', 'Nef', 'Flèche', 'Serre', 'Barbacane', 'Salle', 'Galerie', 'Orée', 'Chambre', 'Source']);
   if (feminineNouns.has(noun)) {
     return `Gardien de la ${noun}`;
   }
@@ -482,15 +511,40 @@ function formatChapterGuardianName(chapterName: string): string {
   return `Gardien du ${noun}`;
 }
 
-export function getLevelSpec(level: number): LevelSpec {
+export function getLevelSpec(level: number, characterId?: CharacterId): LevelSpec {
   const safe = Math.max(1, Math.floor(level));
-  const chapter = getChapterForLevel(safe);
+  const chapter = getChapterForLevel(safe, characterId);
   const direct = CAMPAIGN_LEVELS[safe - 1];
+  const campaign = characterId ? getHeroCampaign(characterId) : null;
+  const heroCh = characterId && safe <= CAMPAIGN_LEVEL_COUNT
+    ? getHeroChapter(characterId, Math.min(4, Math.floor((safe - 1) / 6)))
+    : null;
+
   if (direct) {
+    const heroLoop = campaign
+      ? Math.max(0.035, Math.min(0.18, direct.loopFactor + campaign.mazeProfile.loopBias))
+      : direct.loopFactor;
+    const heroMinPath = campaign
+      ? Math.max(0.32, Math.min(0.62, direct.minPathRatio + campaign.mazeProfile.minPathBias))
+      : direct.minPathRatio;
+    const heroTitle = heroCh
+      ? (heroCh.levelTitles[direct.indexInChapter - 1] ?? direct.name)
+      : direct.name;
+    const heroQuest = campaign?.phaseQuests[direct.phase] ?? direct.bonusGoalLabel;
+    const bossName = direct.isChapterBoss
+      ? chapter.bossName
+      : (heroCh ? `Sentinelle de ${heroCh.name}` : formatChapterGuardianName(chapter.name));
+
     return {
       ...direct,
+      name: heroTitle,
+      bonusGoalLabel: heroQuest,
+      loopFactor: heroLoop,
+      minPathRatio: heroMinPath,
+      gridBonusCols: campaign ? Math.max(0, direct.gridBonusCols + campaign.mazeProfile.colsDelta) : direct.gridBonusCols,
+      gridBonusRows: campaign ? Math.max(0, direct.gridBonusRows + campaign.mazeProfile.rowsDelta) : direct.gridBonusRows,
       chapter,
-      bossName: direct.isChapterBoss ? chapter.bossName : formatChapterGuardianName(chapter.name),
+      bossName,
       bossVariant: chapter.bossVariant,
       isEndless: false,
     };
@@ -511,10 +565,10 @@ export function getLevelSpec(level: number): LevelSpec {
     phaseLabel: PHASE_LABELS[beat.phase],
     objective: beat.objective,
     objectiveLabel: OBJECTIVE_LABELS[beat.objective],
-    bonusGoalLabel: beat.bonusGoalLabel,
+    bonusGoalLabel: campaign?.phaseQuests[beat.phase] ?? beat.bonusGoalLabel,
     isBossLevel: beat.isBoss,
     isChapterBoss: beat.isChapterBoss,
-    loopFactor: beat.loopFactor,
+    loopFactor: campaign ? Math.max(0.035, Math.min(0.18, beat.loopFactor + campaign.mazeProfile.loopBias)) : beat.loopFactor,
     gridBonusCols: Math.min(8, beat.gridBonus + Math.floor(endlessTier / 2) * 2),
     gridBonusRows: Math.min(6, Math.round(beat.gridBonus * 0.7) + Math.floor(endlessTier / 2)),
     enemyCountDelta: Math.min(7, beat.enemyDelta + Math.floor(endlessTier / 2)),
@@ -528,7 +582,7 @@ export function getLevelSpec(level: number): LevelSpec {
     bubbleCountBonus: beat.bubbleBonus,
     rewardBonus: beat.rewardBonus + endlessTier * 50,
     preferredEvent: indexInChapter === 4 ? 'golden_rain' : 'guardian_frenzy',
-    minPathRatio: 0.48,
+    minPathRatio: campaign ? Math.max(0.32, Math.min(0.62, 0.48 + campaign.mazeProfile.minPathBias)) : 0.48,
     chapter,
     bossName: `${chapter.bossName} +${endlessTier}`,
     bossVariant: chapter.bossVariant,
@@ -536,12 +590,25 @@ export function getLevelSpec(level: number): LevelSpec {
   };
 }
 
-export function getLevelName(level: number): string {
-  return getLevelSpec(level).name;
+export function getLevelName(level: number, characterId?: CharacterId): string {
+  return getLevelSpec(level, characterId).name;
 }
 
-export function getLevelsForChapter(chapterId: ChapterId): LevelMeta[] {
-  return CAMPAIGN_LEVELS.filter((l) => l.chapterId === chapterId);
+export function getLevelsForChapter(chapterId: ChapterId, characterId?: CharacterId): LevelMeta[] {
+  const base = CAMPAIGN_LEVELS.filter((l) => l.chapterId === chapterId);
+  if (!characterId) return base;
+  return base.map((m) => {
+    const spec = getLevelSpec(m.level, characterId);
+    return {
+      ...m,
+      name: spec.name,
+      bonusGoalLabel: spec.bonusGoalLabel,
+      loopFactor: spec.loopFactor,
+      minPathRatio: spec.minPathRatio,
+      gridBonusCols: spec.gridBonusCols,
+      gridBonusRows: spec.gridBonusRows,
+    };
+  });
 }
 
 export function getChapterUnlockRequirement(chapter: ChapterDef): string | null {

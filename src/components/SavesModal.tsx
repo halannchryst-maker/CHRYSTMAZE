@@ -1,13 +1,15 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
-import { Check, CheckCircle2, Clock, FolderOpen, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
+import { Check, CheckCircle2, Clock, FolderOpen, Lock, Pencil, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { CHARACTER_BY_ID, DIFFICULTY_BY_ID } from '../game/config';
+import { getHeroCampaign } from '../game/heroCampaigns';
 import { CAMPAIGN_LEVEL_COUNT, getLevelName } from '../game/levels';
-import { deleteSaveSlot, listSaveSlots, renameSaveSlot } from '../game/storage';
-import type { GameModeId, SaveSlot } from '../game/types';
+import { deleteSaveSlot, generateUniqueSaveName, listSaveSlots, renameSaveSlot } from '../game/storage';
+import type { CharacterId, GameModeId, SaveSlot } from '../game/types';
 
 interface SavesModalProps {
   open: boolean;
+  character?: CharacterId;
   activeSlotId: string | null;
   newGameError?: string | null;
   onClose: () => void;
@@ -38,6 +40,7 @@ function formatDate(ts: number): string {
 
 export const SavesModal: React.FC<SavesModalProps> = ({
   open,
+  character = 'Sorcier',
   activeSlotId,
   newGameError = null,
   onClose,
@@ -50,6 +53,8 @@ export const SavesModal: React.FC<SavesModalProps> = ({
   const [refreshTick, setRefreshTick] = useState(0);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
+  const [creatingNew, setCreatingNew] = useState(false);
+  const [newName, setNewName] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -75,6 +80,23 @@ export const SavesModal: React.FC<SavesModalProps> = ({
       setRefreshTick((t) => t + 1);
       onSlotsChanged();
     }
+  };
+
+  const openCreateForm = () => {
+    setEditingId(null);
+    setConfirmDeleteId(null);
+    setFeedback(null);
+    onNewGame();
+  };
+
+  const cycleNewName = () => {
+    setNewName((prev) => generateUniqueSaveName(character, undefined, prev.trim() ? [prev] : []));
+  };
+
+  const submitCreateForm = (e: React.FormEvent) => {
+    e.preventDefault();
+    const chosen = newName.trim() || generateUniqueSaveName(character);
+    onNewGame(chosen);
   };
 
   const confirmDelete = (slotId: string) => {
@@ -114,7 +136,7 @@ export const SavesModal: React.FC<SavesModalProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => onNewGame()}
+              onClick={openCreateForm}
               className="inline-flex items-center gap-1.5 min-h-[40px] rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-amber-400 cursor-pointer whitespace-nowrap"
             >
               <Plus className="h-4 w-4 shrink-0" />
@@ -143,6 +165,58 @@ export const SavesModal: React.FC<SavesModalProps> = ({
           </div>
         )}
 
+        {creatingNew && (
+          <form
+            onSubmit={submitCreateForm}
+            className="border-b border-amber-500/25 bg-slate-900/90 px-4 py-3.5 sm:px-6 space-y-2.5 animate-modal-in"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="saves-modal-new-name" className="text-xs font-semibold uppercase tracking-wider text-amber-200">
+                Nouvelle partie · {CHARACTER_BY_ID[character].label}
+              </label>
+              <button
+                type="button"
+                onClick={() => setCreatingNew(false)}
+                aria-label="Annuler la création"
+                className="p-1 text-slate-400 hover:text-white rounded cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                id="saves-modal-new-name"
+                type="text"
+                maxLength={32}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder={generateUniqueSaveName(character)}
+                autoFocus
+                className="min-w-[180px] flex-1 min-h-[40px] rounded-lg border border-amber-400/50 bg-slate-950 px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-400/40"
+              />
+              <button
+                type="button"
+                onClick={cycleNewName}
+                title="Proposer un autre nom unique"
+                aria-label="Proposer un autre nom unique"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700 cursor-pointer shrink-0"
+              >
+                <RefreshCw className="h-4 w-4" />
+              </button>
+              <button
+                type="submit"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Créer & jouer</span>
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              Nom unique généré automatiquement — tu peux le modifier avant de valider.
+            </p>
+          </form>
+        )}
+
         <div className="flex-1 overflow-y-auto slim-scroll p-4 sm:p-6">
           {slots.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-4 py-14 text-center">
@@ -155,7 +229,7 @@ export const SavesModal: React.FC<SavesModalProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => onNewGame()}
+                onClick={openCreateForm}
                 className="inline-flex items-center gap-2 min-h-[44px] rounded-xl bg-amber-500 px-6 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
@@ -244,15 +318,25 @@ export const SavesModal: React.FC<SavesModalProps> = ({
                           )}
 
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-300 tabular-nums">
-                            <span>{hero.label}</span>
+                            <span
+                              className="inline-flex items-center gap-1 font-semibold"
+                              style={{ color: hero.accent }}
+                              title="Héros verrouillé pour cette campagne"
+                            >
+                              <Lock className="h-3 w-3 shrink-0" />
+                              {hero.label}
+                            </span>
                             <span aria-hidden="true" className="text-slate-600">·</span>
                             <span>{diff.label}</span>
                             <span aria-hidden="true" className="text-slate-600">·</span>
                             <span>{MODE_LABELS[slot.gameMode]}</span>
                             <span aria-hidden="true" className="text-slate-600">·</span>
                             <span className="text-slate-100 font-medium">
-                              Niveau {slot.currentLevel} ({getLevelName(slot.currentLevel)})
+                              Niv. {slot.currentLevel} ({getLevelName(slot.currentLevel, slot.character)})
                             </span>
+                          </div>
+                          <div className="text-[11px] italic text-slate-400 truncate">
+                            {getHeroCampaign(slot.character).sagaTitle}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400 tabular-nums">

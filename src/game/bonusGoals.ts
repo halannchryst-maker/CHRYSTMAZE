@@ -49,7 +49,7 @@ export function evaluateBonusGoal(input: BonusGoalInput): BonusGoalResult {
     rewardScore = 100;
     rewardShards = 2;
     rewardXp = 40;
-  } else if (normalized.includes('gardien vaincu rapidement')) {
+  } else if (normalized.includes('gardien vaincu rapidement') || normalized.includes('rapidement')) {
     achieved = isBoss && levelTimeSec <= 75;
     rewardScore = 140;
     rewardShards = 3;

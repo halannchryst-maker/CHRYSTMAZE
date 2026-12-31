@@ -12,7 +12,6 @@ interface DevToolsPanelProps {
   onTeleportExit: () => void;
   onSimulateWin: () => void;
   onSimulateDefeat: () => void;
-  onOpenEditor: () => void;
   onClose: () => void;
 }
 
@@ -26,7 +25,6 @@ export const DevToolsPanel: React.FC<DevToolsPanelProps> = ({
   onTeleportExit,
   onSimulateWin,
   onSimulateDefeat,
-  onOpenEditor,
   onClose,
 }) => {
   const [minimized, setMinimized] = useState(false);
@@ -170,16 +168,9 @@ export const DevToolsPanel: React.FC<DevToolsPanelProps> = ({
           <button
             type="button"
             onClick={onTeleportExit}
-            className="rounded-lg bg-amber-500/20 px-2 py-1 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/30"
+            className="col-span-2 rounded-lg bg-amber-500/20 px-2 py-1 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/30"
           >
             TP Sortie
-          </button>
-          <button
-            type="button"
-            onClick={onOpenEditor}
-            className="rounded-lg bg-violet-500/20 px-2 py-1 text-[10px] font-semibold text-violet-200 hover:bg-violet-500/30"
-          >
-            Éditeur niv.
           </button>
           <button
             type="button"

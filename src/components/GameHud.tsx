@@ -9,7 +9,8 @@ import {
   SUBTLE_BTN_CLASS,
 } from './menu/menuConstants';
 import { ArrowRight, Award, BookOpen, Check, ChevronLeft, ChevronRight, Crown, Flame, Heart, HelpCircle, KeyRound, Map as MapIcon, Palette, Pause, Play, Radar, Repeat, RotateCcw, Settings, Shield, SlidersHorizontal, Sparkles, Star, Volume2, VolumeX, Crosshair, Disc, X, Zap } from 'lucide-react';
-import { CHARACTER_BY_ID, DECOR_THEMES, DIFFICULTY_BY_ID } from '../game/config';
+import { CHARACTER_BY_ID, DIFFICULTY_BY_ID } from '../game/config';
+import { getUnifiedHeroDecors } from '../game/heroDecors';
 import { getStageImage } from '../game/evolution';
 import { BOSS_VARIANT_COLORS, getLevelName } from '../game/levels';
 import type { DecorThemeId, EnvironmentMode, HudSnapshot, TouchControlsConfig } from '../game/types';
@@ -33,6 +34,7 @@ interface GameHudProps {
   onTogglePlaylistAuto: () => void;
   onSelectTheme: (theme: DecorThemeId) => void;
   onSetEnvironmentMode?: (mode: EnvironmentMode) => void;
+  onSelectHeroDecor?: (decorId: string | null) => void;
   onRestart: () => void;
   onRetryLevel: () => void;
   onNextLevel: () => void;
@@ -70,8 +72,8 @@ export function GameHud({
   onPrevTrack,
   onNextTrack,
   onTogglePlaylistAuto,
-  onSelectTheme,
   onSetEnvironmentMode,
+  onSelectHeroDecor,
   onRestart,
   onRetryLevel,
   onNextLevel,
@@ -798,7 +800,7 @@ export function GameHud({
                     </button>
                   )}
 
-                  {hud.gameMode !== 'arena' && !hud.isCustomLevel ? (
+                  {hud.gameMode !== 'arena' ? (
                     <button
                       type="button"
                       onClick={onRetryLevel}
@@ -884,53 +886,65 @@ export function GameHud({
                   </div>
 
                   {/* Decor Switcher */}
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     <div className="flex items-center justify-between text-xs text-slate-400">
                       <span className="inline-flex items-center gap-1.5">
                         <Palette className="w-3.5 h-3.5 text-amber-300" />
-                        <span>Ambiance</span>
+                        <span>Décors de {profile.label}</span>
                       </span>
                       {hud.activeEnvironmentLabel && (
-                        <span className="text-[11px] text-amber-200/80 truncate">{hud.activeEnvironmentLabel}</span>
+                        <span className="text-[11px] text-amber-200/85 truncate max-w-[55%]">
+                          {hud.activeEnvironmentLabel}
+                        </span>
                       )}
                     </div>
+
                     <div className="grid grid-cols-2 gap-1.5">
                       {onSetEnvironmentMode && (
                         <button
                           type="button"
                           onClick={() => onSetEnvironmentMode('auto')}
                           className={`col-span-2 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                            hud.environmentMode === 'auto'
+                            hud.environmentMode === 'auto' && !hud.heroDecorOverrideId
                               ? 'bg-amber-400/[0.14] border-amber-300/75 text-amber-100'
                               : 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:text-white'
                           }`}
                         >
                           <Sparkles className="w-3 h-3 shrink-0 text-amber-300" />
-                          <span>Auto (par chapitre)</span>
+                          <span>Auto · Rotation des décors</span>
                         </button>
                       )}
-                      {DECOR_THEMES.map((t) => {
-                        const active = hud.environmentMode !== 'auto' && t.id === hud.theme;
+
+                      {getUnifiedHeroDecors(hud.character).map((d) => {
+                        const isCurrent = hud.activeHeroDecorId === d.id;
                         return (
                           <button
-                            key={t.id}
+                            key={d.id}
                             type="button"
-                            onClick={() => (onSetEnvironmentMode ? onSetEnvironmentMode(t.id) : onSelectTheme(t.id))}
-                            title={t.desc}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
-                              t.id === 'classic' ? 'col-span-2 justify-center' : ''
-                            } ${
-                              active
-                                ? 'bg-amber-400/[0.14] border-amber-300/75 text-amber-100'
-                                : 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:text-white'
+                            onClick={() => onSelectHeroDecor?.(d.id)}
+                            title={d.isDefault ? `${d.name} (Décor par défaut)` : d.name}
+                            className={`inline-flex items-center gap-1.5 px-2 py-2 rounded-lg text-[10.5px] font-medium border transition-colors cursor-pointer text-left ${
+                              isCurrent
+                                ? 'bg-amber-400/[0.14] border-amber-300/80 text-amber-100'
+                                : d.isDefault
+                                  ? 'bg-white/[0.04] border-amber-400/35 text-slate-200 hover:text-white hover:border-amber-300/60'
+                                  : 'bg-white/[0.025] border-white/[0.07] text-slate-300 hover:text-white hover:border-white/20'
                             }`}
                           >
                             <span
-                              className="w-2 h-2 rounded-full shrink-0"
-                              style={{ backgroundColor: t.swatch }}
+                              className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-white/25"
+                              style={{ backgroundColor: d.wallCap }}
                               aria-hidden="true"
                             />
-                            <span className="truncate">{t.label}</span>
+                            <span className="truncate flex-1">{d.name}</span>
+                            {d.isDefault && (
+                              <span
+                                className="text-[9px] font-semibold uppercase tracking-wide text-amber-300/90 shrink-0"
+                                title="Décor par défaut"
+                              >
+                                Défaut
+                              </span>
+                            )}
                           </button>
                         );
                       })}
@@ -942,10 +956,10 @@ export function GameHud({
                     type="button"
                     onClick={onToggleReducedMotion}
                     aria-pressed={reducedMotion}
-                    className={`${GHOST_BTN_CLASS} w-full justify-between px-3.5 py-2.5 text-xs`}
+                    className={`${GHOST_BTN_CLASS} w-full justify-between gap-3 px-3.5 py-2.5 text-xs`}
                   >
-                    <span>Réduire les animations</span>
-                    <span className={`font-semibold ${reducedMotion ? 'text-amber-300' : 'text-slate-500'}`}>
+                    <span className="text-left">Réduire les animations</span>
+                    <span className={`font-semibold shrink-0 ${reducedMotion ? 'text-amber-300' : 'text-slate-500'}`}>
                       {reducedMotion ? 'Activé' : 'Désactivé'}
                     </span>
                   </button>
@@ -1017,23 +1031,19 @@ export function GameHud({
                             : 'Portail franchi'}
                     </div>
                     <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-[0.04em] mt-0.5">
-                      {hud.isCustomLevel
-                        ? (hud.customLevelName ?? 'Niveau perso')
-                        : `Niveau ${hud.level} terminé`}
+                      {`Niveau ${hud.level} terminé`}
                     </h2>
-                    {!hud.isCustomLevel && (
-                      <p className="text-xs sm:text-sm text-slate-300 mt-0.5">{getLevelName(hud.level)}</p>
-                    )}
+                    <p className="text-xs sm:text-sm text-slate-300 mt-0.5">{getLevelName(hud.level, hud.character)}</p>
                   </div>
 
                   {/* New record highlight */}
-                  {!hud.isCustomLevel && hud.isNewLevelRecord && (
+                  {hud.isNewLevelRecord && (
                     <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/50 bg-amber-400/12 px-3 py-0.5 text-[11px] font-bold text-amber-200 tracking-wide">
                       <Crown className="h-3 w-3 text-amber-300" />
                       <span>Nouveau record · {hud.lastLevelScore} pts</span>
                     </div>
                   )}
-                  {!hud.isCustomLevel && !hud.isNewLevelRecord && hud.lastLevelBestScore > 0 && (
+                  {!hud.isNewLevelRecord && hud.lastLevelBestScore > 0 && (
                     <p className="text-[11px] text-slate-400 tabular-nums">
                       Meilleur score : {hud.lastLevelBestScore} pts
                     </p>
@@ -1108,8 +1118,7 @@ export function GameHud({
                 )}
 
                 {/* 3-star criteria + evaluated Bonus Goal */}
-                {!hud.isCustomLevel && (
-                  <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] px-3.5 py-2.5 text-left space-y-1.5 text-[11px] sm:text-xs">
+                <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] px-3.5 py-2.5 text-left space-y-1.5 text-[11px] sm:text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-slate-300 font-medium">Critères 3 étoiles</span>
                       <div className="flex items-center gap-2.5 tabular-nums">
@@ -1142,7 +1151,6 @@ export function GameHud({
                       </div>
                     )}
                   </div>
-                )}
 
                 {/* Rewards & Hero Evolution Progress */}
                 {(shardsEarned > 0 || xpEarned > 0 || readyCount > 0) && (
@@ -1265,9 +1273,7 @@ export function GameHud({
                   <div className="text-[10px] font-semibold tracking-[0.22em] text-rose-300/90 uppercase tabular-nums">
                     {hud.gameMode === 'arena'
                       ? `Arène · Vague ${hud.arenaWave}`
-                      : hud.isCustomLevel
-                        ? (hud.customLevelName ?? 'Niveau personnalisé')
-                        : `Niveau ${hud.level} · ${getLevelName(hud.level)}`}
+                      : `Niveau ${hud.level} · ${getLevelName(hud.level, hud.character)}`}
                   </div>
                   <h2 className="font-display text-3xl font-bold text-rose-300 tracking-[0.06em] mt-0.5">
                     Défaite

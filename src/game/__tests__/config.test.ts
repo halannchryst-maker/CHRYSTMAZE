@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BUBBLE_META,
   CHARACTER_BY_ID,
+  CHARACTER_CLASSIC_THEME,
   CHARACTERS,
   DECOR_THEME_BY_ID,
   DECOR_THEMES,
@@ -55,10 +56,15 @@ describe('Game configuration integrity', () => {
     expect(DIFFICULTIES[0].enemySpeed).toBeLessThan(DIFFICULTIES[2].enemySpeed);
   });
 
-  it('defines 5 visual themes and all 7 bubble types', () => {
-    expect(DECOR_THEMES).toHaveLength(5);
+  it('defines 7 visual themes uniquely matched to the 7 heroes and all 7 bubble types', () => {
+    expect(DECOR_THEMES).toHaveLength(7);
     for (const theme of DECOR_THEMES) {
       expect(DECOR_THEME_BY_ID[theme.id]).toBe(theme);
+    }
+    const assignedThemes = new Set(CHARACTERS.map((hero) => CHARACTER_CLASSIC_THEME[hero.id]));
+    expect(assignedThemes.size).toBe(7);
+    for (const hero of CHARACTERS) {
+      expect(DECOR_THEME_BY_ID[CHARACTER_CLASSIC_THEME[hero.id]]).toBeDefined();
     }
 
     const expectedBubbles = ['point', 'bonus', 'malus', 'lumiere', 'gel', 'piege', 'cle'] as const;
